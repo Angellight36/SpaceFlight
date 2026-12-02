@@ -1,0 +1,52 @@
+# Generated Gradle/distribution/IDE output.
+/.gradle/
+/build/
+/bin/
+/dist/
+/target/
+**/.classpath
+**/.project
+**/.settings/
+
+# Pinned archives/checksums are inputs; local-file exclusions below still apply.
+!/lib/repository/
+!/lib/repository/**
+
+# Redundant compatibility copies; builds resolve the versioned Maven repository.
+/lib/angellight-engine.jar
+/lib/angellight-engine-sources.jar
+*.import-*
+
+# Keep the recording directory's guide, not gameplay media or milestone archives.
+/recordings/*
+!/recordings/README.md
+/*.mp4
+/*.mkv
+/*.mov
+/*.avi
+/*.webm
+/*.zip
+
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.env
+.env.*
+!.env.example
+!.env.sample
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+gradle-local.properties
+
+!/gradle/wrapper/gradle-wrapper.jar

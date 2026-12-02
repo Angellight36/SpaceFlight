@@ -1,0 +1,83 @@
+plugins {
+    id 'application'
+    id 'eclipse'
+}
+
+group = 'com.angellight'
+version = '0.1.0-SNAPSHOT'
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = layout.projectDirectory.dir('lib/repository') } }
+        filter { includeGroup 'com.angellight' }
+    }
+    mavenCentral()
+}
+dependencies {
+    implementation "com.angellight:angellight-engine:${engineVersion}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.1.3'
+}
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-parameters', '-implicit:none']
+}
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.named('test') {
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', providers.gradleProperty('headless').getOrElse('true')
+    testLogging { events 'failed', 'skipped' }
+}
+eclipse.classpath {
+    downloadSources = true
+    downloadJavadoc = true
+}
+application { mainClass = 'com.angellight.spacegame.Main' }
+
+tasks.named('jar') {
+    destinationDirectory = layout.projectDirectory.dir('dist')
+    archiveFileName = 'SpaceFlight.jar'
+    doFirst {
+        manifest.attributes('Main-Class': application.mainClass.get(),
+            'Class-Path': configurations.runtimeClasspath.files.collect { it.name }.join(' '))
+    }
+}
+distributions.main.contents {
+    from('assets') { into 'assets' }
+}
+// Relative asset paths belong to the release root, even when launched elsewhere.
+tasks.named('startScripts') {
+    doLast {
+        windowsScript.text = windowsScript.text.replace('@rem Execute ',
+            'cd /d "%APP_HOME%"\r\n\r\n@rem Execute ')
+        unixScript.text = unixScript.text.replace('exec "$JAVACMD" "$@"',
+            'cd "$APP_HOME"\nexec "$JAVACMD" "$@"')
+    }
+}
+tasks.register('copyRuntimeLibraries') {
+    inputs.files configurations.runtimeClasspath
+    outputs.files providers.provider {
+        configurations.runtimeClasspath.files.collect { new File(file('dist'), it.name) }
+    }
+    doLast {
+        copy { from configurations.runtimeClasspath; into 'dist' }
+    }
+}
+tasks.named('assemble') { dependsOn tasks.named('copyRuntimeLibraries') }
+tasks.register('writeRuntimeClasspath') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def output = layout.buildDirectory.file('runtime-classpath.txt').get().asFile
+        output.parentFile.mkdirs()
+        output.text = sourceSets.main.runtimeClasspath.files.findAll { it.exists() }
+            .collect { it.absolutePath }.join(File.pathSeparator)
+    }
+}

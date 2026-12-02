@@ -1,0 +1,98 @@
+package com.angellight.spacegame.render;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.Test;
+
+import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.engine.window.backend.swing.WorldView;
+import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.ship.SpaceShip;
+import com.angellight.spacegame.world.BodyFactory;
+import com.angellight.spacegame.world.CelestialBody;
+
+/** Checks real frame layering and that entity movement cannot drag the grid along. */
+class WorldGridFrameTest {
+    @Test
+    void gridCoversPlanetsWhileShipMarkersRemainAboveItAndEntitiesCannotMoveIt() throws Exception {
+        SwingUtilities.invokeAndWait(new LayerCase());
+    }
+
+    private static final class LayerCase implements Runnable {
+        @Override
+        public void run() {
+            PhysicsRegistry physics = new PhysicsRegistry();
+            RenderableRegistry visuals = new RenderableRegistry();
+            // Reverse registration order deliberately: the ship must still render last.
+            SpaceShip ship = new SpaceShip(physics, visuals).spawn();
+            CelestialBody planet = BodyFactory.planet().radius(2000).build();
+            visuals.add(planet.renderable);
+            Camera camera = new Camera(visuals, new WorldScale(30));
+            camera.pan(0, 0);
+            WorldGrid grid = new WorldGrid();
+            WorldView view = new WorldView(new Frame(visuals, camera, grid));
+            view.setSize(801, 603);
+            BufferedImage initial = paint(view);
+            assertEquals(Color.BLUE.getRGB(), initial.getRGB(420, 37));
+            assertNotEquals(Color.BLUE.getRGB(), initial.getRGB(430, 37));
+            assertEquals(Color.WHITE.getRGB(), initial.getRGB(400, 301));
+
+            planet.physicalBody.setPosition(13, -7);
+            ship.physicalBody.setPosition(17, 0);
+            BufferedImage moved = paint(view);
+            assertArrayEquals(initial.getRGB(0, 37, 801, 1, null, 0, 801), moved.getRGB(0, 37, 801, 1, null, 0, 801));
+            assertEquals(0, camera.getX());
+            assertEquals(0, camera.getY());
+            assertSame(ship.renderable, visuals.getFollowTarget());
+            assertEquals(1, physics.bodies.size());
+            int count = 0;
+            for (@SuppressWarnings("unused") var visual : visuals) count++;
+            assertEquals(2, count);
+
+            grid.setVisible(false);
+            BufferedImage hidden = paint(view);
+            assertEquals(Color.BLUE.getRGB(), hidden.getRGB(430, 37));
+
+            grid.setVisible(true);
+            camera.zoom(1);
+            BufferedImage zoomed = paint(view);
+            // At 25 px/m, spacing changes from 1 m to 10 m while world zero stays fixed.
+            assertEquals(Color.BLUE.getRGB(), zoomed.getRGB(425, 37));
+            assertNotEquals(Color.BLUE.getRGB(), zoomed.getRGB(650, 37));
+            assertNotEquals(Color.BLUE.getRGB(), zoomed.getRGB(400, 37));
+
+            camera.follow(ship.renderable);
+            view.refresh();
+            BufferedImage followingShip = paint(view);
+            assertEquals(Color.BLUE.getRGB(), followingShip.getRGB(400, 37));
+            assertNotEquals(Color.BLUE.getRGB(), followingShip.getRGB(475, 37));
+
+            camera.follow(planet.renderable);
+            view.refresh();
+            BufferedImage followingPlanet = paint(view);
+            assertEquals(Color.BLUE.getRGB(), followingPlanet.getRGB(400, 37));
+            assertNotEquals(Color.BLUE.getRGB(), followingPlanet.getRGB(325, 37));
+        }
+    }
+
+    private static BufferedImage paint(WorldView view) {
+        BufferedImage image = new BufferedImage(801, 603, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            view.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+}

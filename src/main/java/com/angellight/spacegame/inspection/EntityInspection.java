@@ -1,0 +1,131 @@
+package com.angellight.spacegame.inspection;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+import com.angellight.spacegame.GameLoop;
+import com.angellight.spacegame.snapshot.BodyReference;
+import com.angellight.spacegame.snapshot.EntityIdentity;
+import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.SnapshotGenerator;
+
+/** Selects observations from immutable publications, independently of player input, live bodies and the camera. Use on the EDT. */
+public final class EntityInspection implements Supplier<EntitySnapshot> {
+    /** Automatic chooses the observed body's nearest other celestial surface; universe follows no body. */
+    public enum ReferenceMode { AUTOMATIC, UNIVERSE, BODY }
+
+    private final Supplier<List<EntitySnapshot>> source;
+    private final long defaultObserved;
+    private List<EntitySnapshot> entities = List.of();
+    private long observed;
+    private long reference;
+    private ReferenceMode mode = ReferenceMode.AUTOMATIC;
+    private EntitySnapshot current;
+    private boolean dirty = true;
+
+    public EntityInspection(GameLoop simulation) {
+        this(new SimulationSource(simulation), simulation.getPlayerSnapshot().identity());
+    }
+
+    public EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved) {
+        this.source = Objects.requireNonNull(source, "source");
+        this.defaultObserved = Objects.requireNonNull(defaultObserved, "defaultObserved").id();
+        observed = this.defaultObserved;
+        refresh();
+    }
+
+    /** Updates only when a publication or selection changes; no live state is read and no physics is advanced. */
+    public void refresh() {
+        List<EntitySnapshot> publication = Objects.requireNonNull(source.get(), "publication");
+        if (publication == entities && !dirty) return;
+        if (!publication.isEmpty()) {
+            for (EntitySnapshot entity : publication) {
+                if (!entity.context().equals(publication.get(0).context())) throw new IllegalArgumentException("Inspection requires one consistent snapshot publication");
+            }
+        }
+        entities = List.copyOf(publication);
+        EntitySnapshot selected = find(observed);
+        if (selected == null) {
+            selected = find(defaultObserved);
+            if (selected == null && !entities.isEmpty()) selected = entities.get(0);
+            if (selected != null) observed = selected.identity().id();
+        }
+        EntitySnapshot relative = mode == ReferenceMode.BODY ? find(reference) : null;
+        if (mode == ReferenceMode.BODY && relative == null) mode = ReferenceMode.AUTOMATIC;
+        BodyReference target = null;
+        if (selected != null) {
+            if (mode == ReferenceMode.BODY) target = BodyReference.from(relative);
+            else if (mode == ReferenceMode.AUTOMATIC && selected.nearestOrbit().isPresent()) target = selected.nearestOrbit().get().reference();
+        }
+        current = selected == null ? null : SnapshotGenerator.inspect(selected, target);
+        dirty = false;
+    }
+
+    @Override
+    public EntitySnapshot get() {
+        refresh();
+        return current;
+    }
+
+    public List<EntitySnapshot> getEntities() {
+        refresh();
+        return entities;
+    }
+
+    public long getObservedId() {
+        refresh();
+        return observed;
+    }
+
+    public ReferenceMode getReferenceMode() {
+        refresh();
+        return mode;
+    }
+
+    /** The explicit body choice, distinct from the automatically resolved reference in InspectionSnapshot. */
+    public Optional<EntityIdentity> getReferenceBody() {
+        refresh();
+        EntitySnapshot body = mode == ReferenceMode.BODY ? find(reference) : null;
+        return body == null ? Optional.empty() : Optional.of(body.identity());
+    }
+
+    public void observe(long identity) {
+        requireBody(identity);
+        observed = identity;
+        dirty = true;
+    }
+
+    public void relativeTo(long identity) {
+        requireBody(identity);
+        reference = identity;
+        mode = ReferenceMode.BODY;
+        dirty = true;
+    }
+
+    public void relativeToUniverse() {
+        mode = ReferenceMode.UNIVERSE;
+        dirty = true;
+    }
+
+    public void relativeToNearest() {
+        mode = ReferenceMode.AUTOMATIC;
+        dirty = true;
+    }
+
+    private void requireBody(long identity) {
+        refresh();
+        if (find(identity) == null) throw new IllegalArgumentException("Body is not in the current publication: " + identity);
+    }
+
+    private EntitySnapshot find(long identity) {
+        for (EntitySnapshot entity : entities) if (entity.identity().id() == identity) return entity;
+        return null;
+    }
+
+    private static final class SimulationSource implements Supplier<List<EntitySnapshot>> {
+        private final GameLoop simulation;
+        private SimulationSource(GameLoop simulation) { this.simulation = Objects.requireNonNull(simulation, "simulation"); }
+        @Override public List<EntitySnapshot> get() { return simulation.getEntitySnapshots(); }
+    }
+}

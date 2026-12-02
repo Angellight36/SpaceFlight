@@ -1,0 +1,34 @@
+package com.angellight.spacegame.physics;
+
+import com.angellight.spacegame.math.Vec2;
+
+/**
+ * Exposes a body's or subsystem's translational state for orbital initialization.
+ * Values use SI units. Inertial mass is finite and positive; gravitational mass
+ * is finite and may have either sign or be zero. Position/velocity snapshots are
+ * independent of physical state and do not register simulation objects.
+ */
+public interface OrbitalBody {
+    /** Returns inertial mass in kilograms, including all members of a subsystem. */
+    double getMass();
+
+    /**
+     * Returns gravitational mass in kilograms. Implementations may determine it
+     * independently; ordinary bodies use their current inertial mass by default.
+     */
+    default double getGravitationalMass() {
+        return getMass();
+    }
+
+    /** Returns the position, or inertial center of mass of a subsystem, in meters. */
+    Vec2 getPosition();
+
+    /** Returns velocity, or inertial-mass-weighted subsystem velocity, in meters per second. */
+    Vec2 getVelocity();
+
+    /**
+     * Sets velocity without changing position. A subsystem applies one common
+     * velocity change to its members, preserving their relative motion.
+     */
+    void setVelocity(Vec2 velocity);
+}

@@ -1,0 +1,202 @@
+package com.angellight.spacegame.snapshot;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import com.angellight.engine.input.KeyboardState;
+import com.angellight.engine.input.MouseInput;
+import com.angellight.spacegame.GameLoop;
+import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.orbit.OrbitType;
+import com.angellight.spacegame.physics.CircleCollider;
+import com.angellight.spacegame.physics.Constants;
+import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.ship.SpaceShip;
+import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.ship.SpaceShipIntent;
+import com.angellight.spacegame.ship.SpaceShipView;
+import com.angellight.spacegame.world.BodyFactory;
+import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.SimulationEnvironment;
+import com.angellight.spacegame.world.StarSystem;
+import com.angellight.spacegame.world.Universe;
+
+class SnapshotGeneratorTest {
+    @Test
+    void snapshotsDefensivelyCopyAllStateAndKeepHistoricalReferencesFrozen() {
+        Fixture f = new Fixture();
+        f.player.physicalBody.setPosition(110.5, 0);
+        f.player.physicalBody.setVelocity(3, 4);
+        f.player.physicalBody.setMomentOfInertia(2);
+        f.player.physicalBody.setAngularVelocity(3);
+        f.player.physicalBody.setHeading(new Angle2D(0.25));
+        f.player.physicalBody.addForce(new Vec2(2, 3), new Vec2(4, 0));
+        SnapshotVector thrust = new SnapshotVector(2, 3);
+        f.generator.capturePreparedForces(f.registry);
+        f.player.physicalBody.clearForces();
+        EntitySnapshot first = f.publish(thrust, 1);
+        PhysicsSnapshot physics = first.physics();
+        assertEquals(new SnapshotVector(2, 3), physics.appliedForce());
+        assertEquals(12, physics.torque());
+        assertEquals(new SnapshotVector(3, 4), physics.momentum());
+        assertEquals(6, physics.angularMomentum());
+        assertEquals(0.25, physics.heading(), 1e-15);
+        f.player.physicalBody.getPositionRef().x = 1000;
+        f.player.physicalBody.getVelocityRef().y = 99;
+        f.player.physicalBody.getHeadingRef().addAngle(1);
+        f.planet.physicalBody.setPosition(400, 500);
+        f.planet.physicalBody.getCollider().setRadius(999);
+        f.publish(SnapshotVector.ZERO, 2);
+        assertEquals(new SnapshotVector(110.5, 0), physics.position());
+        assertEquals(new SnapshotVector(3, 4), physics.velocity());
+        assertEquals(0.25, physics.heading(), 1e-15);
+        assertEquals(SnapshotVector.ZERO, first.nearestOrbit().orElseThrow().reference().physics().position());
+        assertEquals(100, first.nearestOrbit().orElseThrow().reference().surfaceRadius());
+        assertEquals(thrust, first.component(ShipSnapshot.class).orElseThrow().appliedThrust());
+        assertThrows(UnsupportedOperationException.class, new ClearComponents(first));
+        assertThrows(UnsupportedOperationException.class, new ClearOrbits(first));
+        assertEquals(1, first.context().update());
+    }
+
+    @Test
+    void entityCompositionCopiesContainersAndSupportsAdditionalImmutableComponents() {
+        EntitySnapshot original = new Fixture().publish(SnapshotVector.ZERO, 1);
+        Map<Class<? extends SnapshotComponent>, SnapshotComponent> parts = new HashMap<>(original.components());
+        parts.put(Temperature.class, new Temperature(300));
+        EntitySnapshot expanded = new EntitySnapshot(original.identity(), original.context(), parts, original.orbits());
+        parts.clear();
+        assertEquals(300, expanded.component(Temperature.class).orElseThrow().kelvin());
+        assertEquals(original.physics(), expanded.physics());
+    }
+
+    @Test
+    void everyEntityGetsMultipleFrozenReferencesWithStableIdentityAndSurfaceOrdering() {
+        Fixture f = new Fixture();
+        CelestialBody large = BodyFactory.forSystem(f.system).star().mass(1e15).radius(999).position(1000, 0).spawn();
+        f.player.physicalBody.setPosition(0, 0);
+        EntitySnapshot first = f.publish(SnapshotVector.ZERO, 1);
+        assertEquals(2, first.orbits().size());
+        assertEquals(100, first.nearestOrbit().orElseThrow().reference().surfaceRadius());
+        f.player.physicalBody.setPosition(110, 0);
+        EntitySnapshot next = f.publish(SnapshotVector.ZERO, 2);
+        assertEquals(first.identity(), next.identity());
+        assertEquals(999, next.nearestOrbit().orElseThrow().reference().surfaceRadius());
+        assertEquals(1, f.generator.snapshotOf(large.physicalBody).orElseThrow().orbits().size());
+        for (EntitySnapshot entity : f.generator.snapshots()) assertSame(next.context(), entity.context());
+    }
+
+    @Test
+    void relativeVelocityAndColliderGapRemainAccurateAtLargeCoordinates() {
+        Fixture f = new Fixture();
+        f.planet.physicalBody.setPosition(1e12, -1e12);
+        f.player.physicalBody.setPosition(1e12 + 100.5, -1e12);
+        f.planet.physicalBody.setVelocity(844.4, 20);
+        f.player.physicalBody.setVelocity(844.525, 19.75);
+        OrbitSnapshot orbit = f.publish(SnapshotVector.ZERO, 1).nearestOrbit().orElseThrow();
+        assertEquals(new SnapshotVector(0.125, -0.25), orbit.prediction().relativeVelocity());
+        assertEquals(0, orbit.surfaceSeparation().orElseThrow());
+        f.player.physicalBody.setPosition(1e12 + 100.375, -1e12);
+        assertEquals(-0.125, f.publish(SnapshotVector.ZERO, 2).nearestOrbit().orElseThrow().surfaceSeparation().orElseThrow());
+        f.player.physicalBody.setCollider(null);
+        assertTrue(f.publish(SnapshotVector.ZERO, 3).nearestOrbit().orElseThrow().surfaceSeparation().isEmpty());
+    }
+
+    @Test
+    void relativeGravityUsesOnlyMassContractsAndEnergyUsesReducedInertialMass() {
+        Fixture f = new Fixture();
+        PhysicalBody exotic = new SignedGravity(2, -4);
+        exotic.setPosition(10, 0);
+        f.registry.bodies.add(exotic);
+        f.publish(SnapshotVector.ZERO, 1);
+        OrbitSnapshot orbit = f.generator.snapshotOf(exotic).orElseThrow().nearestOrbit().orElseThrow();
+        double expectedMu = Constants.GravitationalConstant * -4 * f.planet.physicalBody.getMass() * (1d / 2 + 1 / f.planet.physicalBody.getMass());
+        assertEquals(expectedMu, orbit.prediction().gravitationalParameter().orElseThrow(), Math.abs(expectedMu) * 1e-14);
+        assertEquals(OrbitType.UNSUPPORTED, orbit.prediction().type());
+        PhysicalBody neutral = new SignedGravity(2, 0);
+        neutral.setPosition(10, 0);
+        f.registry.bodies.add(neutral);
+        f.publish(SnapshotVector.ZERO, 2);
+        assertEquals(OrbitType.INERTIAL, f.generator.snapshotOf(neutral).orElseThrow().nearestOrbit().orElseThrow().prediction().type());
+        f.player.physicalBody.setPosition(200, 0);
+        f.player.physicalBody.setVelocity(0, 1);
+        OrbitSnapshot ordinary = f.publish(SnapshotVector.ZERO, 3).nearestOrbit().orElseThrow();
+        double reducedMass = f.planet.physicalBody.getMass() / (1 + f.planet.physicalBody.getMass());
+        assertEquals(reducedMass * ordinary.prediction().elements().orElseThrow().specificEnergy(), ordinary.orbitalEnergy().orElseThrow(), 1e-12);
+    }
+
+    @Test
+    void outerBoundaryPublishesOncePerStepIncludingPauseAndEmptySpace() {
+        FixedControls controls = new FixedControls();
+        GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), controls, SimulationEnvironment.EMPTY_SPACE);
+        assertEquals(0, loop.getPlayerSnapshot().context().update());
+        loop.step(0.1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
+        EntitySnapshot moving = loop.getPlayerSnapshot();
+        assertEquals(1, moving.context().update());
+        assertEquals(0.1, moving.context().simulationSeconds());
+        assertTrue(moving.orbits().isEmpty());
+        assertEquals(new SnapshotVector(0, 0.5), moving.physics().appliedForce());
+        assertEquals(0.5, moving.physics().torque(), 2e-6);
+        assertEquals(loop.getPlayer().physicalBody.getPositionRef().y, moving.physics().position().y());
+        controls.rate = 0;
+        loop.step(1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
+        EntitySnapshot paused = loop.getPlayerSnapshot();
+        assertEquals(2, paused.context().update());
+        assertEquals(0.1, paused.context().simulationSeconds());
+        assertEquals(moving.physics(), paused.physics());
+    }
+
+    private record Temperature(double kelvin) implements SnapshotComponent {
+    }
+
+    private static final class ClearComponents implements org.junit.jupiter.api.function.Executable {
+        private final EntitySnapshot snapshot;
+        private ClearComponents(EntitySnapshot snapshot) { this.snapshot = snapshot; }
+        @Override public void execute() { snapshot.components().clear(); }
+    }
+
+    private static final class ClearOrbits implements org.junit.jupiter.api.function.Executable {
+        private final EntitySnapshot snapshot;
+        private ClearOrbits(EntitySnapshot snapshot) { this.snapshot = snapshot; }
+        @Override public void execute() { snapshot.orbits().clear(); }
+    }
+
+    private static final class SignedGravity extends PhysicalBody {
+        private final double gravitationalMass;
+        private SignedGravity(double mass, double gravitationalMass) { super(mass); this.gravitationalMass = gravitationalMass; }
+        @Override public double getGravitationalMass() { return gravitationalMass; }
+    }
+
+    private static final class FixedControls implements SpaceShipControls {
+        private float rate = 1;
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) { return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0)); }
+        @Override public float collectTimeAcceleration(KeyboardState keyboard) { return rate; }
+    }
+
+    private static final class Fixture {
+        private final PhysicsRegistry registry = new PhysicsRegistry();
+        private final RenderableRegistry renderables = new RenderableRegistry();
+        private final Universe universe = new Universe();
+        private final StarSystem system = new StarSystem(registry, renderables);
+        private final SnapshotGenerator generator = new SnapshotGenerator();
+        private final CelestialBody planet;
+        private final SpaceShip player;
+
+        private Fixture() {
+            universe.starSystems.add(system);
+            planet = BodyFactory.forSystem(system).planet().mass(1e12).radius(100).spawn();
+            player = new SpaceShip(registry, renderables).spawn();
+            player.physicalBody.setCollider(new CircleCollider(0.5));
+        }
+
+        private EntitySnapshot publish(SnapshotVector thrust, long update) {
+            generator.publish(registry, universe, player, thrust, new SnapshotContext(update, update * 0.1, 1, "test"));
+            return generator.snapshotOf(player.physicalBody).orElseThrow();
+        }
+    }
+}

@@ -9,7 +9,6 @@ import com.angellight.engine.render.transform.WorldScale;
 
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.camera.CameraControls;
-import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.Frame;
 import com.angellight.spacegame.render.GridControls;
 import com.angellight.spacegame.render.RenderableRegistry;
@@ -41,10 +40,10 @@ public final class Main {
 
         @Override
         public void run() {
-            PhysicsRegistry physicsRegistry = new PhysicsRegistry();
+            GameState state = GameInitializer.create(environment);
             RenderableRegistry renderables = new RenderableRegistry();
             SpaceShipControls controls = new PlayerControls();
-            GameLoop gameLoop = new GameLoop(physicsRegistry, renderables, controls, environment);
+            GameLoop gameLoop = new GameLoop(state, renderables, controls);
             Camera camera = new Camera(renderables, new WorldScale(environment.getInitialPixelsPerWorldUnit()));
             WorldGrid grid = new WorldGrid();
             OrbitOverlay orbit = new OrbitOverlay();

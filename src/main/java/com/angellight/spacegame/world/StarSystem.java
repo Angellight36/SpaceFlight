@@ -10,8 +10,9 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /**
  * Owns celestial bodies and delegates their force preparation. Spawning adds
- * hierarchy membership and registers physical state and currently owned visuals
- * with the shared registries. Body iteration is read-only so spawning cannot
+ * hierarchy membership and registers the same physical state. Client visuals are
+ * bound separately, with the two-registry constructor retained for legacy callers.
+ * Body iteration is read-only so spawning cannot
  * bypass the single-system ownership check.
  */
 public class StarSystem {
@@ -20,6 +21,15 @@ public class StarSystem {
     public final Iterable<CelestialBody> bodies = registeredBodies;
     private final PhysicsRegistry physicsRegistry;
     private final RenderableRegistry renderables;
+
+    /** Uses only physical registration; a client can bind the existing visual views separately. */
+    public StarSystem(PhysicsRegistry physicsRegistry) {
+        this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
+        this.renderables = null;
+    }
+
+    /** Shared physical destination, used to validate a hierarchy adopted by GameState. */
+    public PhysicsRegistry getPhysicsRegistry() { return physicsRegistry; }
 
     /** Uses the existing shared registries for bodies spawned into this system. */
     public StarSystem(PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
@@ -37,8 +47,8 @@ public class StarSystem {
         Objects.requireNonNull(body, "body cannot be null").claimSystem(this);
         registeredBodies.add(body);
         physicsRegistry.bodies.add(body.physicalBody);
-        for (Renderable renderable : body.renderables) {
-            renderables.add(renderable);
+        if (renderables != null) {
+            for (Renderable renderable : body.renderables) renderables.add(renderable);
         }
         return body;
     }

@@ -81,3 +81,20 @@ tasks.register('writeRuntimeClasspath') {
             .collect { it.absolutePath }.join(File.pathSeparator)
     }
 }
+
+// Optional rendering-free measurements; no benchmark library enters the game runtime.
+sourceSets {
+    benchmark {
+        compileClasspath += sourceSets.main.output + configurations.runtimeClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+tasks.register('diagnosticBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Measures inspection force diagnostics at 10 Hz, independently of rendering.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.inspection.ForceDiagnosticsBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+    args providers.gradleProperty('benchmarkFrames').getOrElse('2400'), providers.gradleProperty('benchmarkRepeats').getOrElse('5')
+}

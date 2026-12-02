@@ -9,8 +9,8 @@ import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.RenderableRegistry;
 
 /**
- * Populates the universe during GameLoop initialization, before simulation
- * begins.
+ * Populates new-game contents before simulation begins; adopting existing state
+ * never invokes generation.
  */
 public class UniverseGenerator {
         public static final double STARTER_PLANET_MASS = 1e21;
@@ -26,12 +26,21 @@ public class UniverseGenerator {
 
         /** Populates only the selected startup contents; no environment changes the ongoing physics pipeline. */
         public static void generate(Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
+                generateContents(universe, physicsRegistry, renderables, environment);
+        }
+
+        /** Creates identical physical startup contents without a render registry or desktop host. */
+        public static void generate(Universe universe, PhysicsRegistry physicsRegistry, SimulationEnvironment environment) {
+                generateContents(universe, physicsRegistry, null, environment);
+        }
+
+        private static void generateContents(Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
                 java.util.Objects.requireNonNull(environment, "environment");
                 if (environment == SimulationEnvironment.EMPTY_SPACE) {
                         return;
                 }
                 // TODO Replace the starter system with complete universe generation.
-                StarSystem starSystem = new StarSystem(physicsRegistry, renderables);
+                StarSystem starSystem = renderables == null ? new StarSystem(physicsRegistry) : new StarSystem(physicsRegistry, renderables);
                 universe.starSystems.add(starSystem);
                 SystemBodyFactory bodies = BodyFactory.forSystem(starSystem);
                 if (environment == SimulationEnvironment.SINGLE_PLANET) {

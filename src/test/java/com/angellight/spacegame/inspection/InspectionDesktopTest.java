@@ -105,6 +105,14 @@ class InspectionDesktopTest {
             var panel = reference.getParent();
             panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 2, 2, 1, false, MouseEvent.BUTTON1));
             panel.dispatchEvent(new MouseWheelEvent(panel, MouseEvent.MOUSE_WHEEL, 0, 0, 2, 2, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 2));
+            scene.view.getForceBreakdownToggle().doClick();
+            assertTrue(scene.inspection.isDetailedForcesEnabled());
+            scene.view.getForceBreakdownText().dispatchEvent(new MouseEvent(scene.view.getForceBreakdownText(), MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            scene.view.getForceBreakdownText().dispatchEvent(new MouseEvent(scene.view.getForceBreakdownText(), MouseEvent.MOUSE_RELEASED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            var scroll = scene.view.getForceBreakdownText().getParent().getParent();
+            scroll.dispatchEvent(new MouseWheelEvent(scroll, MouseEvent.MOUSE_WHEEL, 0, 0, 5, 5, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 2));
+            scene.view.getForceBreakdownToggle().doClick();
+            assertFalse(scene.inspection.isDetailedForcesEnabled());
             scene.armed = true;
         }
     }

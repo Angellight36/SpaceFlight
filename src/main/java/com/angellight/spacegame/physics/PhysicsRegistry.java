@@ -13,7 +13,7 @@ public class PhysicsRegistry {
      * Advances physical state once, after ship and universe forces have been
      * prepared. Uses semi-implicit Euler: acceleration updates velocity and
      * consumes forces, then velocity updates position. This convenience method
-     * performs no collision solving; GameLoop uses the split phases below.
+     * performs no collision solving; GameSimulation uses the split phases below.
      *
      * @throws IllegalArgumentException if secondsPerStep is not positive and
      *                                  finite;

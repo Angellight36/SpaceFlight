@@ -17,8 +17,16 @@ public class SpaceShip implements SpaceShipView {
     /** Placeholder mass is 1 kg until construction determines the ship's actual mass. */
     public final PhysicalBody physicalBody = new PhysicalBody(1);
 
-    /** The starter visual observes this ship's physical position. */
+    /** Derived client view of this ship's physical state; not authoritative state to serialize. */
     public final Renderable renderable;
+
+    /** Creates the same ship without registering any client visuals; physics is registered explicitly by spawn/state. */
+    public SpaceShip(PhysicsRegistry physicsRegistry) {
+        this.physicsRegistry = java.util.Objects.requireNonNull(physicsRegistry, "physicsRegistry");
+        this.renderables = null;
+        physicalBody.setCollider(new CircleCollider(0.5));
+        renderable = new ShipRenderable(physicalBody.getPositionView(), physicalBody.getHeadingRef());
+    }
 
     public SpaceShip(PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
         this.physicsRegistry = physicsRegistry;
@@ -27,12 +35,15 @@ public class SpaceShip implements SpaceShipView {
         renderable = new ShipRenderable(physicalBody.getPositionView(), physicalBody.getHeadingRef());
     }
 
-    /** Registers this ship and marks its visual for camera following; repeated calls are safe. */
+    /** Registers physics and any legacy visual sink; GameState adds authoritative spacecraft membership and WorldPresentation binds client visuals. */
     public SpaceShip spawn() {
         physicsRegistry.bodies.add(physicalBody);
-        renderables.add(renderable, true);
+        if (renderables != null) renderables.add(renderable, true);
         return this;
     }
+
+    /** Authoritative registration destination, used to reject binding this component to a competing state registry. */
+    public PhysicsRegistry getPhysicsRegistry() { return physicsRegistry; }
 
     @Override
     public Vec2 getPositionView() {

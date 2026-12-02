@@ -5,7 +5,8 @@
   force application points are implemented; current contact response remains translation-only.
 - Add swept collision detection for fast bodies; current circle contact is
   discrete. Consider broad-phase filtering when physical body counts grow.
-- Define further ship setup and eventual removal from both registries.
+- Define further ship setup and removal across GameState entity/player membership,
+  physical registration and client visual bindings.
 - Replace the manually configured starter system in `UniverseGenerator.generate`
   with procedural generation when ready; hierarchical orbital initialization is implemented.
 - Replace the ship's starter square with its intended visual.

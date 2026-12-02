@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.function.LongSupplier;
 import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.SnapshotGenerator;
+import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
 
 /** Selects observations from immutable publications, independently of player input, live bodies and the camera. Use on the EDT. */
 public final class EntityInspection implements Supplier<EntitySnapshot> {
@@ -17,6 +19,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
 
     private final Supplier<List<EntitySnapshot>> source;
     private final long defaultObserved;
+    private final ForceDiagnosticsCache diagnostics;
     private List<EntitySnapshot> entities = List.of();
     private long observed;
     private long reference;
@@ -29,7 +32,16 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     }
 
     public EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved) {
+        this(source, defaultObserved, new ForceDiagnosticsCache());
+    }
+
+    EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved, LongSupplier clock) {
+        this(source, defaultObserved, new ForceDiagnosticsCache(clock));
+    }
+
+    private EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved, ForceDiagnosticsCache diagnostics) {
         this.source = Objects.requireNonNull(source, "source");
+        this.diagnostics = diagnostics;
         this.defaultObserved = Objects.requireNonNull(defaultObserved, "defaultObserved").id();
         observed = this.defaultObserved;
         refresh();
@@ -72,6 +84,19 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         refresh();
         return entities;
     }
+
+    /** Detailed force data has its own update stamp and may be older than the current HUD due to its independent refresh rate. */
+    public Optional<ForceBreakdownSnapshot> getForceBreakdown() {
+        refresh();
+        return diagnostics.get(entities, current);
+    }
+
+    public void setDetailedForcesEnabled(boolean enabled) { diagnostics.setEnabled(enabled); }
+    public boolean isDetailedForcesEnabled() { return diagnostics.isEnabled(); }
+    public void setDiagnosticRefreshHz(double hz) { diagnostics.setRefreshHz(hz); }
+    public double getDiagnosticRefreshHz() { return diagnostics.getRefreshHz(); }
+    public long getDiagnosticCalculationCount() { return diagnostics.getCalculations(); }
+    public long getLastDiagnosticNanos() { return diagnostics.getLastCalculationNanos(); }
 
     public long getObservedId() {
         refresh();

@@ -18,13 +18,22 @@ import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
+import javax.swing.text.DefaultCaret;
 import com.angellight.engine.RenderFrameSupplier;
 import com.angellight.engine.window.backend.swing.WorldView;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
 
 /** WorldView with native, keyboard-accessible inspection dropdowns over its left edge; configure and use on the EDT. */
 public final class InspectionView extends WorldView {
@@ -33,6 +42,13 @@ public final class InspectionView extends WorldView {
     private final JPanel panel = new JPanel();
     private final JComboBox<Choice> observed = new JComboBox<>();
     private final JComboBox<Choice> reference = new JComboBox<>();
+    private final JToggleButton detailsToggle = new JToggleButton("Show force breakdown");
+    private final JSpinner diagnosticHz = new JSpinner(new SpinnerNumberModel(10d, 0.1d, 60d, 1d));
+    private final JPanel details = new JPanel();
+    private final JTextArea forceText = new JTextArea();
+    private final JScrollPane detailScroll = new JScrollPane(forceText);
+    private ForceBreakdownSnapshot displayedBreakdown;
+    private boolean diagnosticTextInitialized;
     private List<EntityIdentity> listed = List.of();
     private boolean synchronizing;
 
@@ -46,6 +62,7 @@ public final class InspectionView extends WorldView {
         addSelector("Observed body", observed);
         panel.add(Box.createVerticalStrut(10));
         addSelector("Reference body", reference);
+        addDiagnostics();
         observed.setName("observedBody");
         reference.setName("referenceBody");
         observed.setToolTipText("Inspect this entity; player control and camera tracking are independent");
@@ -61,6 +78,10 @@ public final class InspectionView extends WorldView {
         panel.addMouseWheelListener(panelInput);
         observed.addMouseWheelListener(panelInput);
         reference.addMouseWheelListener(panelInput);
+        forceText.addMouseListener(panelInput);
+        forceText.addMouseMotionListener(panelInput);
+        details.addMouseListener(panelInput);
+        details.addMouseWheelListener(panelInput);
         add(panel);
         synchronizeSelectors();
     }
@@ -74,6 +95,10 @@ public final class InspectionView extends WorldView {
         return reference;
     }
 
+    public JToggleButton getForceBreakdownToggle() { return detailsToggle; }
+    public JSpinner getDiagnosticRefreshControl() { return diagnosticHz; }
+    public JTextArea getForceBreakdownText() { return forceText; }
+
     @Override
     public void refresh() {
         synchronizeSelectors();
@@ -82,7 +107,54 @@ public final class InspectionView extends WorldView {
 
     @Override
     public void doLayout() {
-        panel.setBounds(12, 12, Math.max(0, Math.min(280, getWidth() - 24)), Math.max(0, Math.min(panel.getPreferredSize().height, getHeight() - 24)));
+        int width = detailsToggle.isSelected() ? 760 : 280;
+        panel.setBounds(12, 12, Math.max(0, Math.min(width, getWidth() - 24)), Math.max(0, Math.min(panel.getPreferredSize().height, getHeight() - 24)));
+    }
+
+    private void addDiagnostics() {
+        panel.add(Box.createVerticalStrut(10));
+        detailsToggle.setName("forceBreakdownToggle");
+        detailsToggle.setAlignmentX(Component.LEFT_ALIGNMENT);
+        detailsToggle.setFocusable(false);
+        detailsToggle.setToolTipText("Optional source-by-source gravity and differential acceleration; no physics changes");
+        panel.add(detailsToggle);
+        details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
+        details.setOpaque(false);
+        details.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel rate = new JPanel();
+        rate.setOpaque(false);
+        rate.setLayout(new BoxLayout(rate, BoxLayout.X_AXIS));
+        rate.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel label = new JLabel("Diagnostic refresh Hz: ");
+        label.setForeground(Color.WHITE);
+        label.setLabelFor(diagnosticHz);
+        rate.add(label);
+        diagnosticHz.setName("diagnosticRefreshHz");
+        diagnosticHz.setMaximumSize(new Dimension(85, 26));
+        rate.add(diagnosticHz);
+        rate.add(Box.createHorizontalGlue());
+        details.add(Box.createVerticalStrut(6));
+        details.add(rate);
+        details.add(Box.createVerticalStrut(6));
+        forceText.setName("forceBreakdownText");
+        forceText.setEditable(false);
+        ((DefaultCaret) forceText.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        forceText.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        forceText.setBackground(new Color(14, 18, 27));
+        forceText.setForeground(new Color(215, 235, 245));
+        forceText.setCaretColor(Color.WHITE);
+        forceText.setMargin(new java.awt.Insets(8, 6, 8, 6));
+        forceText.setText("Enable detailed diagnostics to reconstruct the selected pair's force breakdown.");
+        detailScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        detailScroll.setPreferredSize(new Dimension(730, 600));
+        detailScroll.setMinimumSize(new Dimension(0, 80));
+        detailScroll.getVerticalScrollBar().setUnitIncrement(16);
+        details.add(detailScroll);
+        details.setVisible(false);
+        panel.add(details);
+        DiagnosticsHandler handler = new DiagnosticsHandler();
+        detailsToggle.addActionListener(handler);
+        diagnosticHz.addChangeListener(handler);
     }
 
     private void addSelector(String label, JComboBox<Choice> selector) {
@@ -128,6 +200,18 @@ public final class InspectionView extends WorldView {
         } finally {
             synchronizing = false;
         }
+        refreshDiagnostics();
+    }
+
+    private void refreshDiagnostics() {
+        if (!detailsToggle.isSelected()) return;
+        ForceBreakdownSnapshot result = inspection.getForceBreakdown().orElse(null);
+        if (result == displayedBreakdown && diagnosticTextInitialized) return;
+        int scroll = detailScroll.getVerticalScrollBar().getValue();
+        displayedBreakdown = result;
+        diagnosticTextInitialized = true;
+        forceText.setText(result == null ? "No observed body in the current publication." : ForceBreakdownText.format(result));
+        detailScroll.getVerticalScrollBar().setValue(scroll);
     }
 
     private void select(JComboBox<Choice> selector, EntityInspection.ReferenceMode mode, long identity) {
@@ -166,12 +250,33 @@ public final class InspectionView extends WorldView {
                 else if (choice.mode() == EntityInspection.ReferenceMode.UNIVERSE) inspection.relativeToUniverse();
                 else inspection.relativeTo(choice.identity());
             }
+            refreshDiagnostics();
             repaint();
         }
 
         @Override public void popupMenuWillBecomeVisible(PopupMenuEvent event) { }
         @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent event) { SwingUtilities.invokeLater(new RestoreWorldFocus()); }
         @Override public void popupMenuCanceled(PopupMenuEvent event) { SwingUtilities.invokeLater(new RestoreWorldFocus()); }
+    }
+
+    private final class DiagnosticsHandler implements ActionListener, ChangeListener {
+        @Override public void actionPerformed(ActionEvent event) {
+            inspection.setDetailedForcesEnabled(detailsToggle.isSelected());
+            details.setVisible(detailsToggle.isSelected());
+            detailsToggle.setText(detailsToggle.isSelected() ? "Hide force breakdown" : "Show force breakdown");
+            if (!detailsToggle.isSelected()) requestFocusInWindow();
+            displayedBreakdown = null;
+            diagnosticTextInitialized = false;
+            refreshDiagnostics();
+            doLayout();
+            revalidate();
+            repaint();
+        }
+
+        @Override public void stateChanged(ChangeEvent event) {
+            inspection.setDiagnosticRefreshHz(((Number) diagnosticHz.getValue()).doubleValue());
+            refreshDiagnostics();
+        }
     }
 
     private final class RestoreWorldFocus implements Runnable {

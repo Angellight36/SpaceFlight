@@ -28,7 +28,7 @@ public class CelestialBody {
     private final double radius;
     private StarSystem starSystem;
     public final PhysicalBody physicalBody;
-    /** Primary circle visual, centered on the owned physical body. */
+    /** Derived primary visual, centered on the owned body; not authoritative state to serialize. */
     public final BodyRenderable renderable;
     /** Owned visual components, including the primary body visual. */
     public final Registry<Renderable> renderables = new Registry<>();

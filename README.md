@@ -8,7 +8,7 @@ Classes are grouped under `com.angellight.spacegame` by responsibility:
 
 | Package | Contents |
 | --- | --- |
-| Root | `Main` and `GameLoop`: application setup and simulation coordination |
+| Root | `GameState`, `GameSimulation`, `GameInitializer`, `GameLoop`, and `Main`: authoritative ownership, physics, startup and client adaptation |
 | `math` | `Angle2D`, `Vec2`, and `VectorMath` |
 | `physics` | Physical state, integration, circle colliders, collision/gravity solvers, mass contracts, orbital aggregates, and translating reference frames |
 | `world` | Universe hierarchy, celestial bodies, body factories, and world initialization |
@@ -24,9 +24,11 @@ Tests mirror these packages. The entry point remains
 Related world and factory classes stay together to preserve package-private
 lifecycle boundaries.
 
-`Main` creates a `PhysicsRegistry`, a separate `RenderableRegistry`, and the
-controls provider. It passes both registries to `GameLoop`, which constructs the
-selected universe and then spawns the player on the starter planet's surface when present. The initial
+`Main` asks `GameInitializer` for a new `GameState`, then creates a separate
+`RenderableRegistry`, controls and a `GameLoop` client adapter. State owns the
+universe, shared physical registry, spacecraft/player associations and simulation
+clock. The initializer generates the selected contents and places the starter
+ship on the planet's surface when present. The initial
 center-to-center separation is the sum of both collision radii, and the ship
 copies the planet's velocity so it starts with zero relative motion.
 `Main` then creates the presentation `Camera`, wraps the game loop in
@@ -38,8 +40,11 @@ so `InspectionView` can add native Swing dropdowns to the view. Playback retains
 the same EDT input, cleanup and default 240-update host used by `Engine.start()`;
 Engine and game remain independently built, and no Engine API changes are needed.
 `SpaceShip.spawn` registers the ship's
-physical body and visual and marks it as the initial camera target. Universe generation uses
-the same registries for its bodies and visuals.
+physical body. `GameState` retains authoritative spacecraft membership;
+`WorldPresentation` binds existing entity views to the client render registry and
+marks the local ship as the initial camera target. The same physical components
+are shared throughout. See [state and simulation ownership](docs/STATE_AND_SIMULATION.md)
+for headless use and attaching an existing state without generation.
 
 ## Startup environment
 
@@ -61,9 +66,10 @@ initialization, surface spawn and initial zoom.
 ```
 
 `SimulationEnvironment` contains the startup selection and initial viewing scale.
-`GameLoop` owns initialization and the player in every mode. Its existing
-three-argument constructor selects Solar System; a fourth environment argument
-selects a test setup. `UniverseGenerator` reuses the same starter planet preset.
+`GameInitializer` creates startup state in every mode. `GameLoop`'s compatibility
+constructors delegate to it: three arguments select Solar System and a fourth
+environment argument selects a test setup. Constructors accepting a `GameState`
+never regenerate or reposition its entities. `UniverseGenerator` reuses the same starter planet preset.
 Single Planet applies no immobilization: the planet integrates forces and
 responds to contact normally. Empty Space has no star systems or celestial
 registrations. All modes keep the same gravity solver, contact solver, physics
@@ -440,6 +446,56 @@ to the original player when present, otherwise the first remaining body. A missi
 explicit reference falls back to automatic selection. With no celestial reference,
 automatic resolves to the stationary universe, including in Empty Space.
 
+### Optional force and acceleration breakdown
+
+Click **Show force breakdown** below the existing selectors. It expands a
+scrollable, copyable diagnostic readout without changing the controlled ship,
+camera, grid, physics or orbital overlay. **Diagnostic refresh Hz** defaults to
+10 and can be set independently from simulation time acceleration (0.1–60 Hz).
+Hide the panel to disable reconstruction. Closing it returns keyboard focus to
+the world; clicking/selecting text does not apply thrust and scrolling does not zoom.
+
+Each registered gravitational source shows its force and acceleration on the
+observed body, its force and acceleration on the reference, and the difference
+`a_observed - a_reference`, with components and magnitudes in scientific notation.
+Universe reference acceleration is zero. The reference's gravity and the
+observed body's backreaction form the central pair; other sources are external
+perturbations. Separate summaries show external gravity, noncentral acceleration
+including applied forces, and the recorded total acceleration before contact.
+
+Signed projections use outward radial, counterclockwise tangential, and
+relative-velocity directions. Positive velocity-aligned acceleration increases
+relative speed. Central gravity normally changes kinetic energy during an
+elliptical orbit even when two-body orbital energy is conserved; use the
+**noncentral** rows to investigate changes in predicted orbital elements.
+Undefined directions display `N/A`, including radial/tangent axes for Universe,
+self-reference and coincident positions, and velocity alignment at zero speed.
+
+Gravity rows are explicitly **reconstructed**, not historical source measurements.
+`ForceSampleSnapshot` retains matching mass, position, velocity, total force and
+actual propulsion once, just before the final substep integrates velocities.
+Diagnostics reconstruct that frozen preparation phase so subtracting gravity
+from the recorded total does not manufacture a timing residual. The ordinary
+HUD/orbit snapshot still uses the completed outer update. The detailed panel
+shows its own update stamp and sample/publication times; it can be older than
+the HUD between refreshes. While paused, a changed control command is not
+relabeled as previously applied propulsion.
+
+Other prepared force is an **inferred aggregate residual**, potentially including
+roundoff; it is not a log of individual force producers. Contact impulses are
+currently **not recorded** and are marked unavailable. The total excludes normal
+and friction impulses and position correction. Before the first force sample,
+gravity is reconstructed from the current publication and recorded totals/residuals
+remain unavailable. All calculations use published immutable data.
+
+The on-demand work is O(N) for two selected bodies, with at most 2(N−1) pair checks
+per refresh, sharing `GravitySolver.calculateForce` and its zero-mass/coincident
+rules. There are no diagnostic source logs or allocations in intermediate physics
+substeps. Two additional immutable vectors and matching scalar inputs are captured
+per body at the existing once-per-outer-update force sampling boundary, even when
+the detailed panel is hidden. Both the numerical result and formatted text are
+cached. See [diagnostic architecture, limitations and measured costs](docs/FORCE_DIAGNOSTICS.md).
+
 `ReferenceFrame` follows a live `PhysicalBody` and returns independent mutable
 `Vec2` results in SI units:
 
@@ -508,8 +564,10 @@ Each simulation step follows this order:
 1. `OrbitControls` handles O, `GridControls` handles W, then `CameraControls` applies camera input and calls `GameLoop` once with the
    unmodified engine step duration. `PlayerControls` samples input once and
    produces a `SpaceShipIntent` containing copied force and offset vectors.
-2. `GameLoop.PHYSICS_SUBSTEPS` selects how many substeps divide the engine step.
-   Within each substep, the ship reapplies the sampled control force and
+2. `GameLoop` applies time acceleration and passes the duration and configured
+   subdivision to `GameSimulation`. `PHYSICS_SUBSTEPS` remains its 1000-step desktop
+   default; the core has no dependency on this constant or the Engine update rate.
+   Within each physics interval, registered spacecraft reapply explicit intents and
    `Universe.updateForces` delegates through each star system for force preparation.
 3. `GravitySolver.updateForces` adds pairwise gravity over the shared physics
    registry without integrating state or clearing previously prepared forces.
@@ -519,8 +577,9 @@ Each simulation step follows this order:
 5. `PhysicsRegistry.updatePositions` advances positions using those constrained
    velocities. A second collision pass handles overlaps created by movement.
    Both integration phases reject non-positive or non-finite timesteps.
-6. After the final contact pass, `SnapshotGenerator` publishes one immutable set
-   of observations. Force and torque are sampled immediately before the final
+6. After each completed interval, `GameState` advances authoritative simulation
+   time. At the client boundary, `GameLoop` publishes one immutable set
+   of observations through `SnapshotGenerator`. Force, torque and matching reconstruction inputs are sampled by its optional observer immediately before the final
    substep consumes them; entity snapshots and orbital calculations never run
    during the intermediate substeps.
 
@@ -536,7 +595,10 @@ number, elapsed simulation seconds, environment and time multiplier.
 
 Snapshots compose immutable `SnapshotComponent` values keyed by type. Physical
 state lives in `PhysicsSnapshot`, thrust in `ShipSnapshot`, celestial metadata in
-`CelestialSnapshot`, and selected-frame observations in `InspectionSnapshot`. Future
+`CelestialSnapshot`, selected-frame observations in `InspectionSnapshot`, and
+matching force-preparation inputs in `ForceSampleSnapshot`. The independently
+cached `ForceBreakdownSnapshot` carries its own context rather than being attached
+as stale data to a newer `EntitySnapshot`. Future
 fluid, fuel, temperature or construction observations can implement that same
 component contract; implementations must contain immutable values or defensive
 copies. `SnapshotVector` is an immutable double pair, unlike mutable simulation

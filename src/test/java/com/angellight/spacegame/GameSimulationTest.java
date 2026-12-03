@@ -17,6 +17,7 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class GameSimulationTest {
+
     @Test
     void callerSizedIntervalsDriveTranslationRotationAndTheAuthoritativeClock() {
         for (int steps : new int[] {1, 7, 37}) {
@@ -50,9 +51,9 @@ class GameSimulationTest {
     @Test
     void multipleStatePlayersReceiveIndependentIntentsAndUncontrolledCraftStillIntegrate() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        SpaceShip first = state.registerSpacecraft(new SpaceShip(state.physics));
-        SpaceShip second = state.registerSpacecraft(new SpaceShip(state.physics));
-        SpaceShip coasting = state.registerSpacecraft(new SpaceShip(state.physics));
+        SpaceShip first = state.registerSpacecraft(new SpaceShip(state.physics.getIdentification(), state.physics));
+        SpaceShip second = state.registerSpacecraft(new SpaceShip(state.physics.getIdentification(), state.physics));
+        SpaceShip coasting = state.registerSpacecraft(new SpaceShip(state.physics.getIdentification(), state.physics));
         first.physicalBody.setPosition(-1e9, 0);
         second.physicalBody.setPosition(1e9, 0);
         coasting.physicalBody.setPosition(0, 1e9);

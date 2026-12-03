@@ -5,23 +5,32 @@ import java.util.Objects;
 
 import com.angellight.engine.Registry;
 import com.angellight.engine.render.Renderable;
-
+import com.angellight.spacegame.Identification;
+import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.CircleCollider;
 import com.angellight.spacegame.render.BodyRenderable;
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
 
 /**
  * Owns one celestial object's classification, geometry, and physical component.
  * Mass and motion live in PhysicalBody; celestial-specific systems will determine
  * the forces and mass changes applied to that component.
  */
-public class CelestialBody {
+public class CelestialBody implements Identification, Storable<CelestialBody> {
+    private static final Codec CODEC = new Codec();
+    private final long id;
+    private final IDGenerator identification;
+
     /** Identifies the creation preset without selecting a different physics implementation. */
     public enum Kind {
         STAR,
         PLANET,
         ASTEROID,
-        MOON
+        MOON;
     }
 
     private final Kind kind;
@@ -34,8 +43,8 @@ public class CelestialBody {
     public final Registry<Renderable> renderables = new Registry<>();
 
     /** Creates its own unregistered physical body; inertial mass is in kilograms and radius in meters. */
-    public CelestialBody(Kind kind, double mass, double radius) {
-        this(kind, new PhysicalBody(mass), radius);
+    public CelestialBody(IDGenerator identification, Kind kind, double mass, double radius) {
+        this(identification, kind, new PhysicalBody(identification, mass), radius);
     }
 
     /**
@@ -43,12 +52,19 @@ public class CelestialBody {
      * getters. Supplies a radius-matched circle collider if none exists, retaining
      * an explicitly configured collider. The component must not be shared between entities.
      */
-    public CelestialBody(Kind kind, PhysicalBody physicalBody, double radius) {
+    public CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius) {
+        this(identification, kind, physicalBody, radius, identification.nextID(), true);
+    }
+
+    private CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius, long id, boolean defaultCollider) {
+        this.identification = Objects.requireNonNull(identification, "identification");
+        this.id = id;
         this.kind = Objects.requireNonNull(kind, "kind cannot be null");
         requirePositiveFinite(radius, "radius");
         this.radius = radius;
         this.physicalBody = Objects.requireNonNull(physicalBody, "physicalBody cannot be null");
-        if (physicalBody.getCollider() == null) {
+        if (physicalBody.getIdentification() != identification) throw new IllegalArgumentException("Celestial body and physical body must share an IDGenerator");
+        if (defaultCollider && physicalBody.getCollider() == null) {
             physicalBody.setCollider(new CircleCollider(radius));
         }
         renderable = new BodyRenderable(physicalBody.getPositionView(), radius, defaultColor(kind));
@@ -57,6 +73,13 @@ public class CelestialBody {
 
     public Kind getKind() {
         return kind;
+    }
+
+    public final IDGenerator getIdentification() { return identification; }
+
+    @Override
+    public final long getID() {
+        return id;
     }
 
     /** Returns the owning system, or null until this body is spawned. */
@@ -81,7 +104,7 @@ public class CelestialBody {
     /** Prepares this body's forces before the shared physics phase. */
     public void updateForces() {
         // TODO Prepare celestial-body forces once the simulation mechanics are defined.
-        
+
     }
 
     private static void requirePositiveFinite(double value, String property) {
@@ -105,6 +128,41 @@ public class CelestialBody {
                 return Color.LIGHT_GRAY;
             default:
                 throw new IllegalArgumentException("Unsupported body kind: " + kind);
+        }
+    }
+
+    @Override
+    public SerializationCodec<CelestialBody> getCodec() {
+        return CODEC;
+    }
+
+    /** Stores the entity and refers to its separately defined physical component and owning system. */
+    public static final class Codec implements SerializationCodec<CelestialBody> {
+        @Override
+        public SerializationBuffer serialize(CelestialBody object) {
+            if (object.getClass() != CelestialBody.class) throw new IllegalArgumentException("Unsupported CelestialBody subtype: " + object.getClass().getName());
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("ID", object.id);
+            data.put("Kind", object.kind);
+            data.put("radius", object.radius);
+            if (object.starSystem == null) data.putNull("StarSystemID");
+            else data.put("StarSystemID", object.starSystem.getID());
+            data.put("PhysicalBodyID", object.physicalBody.getID());
+            return data;
+        }
+
+        @Override
+        public CelestialBody deserialize(DataNode data) {
+            long id = data.get("ID").asLong();
+            PhysicalBody physical = data.context().require(data.get("PhysicalBodyID").asLong(), PhysicalBody.class);
+            data.context().claimOwnership(physical.getID());
+            IDGenerator identification = data.context().requireService(IDGenerator.class);
+            CelestialBody body = new CelestialBody(identification, data.get("Kind").asEnum(Kind.class), physical, data.get("radius").asDouble(), identification.requireIssued(id), false);
+            data.context().define(id, body);
+            if (!data.get("StarSystemID").isNull()) {
+                body.claimSystem(data.context().require(data.get("StarSystemID").asLong(), StarSystem.class));
+            }
+            return body;
         }
     }
 }

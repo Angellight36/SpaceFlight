@@ -1,5 +1,8 @@
 package com.angellight.spacegame.render;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -23,6 +26,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Checks real frame layering and that entity movement cannot drag the grid along. */
 class WorldGridFrameTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void gridCoversPlanetsWhileShipMarkersRemainAboveItAndEntitiesCannotMoveIt() throws Exception {
         SwingUtilities.invokeAndWait(new LayerCase());
@@ -31,16 +36,18 @@ class WorldGridFrameTest {
     private static final class LayerCase implements Runnable {
         @Override
         public void run() {
-            PhysicsRegistry physics = new PhysicsRegistry();
+            PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
             RenderableRegistry visuals = new RenderableRegistry();
             // Reverse registration order deliberately: the ship must still render last.
-            SpaceShip ship = new SpaceShip(physics, visuals).spawn();
-            CelestialBody planet = BodyFactory.planet().radius(2000).build();
+            SpaceShip ship = new SpaceShip(physics.getIdentification(), physics, visuals).spawn();
+            CelestialBody planet = BodyFactory.planet(TEST_IDS).radius(2000).build();
             visuals.add(planet.renderable);
             Camera camera = new Camera(visuals, new WorldScale(30));
             camera.pan(0, 0);
             WorldGrid grid = new WorldGrid();
-            WorldView view = new WorldView(new Frame(visuals, camera, grid));
+            UIRegistry ui = new UIRegistry();
+            ui.register(grid);
+            WorldView view = new WorldView(new Frame(visuals, ui, camera));
             view.setSize(801, 603);
             BufferedImage initial = paint(view);
             assertEquals(Color.BLUE.getRGB(), initial.getRGB(420, 37));

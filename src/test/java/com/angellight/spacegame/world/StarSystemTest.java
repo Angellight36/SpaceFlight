@@ -1,5 +1,7 @@
 package com.angellight.spacegame.world;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -17,12 +19,14 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /** Protects system ownership and the registration changes made by spawning. */
 class StarSystemTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void boundFactoryBuildStaysUnownedWhileSpawnClaimsAndRegisters() {
-        PhysicsRegistry physics = new PhysicsRegistry();
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry visuals = new RenderableRegistry();
-        StarSystem system = new StarSystem(physics, visuals);
-        BodyFactory factory = BodyFactory.forSystem(system).planet();
+        StarSystem system = new StarSystem(physics.getIdentification(), physics, visuals);
+        BodyFactory factory = BodyFactory.forSystem(system.getIdentification(), system).planet();
 
         CelestialBody built = factory.build();
         assertNull(built.getStarSystem());
@@ -40,12 +44,12 @@ class StarSystemTest {
 
     @Test
     void anotherSystemCannotClaimTheBodyOrChangeRegistrations() {
-        PhysicsRegistry firstPhysics = new PhysicsRegistry();
+        PhysicsRegistry firstPhysics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry firstVisuals = new RenderableRegistry();
-        StarSystem first = new StarSystem(firstPhysics, firstVisuals);
-        PhysicsRegistry secondPhysics = new PhysicsRegistry();
+        StarSystem first = new StarSystem(firstPhysics.getIdentification(), firstPhysics, firstVisuals);
+        PhysicsRegistry secondPhysics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry secondVisuals = new RenderableRegistry();
-        StarSystem second = new StarSystem(secondPhysics, secondVisuals);
+        StarSystem second = new StarSystem(secondPhysics.getIdentification(), secondPhysics, secondVisuals);
         CountingBody body = new CountingBody();
         CountingBody resident = new CountingBody();
         first.spawn(body);
@@ -67,7 +71,7 @@ class StarSystemTest {
         assertIterableEquals(List.of(body.renderable), firstVisuals);
         assertIterableEquals(List.of(resident.renderable), secondVisuals);
 
-        Universe universe = new Universe();
+        Universe universe = new Universe(TEST_IDS);
         universe.starSystems.add(first);
         universe.starSystems.add(second);
         universe.updateForces();
@@ -77,10 +81,10 @@ class StarSystemTest {
 
     @Test
     void repeatedSpawnIntoOwnerKeepsMembershipUniqueAndRegistersAdditionalVisuals() {
-        PhysicsRegistry physics = new PhysicsRegistry();
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry visuals = new RenderableRegistry();
-        StarSystem system = new StarSystem(physics, visuals);
-        CelestialBody body = BodyFactory.forSystem(system).star().spawn();
+        StarSystem system = new StarSystem(physics.getIdentification(), physics, visuals);
+        CelestialBody body = BodyFactory.forSystem(system.getIdentification(), system).star().spawn();
         BodyRenderable extra = new BodyRenderable(body.physicalBody.getPositionView(), 2, Color.WHITE);
         body.renderables.add(extra);
 
@@ -96,7 +100,7 @@ class StarSystemTest {
         private int forceCalls;
 
         private CountingBody() {
-            super(Kind.PLANET, 2, 1);
+            super(TEST_IDS, Kind.PLANET, 2, 1);
         }
 
         @Override

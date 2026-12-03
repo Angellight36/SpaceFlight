@@ -1,5 +1,7 @@
 package com.angellight.spacegame.world;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -20,12 +22,14 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /** Checks hierarchical orbit setup, drift removal, and unchanged registration and geometry. */
 class UniverseGeneratorTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void starterSystemUsesNestedBarycentersWithoutAddingSimulationObjectsOrDrift() {
-        Universe universe = new Universe();
-        PhysicsRegistry physics = new PhysicsRegistry();
+        Universe universe = new Universe(TEST_IDS);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry visuals = new RenderableRegistry();
-        UniverseGenerator.generate(universe, physics, visuals);
+        UniverseGenerator.generate(TEST_IDS, universe, physics, visuals);
         assertEquals(1, universe.starSystems.size());
         StarSystem system = universe.starSystems.get(0);
         CelestialBody star = find(system, CelestialBody.Kind.STAR);
@@ -55,10 +59,10 @@ class UniverseGeneratorTest {
 
     @Test
     void aFurtherOuterOrbitAndDriftRemovalPreserveNestedRelativeVelocities() {
-        PhysicalBody center = BodyFactory.star().mass(1e30).position(-1e12, 0).velocity(10, 20).build().physicalBody;
-        PhysicalBody star = BodyFactory.star().mass(1e24).build().physicalBody;
-        PhysicalBody planet = BodyFactory.planet().mass(1e21).position(1e8, 0).build().physicalBody;
-        PhysicalBody moon = BodyFactory.moon().mass(1e17).position(1.02e8, 0).build().physicalBody;
+        PhysicalBody center = BodyFactory.star(TEST_IDS).mass(1e30).position(-1e12, 0).velocity(10, 20).build().physicalBody;
+        PhysicalBody star = BodyFactory.star(TEST_IDS).mass(1e24).build().physicalBody;
+        PhysicalBody planet = BodyFactory.planet(TEST_IDS).mass(1e21).position(1e8, 0).build().physicalBody;
+        PhysicalBody moon = BodyFactory.moon(TEST_IDS).mass(1e17).position(1.02e8, 0).build().physicalBody;
         UniverseGenerator.initOrbit(planet, moon);
         OrbitalSystem planetMoon = new OrbitalSystem(planet, moon);
         UniverseGenerator.initOrbit(star, planetMoon);
@@ -79,9 +83,9 @@ class UniverseGeneratorTest {
 
     @Test
     void coincidentBarycentersAreRejectedBeforeChangingMemberVelocities() {
-        PhysicalBody parent = BodyFactory.star().build().physicalBody;
-        PhysicalBody first = BodyFactory.planet().mass(2).position(-1, 0).velocity(0, 1).build().physicalBody;
-        PhysicalBody second = BodyFactory.moon().mass(2).position(1, 0).velocity(0, -1).build().physicalBody;
+        PhysicalBody parent = BodyFactory.star(TEST_IDS).build().physicalBody;
+        PhysicalBody first = BodyFactory.planet(TEST_IDS).mass(2).position(-1, 0).velocity(0, 1).build().physicalBody;
+        PhysicalBody second = BodyFactory.moon(TEST_IDS).mass(2).position(1, 0).velocity(0, -1).build().physicalBody;
         try {
             UniverseGenerator.initOrbit(parent, new OrbitalSystem(first, second));
             fail("Coincident barycenters do not define an orbital direction or distance");

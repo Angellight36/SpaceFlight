@@ -1,5 +1,7 @@
 package com.angellight.spacegame.inspection;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,8 @@ import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.world.Universe;
 
 class ForceDiagnosticsTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     private static final double G = Constants.GravitationalConstant;
 
     @Test
@@ -172,8 +176,8 @@ class ForceDiagnosticsTest {
 
     @Test
     void propulsionAndOtherForcesAreSubtractedWhenTheControlledShipIsTheReference() {
-        PhysicsRegistry registry = new PhysicsRegistry();
-        SpaceShip player = new SpaceShip(registry, new RenderableRegistry()).spawn();
+        PhysicsRegistry registry = new PhysicsRegistry(TEST_IDS);
+        SpaceShip player = new SpaceShip(registry.getIdentification(), registry, new RenderableRegistry()).spawn();
         PhysicalBody observed = body(2, 30, 40);
         observed.addForce(4, 6);
         registry.bodies.add(observed);
@@ -182,7 +186,7 @@ class ForceDiagnosticsTest {
         new GravitySolver(registry).updateForces();
         SnapshotGenerator generator = new SnapshotGenerator();
         generator.capturePreparedForces(registry, player, thrust, 0.1);
-        generator.publish(registry, new Universe(), player, thrust, new SnapshotContext(1, 0.1, 1, "test"));
+        generator.publish(registry, new Universe(TEST_IDS), player, thrust, new SnapshotContext(1, 0.1, 1, "test"));
         EntitySnapshot entity = SnapshotGenerator.inspect(generator.snapshotOf(observed).orElseThrow(), BodyReference.from(generator.snapshotOf(player.physicalBody).orElseThrow()));
         ForceBreakdownSnapshot data = ForceDiagnostics.calculate(generator.snapshots(), entity);
         vector(kind(data, Kind.PROPULSION).relativeAcceleration(), -0.25, 0.5, 0);
@@ -223,7 +227,7 @@ class ForceDiagnosticsTest {
     }
 
     private static PhysicalBody body(double mass, double x, double y) {
-        PhysicalBody body = new PhysicalBody(mass);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, mass);
         body.setPosition(x, y);
         return body;
     }
@@ -235,7 +239,7 @@ class ForceDiagnosticsTest {
 
     private static final class SignedMass extends PhysicalBody {
         private final double gravitationalMass;
-        private SignedMass(double inertial, double gravitational) { super(inertial); gravitationalMass = gravitational; }
+        private SignedMass(double inertial, double gravitational) { super(TEST_IDS, inertial); gravitationalMass = gravitational; }
         @Override public double getGravitationalMass() { return gravitationalMass; }
     }
 
@@ -246,7 +250,7 @@ class ForceDiagnosticsTest {
     }
 
     private static final class Scene {
-        private final PhysicsRegistry registry = new PhysicsRegistry();
+        private final PhysicsRegistry registry = new PhysicsRegistry(TEST_IDS);
         private final SnapshotGenerator generator = new SnapshotGenerator();
         private final PhysicalBody[] bodies;
         private Scene(PhysicalBody... bodies) {
@@ -258,7 +262,7 @@ class ForceDiagnosticsTest {
             generator.capturePreparedForces(registry);
             publish();
         }
-        private void publish() { generator.publish(registry, new Universe(), null, SnapshotVector.ZERO, new SnapshotContext(1, 0.1, 1, "test")); }
+        private void publish() { generator.publish(registry, new Universe(TEST_IDS), null, SnapshotVector.ZERO, new SnapshotContext(1, 0.1, 1, "test")); }
         private EntitySnapshot entity(int index) { return generator.snapshotOf(bodies[index]).orElseThrow(); }
         private ForceBreakdownSnapshot inspect(int observed, int reference) {
             return ForceDiagnostics.calculate(generator.snapshots(), SnapshotGenerator.inspect(entity(observed), reference < 0 ? null : BodyReference.from(entity(reference))));

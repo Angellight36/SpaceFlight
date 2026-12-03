@@ -1,10 +1,24 @@
 package com.angellight.spacegame.math;
 
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
+
 /**
  * Mutable double vector data; VectorMath supplies arithmetic and owners
  * determine SI units.
  */
-public final class Vec2 {
+public final class Vec2
+    implements Storable<Vec2> {
+    private static final Codec CODEC = new Codec();
+
+    /** Returns the reusable bidirectional codec for vectors. */
+    @Override
+    public SerializationCodec<Vec2> getCodec() {
+        return CODEC;
+    }
+
     public double x;
     public double y;
 
@@ -34,6 +48,30 @@ public final class Vec2 {
 
     @Override
     public String toString() {
-        return getClass().getName() + "@" + Integer.toHexString(hashCode()) + ":::" + "(" + x + ", " + y + ")";
+        return getClass().getName()
+            + "@"
+            + Integer.toHexString(hashCode())
+            + ":::" + "(" + x + ", " + y
+            + ")";
     }
+
+    /** Reads and writes vector components in SI units. */
+    public static final class Codec
+        implements
+        SerializationCodec<Vec2> {
+        @Override
+        public SerializationBuffer serialize(Vec2 object) {
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("X", object.x);
+            data.put("Y", object.y);
+            return data;
+        }
+
+        @Override
+        public Vec2 deserialize(DataNode data) {
+            return new Vec2(data.get("X").asDouble(), data.get("Y").asDouble());
+        }
+    }
+
+
 }

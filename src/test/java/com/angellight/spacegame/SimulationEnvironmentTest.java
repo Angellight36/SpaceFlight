@@ -1,5 +1,6 @@
 package com.angellight.spacegame;
 
+import com.angellight.spacegame.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,6 +20,8 @@ import com.angellight.spacegame.world.UniverseGenerator;
 
 /** Exercises startup selection and actual screen gestures through the shared GameLoop in all three environments. */
 class SimulationEnvironmentTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void startupContentsAndPlayerStateMatchEachEnvironment() {
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
@@ -26,7 +29,7 @@ class SimulationEnvironmentTest {
             int expectedBodies = environment == SimulationEnvironment.SOLAR_SYSTEM ? 4 : environment == SimulationEnvironment.SINGLE_PLANET ? 2 : 1;
             assertEquals(expectedBodies, scene.physics.bodies.size());
             int visualCount = 0;
-            for (var visual : scene.visuals) visualCount++;
+            for (@SuppressWarnings("unused") var visual : scene.visuals) visualCount++;
             assertEquals(expectedBodies, visualCount);
             assertEquals(0, scene.ship.getAngularVelocity());
             assertEquals(0, scene.ship.getHeadingRef().getTheta());
@@ -55,12 +58,12 @@ class SimulationEnvironmentTest {
         assertEquals(SimulationEnvironment.SOLAR_SYSTEM, SimulationEnvironment.fromArguments(new String[0]));
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             assertEquals(environment, SimulationEnvironment.fromArguments(new String[] {"--environment=" + environment.getArgument()}));
-            Universe universe = new Universe();
-            UniverseGenerator.generate(universe, new PhysicsRegistry(), new RenderableRegistry(), environment);
+            Universe universe = new Universe(TEST_IDS);
+            UniverseGenerator.generate(TEST_IDS, universe, new PhysicsRegistry(TEST_IDS), new RenderableRegistry(), environment);
             assertEquals(environment == SimulationEnvironment.EMPTY_SPACE ? 0 : 1, universe.starSystems.size());
             if (environment != SimulationEnvironment.EMPTY_SPACE) {
                 int bodyCount = 0;
-                for (var body : universe.starSystems.get(0).bodies) bodyCount++;
+                for (@SuppressWarnings("unused") var body : universe.starSystems.get(0).bodies) bodyCount++;
                 assertEquals(environment == SimulationEnvironment.SOLAR_SYSTEM ? 3 : 1, bodyCount);
             }
         }
@@ -127,13 +130,13 @@ class SimulationEnvironmentTest {
     }
 
     private static final class Scene {
-        private final PhysicsRegistry physics = new PhysicsRegistry();
+        private final PhysicsRegistry physics = new PhysicsRegistry(new IDGenerator());
         private final RenderableRegistry visuals = new RenderableRegistry();
         private final GameLoop loop;
         private final PhysicalBody ship;
         private final KeyboardState keyboard = new KeyboardState();
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(physics, visuals, new PlayerControls(), environment);
+            loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, environment)), 1, visuals, new UIRegistry(), new PlayerControls(), GameLoop.PHYSICS_SUBSTEPS);
             ship = loop.getPlayer().physicalBody;
         }
         private PhysicalBody planet() {

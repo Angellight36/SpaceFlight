@@ -1,0 +1,275 @@
+{
+  "title": "SpaceFlight",
+  "lists": [
+    {
+      "key": "road",
+      "title": "Development roadmap",
+      "tasks": [
+        {
+          "id": "1",
+          "name": "Core simulation architecture",
+          "description": "GameState, GameSimulation and GameLoop separation",
+          "done": true
+        },
+        {
+          "id": "2",
+          "name": "Serialization",
+          "description": "Complete save/load codecs and persistent IDs",
+          "done": true
+        },
+        {
+          "id": "3",
+          "name": "Execution cleanup",
+          "description": "Remove unnecessary constructors and nested loop decorators",
+          "done": true
+        },
+        {
+          "id": "4",
+          "name": "Backend dependency cleanup",
+          "description": "Restore the public Engine API",
+          "done": true
+        },
+        {
+          "id": "5",
+          "name": "Custom UI architecture",
+          "description": "Replace native Swing inspection controls",
+          "done": true
+        },
+        {
+          "id": "6",
+          "name": "Desktop save/load",
+          "description": "Connect the existing serialization system to gameplay",
+          "done": true
+        },
+        {
+          "id": "7",
+          "name": "Headless simulation runner",
+          "description": "Configurable simulation duration, substeps and diagnostic output",
+          "done": false
+        },
+        {
+          "id": "8",
+          "name": "Basic multiplayer",
+          "description": "Authoritative server and lightweight clients",
+          "done": false
+        },
+        {
+          "id": "9",
+          "name": "Force-based collisions",
+          "description": "Replace impulse-based collision resolution with compliant contact forces",
+          "done": false
+        },
+        {
+          "id": "10",
+          "name": "Rotational physics",
+          "description": "Collision torque, friction, dynamic inertia and center of mass",
+          "done": false
+        },
+        {
+          "id": "11",
+          "name": "Joints and flexible bodies",
+          "description": "Landing gear, springs and structural deformation",
+          "done": false
+        },
+        {
+          "id": "12",
+          "name": "Ship construction",
+          "description": "Player-built spacecraft and internal components",
+          "done": false
+        },
+        {
+          "id": "13",
+          "name": "Internal physics",
+          "description": "Fluids, pressure, heat, combustion and propulsion",
+          "done": false
+        },
+        {
+          "id": "14",
+          "name": "Expanded gameplay",
+          "description": "Planetary exploration, mining and manufacturing",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "ui",
+      "title": "5. UI refactor",
+      "tasks": [
+        {
+          "id": "5.1",
+          "name": "Investigate direct Swing dependencies",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.2",
+          "name": "Restore Main to use the Engine facade",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.3",
+          "name": "Remove SwingWorldHost.Step from GameLoop",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.4",
+          "name": "Disconnect native InspectionView",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.5",
+          "name": "Verify game launches and existing tests pass",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.6",
+          "name": "Review world/screen coordinate transformations",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.7",
+          "name": "Create UIComponent interface",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.8",
+          "name": "Create InteractiveUIComponent interface",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.9",
+          "name": "Support separate world and screen drawing passes",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.10",
+          "name": "Create and update UIRegistry",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.11",
+          "name": "Integrate UIRegistry into Main, GameLoop and Frame",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.12",
+          "name": "Migrate PhysicsHud",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.13",
+          "name": "Migrate OrbitOverlay",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.14",
+          "name": "Establish UI input consumption and routing",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.15",
+          "name": "Implement basic interactive components",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.16",
+          "name": "Rebuild the inspection panel",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.17",
+          "name": "Remove obsolete Swing InspectionView",
+          "description": "",
+          "done": true
+        },
+        {
+          "id": "5.18",
+          "name": "Test and verify the replacement system",
+          "description": "",
+          "done": true
+        }
+      ]
+    },
+    {
+      "key": "save",
+      "title": "6. Desktop save/load",
+      "tasks": [
+        {
+          "id": "6.1",
+          "name": "Review save/load integration points",
+          "description": "Identify state ownership, serialization entry points and references that must be refreshed on load",
+          "done": true
+        },
+        {
+          "id": "6.2",
+          "name": "Define desktop save storage",
+          "description": "Choose a save directory, file naming and a simple initial save-slot policy",
+          "done": true
+        },
+        {
+          "id": "6.3",
+          "name": "Implement file saving",
+          "description": "Serialize the authoritative GameState at a simulation-safe boundary and write safely without corrupting an existing save",
+          "done": true
+        },
+        {
+          "id": "6.4",
+          "name": "Implement file loading",
+          "description": "Read and deserialize a candidate GameState without modifying the running game on failure",
+          "done": true
+        },
+        {
+          "id": "6.5",
+          "name": "Support active game state replacement",
+          "description": "Rebind or rebuild GameSimulation and state-dependent runtime objects at a safe boundary",
+          "done": true
+        },
+        {
+          "id": "6.6",
+          "name": "Refresh presentation and controls",
+          "description": "Restore local player binding, camera target, render snapshots, inspection references and transient input state",
+          "done": true
+        },
+        {
+          "id": "6.7",
+          "name": "Add Save action button",
+          "description": "Connect the existing custom UI to the save operation",
+          "done": true
+        },
+        {
+          "id": "6.8",
+          "name": "Add Load action button",
+          "description": "Connect the existing custom UI to the load operation and prevent unintended state replacement",
+          "done": true
+        },
+        {
+          "id": "6.9",
+          "name": "Handle save/load feedback and failures",
+          "description": "Report success and errors through the UI; retain the running game and existing valid saves on failure",
+          "done": true
+        },
+        {
+          "id": "6.10",
+          "name": "Test and verify desktop save/load",
+          "description": "Test round trips, invalid or missing files, repeated loads, state rebinding and resumed simulation; run desktop-enabled tests and manually verify both buttons",
+          "done": true
+        }
+      ]
+    }
+  ]
+}

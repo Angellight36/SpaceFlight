@@ -1,5 +1,7 @@
 package com.angellight.spacegame.world;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import org.junit.jupiter.api.Test;
@@ -9,17 +11,19 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /** Protects nearest-surface selection across hierarchy levels and live physical geometry. */
 class NearestBodyTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void emptyUniverseHasNoReferenceBody() {
-        assertNull(new Universe().findNearestBody(new Vec2(0, 0)));
+        assertNull(new Universe(TEST_IDS).findNearestBody(new Vec2(0, 0)));
     }
 
     @Test
     void nearestSurfaceUsesLiveColliderRadiusInsteadOfCenterDistance() {
-        Universe universe = new Universe();
-        StarSystem system = new StarSystem(new PhysicsRegistry(), new RenderableRegistry());
+        Universe universe = new Universe(TEST_IDS);
+        StarSystem system = new StarSystem(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
         universe.starSystems.add(system);
-        SystemBodyFactory factory = BodyFactory.forSystem(system);
+        SystemBodyFactory factory = BodyFactory.forSystem(system.getIdentification(), system);
         CelestialBody planet = factory.planet().radius(1000).spawn();
         CelestialBody asteroid = factory.asteroid().radius(1).position(1010, 0).spawn();
         Vec2 observer = new Vec2(1000, 0);
@@ -33,15 +37,15 @@ class NearestBodyTest {
 
     @Test
     void selectionTracksLivePositionsAcrossAllSystemsAtLargeWorldCoordinates() {
-        Universe universe = new Universe();
-        PhysicsRegistry physics = new PhysicsRegistry();
+        Universe universe = new Universe(TEST_IDS);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry visuals = new RenderableRegistry();
-        StarSystem first = new StarSystem(physics, visuals);
-        StarSystem second = new StarSystem(physics, visuals);
+        StarSystem first = new StarSystem(physics.getIdentification(), physics, visuals);
+        StarSystem second = new StarSystem(physics.getIdentification(), physics, visuals);
         universe.starSystems.add(first);
         universe.starSystems.add(second);
-        CelestialBody planet = BodyFactory.forSystem(first).planet().radius(10).position(1e12, -1e12).spawn();
-        CelestialBody moon = BodyFactory.forSystem(second).moon().radius(0.25).position(1e12 + 11, -1e12).spawn();
+        CelestialBody planet = BodyFactory.forSystem(first.getIdentification(), first).planet().radius(10).position(1e12, -1e12).spawn();
+        CelestialBody moon = BodyFactory.forSystem(second.getIdentification(), second).moon().radius(0.25).position(1e12 + 11, -1e12).spawn();
         Vec2 observer = new Vec2(1e12 + 10.5, -1e12);
         assertSame(moon, universe.findNearestBody(observer));
         moon.physicalBody.setPosition(1e12 + 100, -1e12);

@@ -1,5 +1,12 @@
 package com.angellight.spacegame.inspection;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+import com.angellight.spacegame.GameInitializer;
+
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
@@ -29,6 +36,7 @@ import com.angellight.spacegame.world.Universe;
 /** Rendering-free paired pipeline timings plus isolated diagnostic/formatting costs; reports noise rather than asserting speed. */
 public final class ForceDiagnosticsBenchmark {
     private static final ThreadMXBean CPU = ManagementFactory.getThreadMXBean();
+    @SuppressWarnings("unused")
     private static volatile Object sink;
 
     private ForceDiagnosticsBenchmark() {
@@ -64,7 +72,7 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private static Measurement pipeline(int mode, int frames) {
-        GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), new IdleControls());
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), new IdleControls(), GameLoop.PHYSICS_SUBSTEPS);
         Clock clock = new Clock();
         EntityInspection inspection = new EntityInspection(new Source(loop), loop.getPlayerSnapshot().identity(), clock);
         inspection.setDetailedForcesEnabled(mode != 0);
@@ -86,9 +94,10 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private static void isolated(int count) {
-        PhysicsRegistry registry = new PhysicsRegistry();
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry registry = new PhysicsRegistry(identification);
         for (int index = 0; index < count; index++) {
-            PhysicalBody body = new PhysicalBody(1e12 + index * 1e10);
+            PhysicalBody body = new PhysicalBody(identification, 1e12 + index * 1e10);
             body.setPosition(index * 1e5, (index % 7) * 1e5);
             body.setVelocity(0, index + 1);
             registry.bodies.add(body);
@@ -96,7 +105,7 @@ public final class ForceDiagnosticsBenchmark {
         new GravitySolver(registry).updateForces(); // untimed setup, not a diagnostic system-wide solve
         SnapshotGenerator snapshots = new SnapshotGenerator();
         snapshots.capturePreparedForces(registry);
-        snapshots.publish(registry, new Universe(), null, SnapshotVector.ZERO, new SnapshotContext(1, 1, 1, "benchmark"));
+        snapshots.publish(registry, new Universe(identification), null, SnapshotVector.ZERO, new SnapshotContext(1, 1, 1, "benchmark"));
         List<EntitySnapshot> entities = snapshots.snapshots();
         EntitySnapshot selected = SnapshotGenerator.inspect(entities.get(0), BodyReference.from(entities.get(1)));
         ForceBreakdownSnapshot example = ForceDiagnostics.calculate(entities, selected);
@@ -131,6 +140,6 @@ public final class ForceDiagnosticsBenchmark {
         @Override public List<EntitySnapshot> get() { return loop.getEntitySnapshots(); }
     }
     private static final class IdleControls implements SpaceShipControls {
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView player) { return SpaceShipIntent.NONE; }
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView player) { return SpaceShipIntent.NONE; }
     }
 }

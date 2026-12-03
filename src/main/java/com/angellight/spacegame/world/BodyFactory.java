@@ -1,6 +1,7 @@
 package com.angellight.spacegame.world;
 
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.IDGenerator;
 
 /**
  * Builds independent celestial bodies from editable presets. Each preset call
@@ -11,38 +12,40 @@ import com.angellight.spacegame.math.Vec2;
  */
 public final class BodyFactory {
     private final CelestialBody.Kind kind;
+    private final IDGenerator identification;
     private double mass;
     private double radius;
     private Vec2 position = new Vec2(0, 0);
     private Vec2 velocity = new Vec2(0, 0);
     private StarSystem spawnDestination;
 
-    private BodyFactory(CelestialBody.Kind kind, double mass, double radius) {
+    private BodyFactory(IDGenerator identification, CelestialBody.Kind kind, double mass, double radius) {
+        this.identification = java.util.Objects.requireNonNull(identification, "identification");
         this.kind = kind;
         this.mass = mass;
         this.radius = radius;
     }
 
     /** Selects a system for explicit spawning while reusing the standalone presets and builder. */
-    public static SystemBodyFactory forSystem(StarSystem starSystem) {
-        return new SystemBodyFactory(starSystem);
+    public static SystemBodyFactory forSystem(IDGenerator identification, StarSystem starSystem) {
+        return new SystemBodyFactory(identification, starSystem);
     }
 
-    public static BodyFactory star() {
-        return new BodyFactory(CelestialBody.Kind.STAR, 1000, 10);
+    public static BodyFactory star(IDGenerator identification) {
+        return new BodyFactory(identification, CelestialBody.Kind.STAR, 1000, 10);
     }
 
-    public static BodyFactory planet() {
-        return new BodyFactory(CelestialBody.Kind.PLANET, 10, 1);
+    public static BodyFactory planet(IDGenerator identification) {
+        return new BodyFactory(identification, CelestialBody.Kind.PLANET, 10, 1);
     }
 
-    public static BodyFactory asteroid() {
-        return new BodyFactory(CelestialBody.Kind.ASTEROID, 0.01, 0.05);
+    public static BodyFactory asteroid(IDGenerator identification) {
+        return new BodyFactory(identification, CelestialBody.Kind.ASTEROID, 0.01, 0.05);
     }
 
     /** Selects moon defaults; this does not establish an orbital relationship. */
-    public static BodyFactory moon() {
-        return new BodyFactory(CelestialBody.Kind.MOON, 1, 0.25);
+    public static BodyFactory moon(IDGenerator identification) {
+        return new BodyFactory(identification, CelestialBody.Kind.MOON, 1, 0.25);
     }
 
     /** Replaces the configured mass in kilograms; the completed value is validated on build. */
@@ -87,7 +90,7 @@ public final class BodyFactory {
 
     /** Builds a new unregistered body; later factory edits affect only subsequent builds. */
     public CelestialBody build() {
-        CelestialBody body = new CelestialBody(kind, mass, radius);
+        CelestialBody body = new CelestialBody(identification, kind, mass, radius);
         body.physicalBody.setPosition(position);
         body.physicalBody.setVelocity(velocity);
         return body;
@@ -96,13 +99,14 @@ public final class BodyFactory {
     /** Builds and registers a new body; requires a preset obtained through forSystem(). */
     public CelestialBody spawn() {
         if (spawnDestination == null) {
-            throw new IllegalStateException("Use BodyFactory.forSystem(starSystem) before calling spawn().");
+            throw new IllegalStateException("Use BodyFactory.forSystem(identification, starSystem) before calling spawn().");
         }
         return spawnDestination.spawn(build());
     }
 
     /** Selects the destination for a later spawn() call without registering a body. */
     BodyFactory setSpawnDestination(StarSystem starSystem) {
+        if (starSystem.getIdentification() != identification) throw new IllegalArgumentException("Factory and system must share an IDGenerator");
         spawnDestination = starSystem;
         return this;
     }

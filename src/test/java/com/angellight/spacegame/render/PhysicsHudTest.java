@@ -1,8 +1,11 @@
 package com.angellight.spacegame.render;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -11,13 +14,10 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
-import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
 import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
@@ -29,7 +29,7 @@ class PhysicsHudTest {
     @Test
     void generatedPlanetEnvironmentsStartWithZeroRelativeMotionAndSurfaceSeparation() {
         for (SimulationEnvironment environment : new SimulationEnvironment[] {SimulationEnvironment.SOLAR_SYSTEM, SimulationEnvironment.SINGLE_PLANET}) {
-            GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), new FixedControls(), environment);
+            GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), new UIRegistry(), new FixedControls(), GameLoop.PHYSICS_SUBSTEPS);
             CelestialBody nearest = loop.getNearestCelestialBody();
             assertEquals(CelestialBody.Kind.PLANET, nearest.getKind());
             var orbit = loop.getPlayerSnapshot().nearestOrbit().orElseThrow();
@@ -47,12 +47,12 @@ class PhysicsHudTest {
         @Override
         public void run() {
             RenderableRegistry visuals = new RenderableRegistry();
-            GameLoop loop = new GameLoop(new PhysicsRegistry(), visuals, new FixedControls(), SimulationEnvironment.EMPTY_SPACE);
+            UIRegistry ui = new UIRegistry();
+            GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE)), 1, visuals, ui, new FixedControls(), GameLoop.PHYSICS_SUBSTEPS);
             loop.step(0.1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
-            Camera camera = new Camera(visuals, new WorldScale(64));
-            WorldGrid grid = new WorldGrid();
-            grid.setVisible(false);
-            WorldView view = new WorldView(new Frame(visuals, camera, grid, new PhysicsHud(loop)));
+            Camera camera = loop.getCamera();
+            loop.getGrid().setVisible(false);
+            WorldView view = new WorldView(new Frame(visuals, ui, camera));
             view.setSize(800, 600);
             Vec2 position = loop.getPlayer().physicalBody.getPosition();
             double omega = loop.getPlayer().physicalBody.getAngularVelocity();
@@ -73,7 +73,7 @@ class PhysicsHudTest {
     }
     private static final class FixedControls implements SpaceShipControls {
         @Override
-        public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) {
+        public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
             return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0));
         }
     }

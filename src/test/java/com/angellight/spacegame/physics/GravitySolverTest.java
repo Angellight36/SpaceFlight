@@ -1,5 +1,13 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,16 +32,18 @@ import com.angellight.spacegame.world.Universe;
 
 /** Protects shared registry gravity, live membership, and force preparation before integration. */
 class GravitySolverTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void shipsAndCelestialBodiesReceiveEachPairOnceAlongsidePreparedThrust() {
-        PhysicsRegistry physics = new PhysicsRegistry();
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         RenderableRegistry visuals = new RenderableRegistry();
-        Universe universe = new Universe();
-        StarSystem system = new StarSystem(physics, visuals);
+        Universe universe = new Universe(TEST_IDS);
+        StarSystem system = new StarSystem(physics.getIdentification(), physics, visuals);
         universe.starSystems.add(system);
-        CelestialBody star = BodyFactory.forSystem(system).star().mass(12).spawn();
-        CelestialBody planet = BodyFactory.forSystem(system).planet().mass(3).position(4, 0).spawn();
-        SpaceShip ship = new SpaceShip(physics, visuals).spawn();
+        CelestialBody star = BodyFactory.forSystem(system.getIdentification(), system).star().mass(12).spawn();
+        CelestialBody planet = BodyFactory.forSystem(system.getIdentification(), system).planet().mass(3).position(4, 0).spawn();
+        SpaceShip ship = new SpaceShip(physics.getIdentification(), physics, visuals).spawn();
         ship.physicalBody.setPosition(0, 3);
 
         universe.updateForces();
@@ -52,14 +62,14 @@ class GravitySolverTest {
 
     @Test
     void currentRegistryMembershipControlsGravityAcrossSystemsAndForBarePhysicalBodies() {
-        PhysicsRegistry physics = new PhysicsRegistry();
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         GravitySolver gravity = new GravitySolver(physics);
         gravity.updateForces();
         RenderableRegistry visuals = new RenderableRegistry();
-        StarSystem firstSystem = new StarSystem(physics, visuals);
-        StarSystem secondSystem = new StarSystem(physics, visuals);
-        PhysicalBody first = BodyFactory.forSystem(firstSystem).planet().mass(2).spawn().physicalBody;
-        PhysicalBody second = BodyFactory.forSystem(secondSystem).planet().mass(5).position(3, 4).spawn().physicalBody;
+        StarSystem firstSystem = new StarSystem(physics.getIdentification(), physics, visuals);
+        StarSystem secondSystem = new StarSystem(physics.getIdentification(), physics, visuals);
+        PhysicalBody first = BodyFactory.forSystem(firstSystem.getIdentification(), firstSystem).planet().mass(2).spawn().physicalBody;
+        PhysicalBody second = BodyFactory.forSystem(secondSystem.getIdentification(), secondSystem).planet().mass(5).position(3, 4).spawn().physicalBody;
         gravity.updateForces();
         double g = Constants.GravitationalConstant;
         assertVector(first.getAccumulatedForce(), 0.24 * g, 0.32 * g, 1e-22);
@@ -70,7 +80,7 @@ class GravitySolverTest {
         physics.bodies.remove(second);
         gravity.updateForces();
         assertVector(first.getAccumulatedForce(), 0, 0, 1e-22);
-        PhysicalBody replacement = new PhysicalBody(5);
+        PhysicalBody replacement = new PhysicalBody(TEST_IDS, 5);
         replacement.setPosition(3, 4);
         physics.bodies.add(replacement);
         gravity.updateForces();
@@ -81,9 +91,9 @@ class GravitySolverTest {
 
     @Test
     void coincidentBodiesKeepTheirOtherForcesWithoutSingularGravity() {
-        PhysicsRegistry physics = new PhysicsRegistry();
-        PhysicalBody first = new PhysicalBody(2);
-        PhysicalBody second = new PhysicalBody(5);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        PhysicalBody first = new PhysicalBody(TEST_IDS, 2);
+        PhysicalBody second = new PhysicalBody(TEST_IDS, 5);
         first.setPosition(3, 4);
         second.setPosition(3, 4);
         first.addForce(2, 3);
@@ -98,7 +108,7 @@ class GravitySolverTest {
     @Test
     void gameLoopAppliesGravityThroughoutItsSubstepsWithoutPlayerThrust() {
         ObservingControls controls = new ObservingControls();
-        GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), controls);
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         double secondsPerStep = 0.1;
         loop.step(secondsPerStep, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
         double displacement = controls.ship.getPositionView().x - controls.positionAtSample.x;
@@ -122,7 +132,7 @@ class GravitySolverTest {
         private int samples;
 
         @Override
-        public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView currentShip) {
+        public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
             // Isolate gravitational acceleration from the new surface contact constraint.
             ((SpaceShip) currentShip).physicalBody.setCollider(null);
             ship = currentShip;

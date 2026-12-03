@@ -8,9 +8,10 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 
 import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.ui.UIComponent;
 
 /** Draws a world-zero-anchored debug grid over the visible clip without creating simulation objects. */
-public final class WorldGrid {
+public final class WorldGrid implements UIComponent {
     private static final double MIN_SPACING_PIXELS = 30;
     private static final Color MINOR_COLOR = new Color(180, 190, 205, 55);
     private static final Color MAJOR_COLOR = new Color(210, 220, 235, 90);
@@ -34,7 +35,8 @@ public final class WorldGrid {
      * Missing or empty clips draw nothing. The camera changes the visible area,
      * never the world origin or orientation of the grid.
      */
-    public void draw(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
+    @Override
+    public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         if (!visible) {
             return;
         }

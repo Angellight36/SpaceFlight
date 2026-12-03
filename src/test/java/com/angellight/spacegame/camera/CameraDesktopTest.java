@@ -1,5 +1,8 @@
 package com.angellight.spacegame.camera;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +39,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Verifies actual host input, one-shot wheel delivery, held target/grid keys, and cleanup. */
 class CameraDesktopTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void desktopHostDeliversWheelAndTogglesGridOnceWhileKeysAreHeldAcrossSeveralSteps() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "requires a desktop graphics environment");
@@ -57,6 +62,8 @@ class CameraDesktopTest {
         private final CountDownLatch finished = new CountDownLatch(1);
         private Camera camera;
         private WorldGrid grid;
+        private CameraControls cameraControls;
+        private GridControls gridControls;
         private CelestialBody second;
         private WorldView view;
         private JFrame window;
@@ -67,14 +74,18 @@ class CameraDesktopTest {
         @Override
         public void run() {
             RenderableRegistry visuals = new RenderableRegistry();
-            visuals.add(BodyFactory.planet().build().renderable, true);
-            second = BodyFactory.moon().position(1000, 2000).build();
+            visuals.add(BodyFactory.planet(TEST_IDS).build().renderable, true);
+            second = BodyFactory.moon(TEST_IDS).position(1000, 2000).build();
             visuals.add(second.renderable);
             camera = new Camera(visuals, new WorldScale(0.025));
             grid = new WorldGrid();
             engine.setConfig(new EngineConfig("SpaceFlight camera smoke test", 240, true));
-            engine.setSimulationLoop(new GridControls(grid, new CameraControls(camera, this)));
-            engine.setRenderFrameSupplier(new Frame(visuals, camera, grid));
+            cameraControls = new CameraControls(camera);
+            gridControls = new GridControls(grid);
+            engine.setSimulationLoop(this);
+            UIRegistry ui = new UIRegistry();
+            ui.register(grid);
+            engine.setRenderFrameSupplier(new Frame(visuals, ui, camera));
             engine.start();
             for (Window candidate : Window.getWindows()) {
                 if (candidate instanceof JFrame frame && frame.isDisplayable() && frame.getTitle().equals("SpaceFlight camera smoke test")) {
@@ -87,6 +98,8 @@ class CameraDesktopTest {
 
         @Override
         public void step(double secondsPerStep, KeyboardState keyboard, MouseInput mouse) {
+            gridControls.update(keyboard);
+            cameraControls.update(secondsPerStep, keyboard, mouse.getWheelRotation());
             if (armed) {
                 if (Math.abs(camera.getWorldScale().getPixelsPerWorldUnit() - 0.03) > 1e-12 || camera.getFollowTarget() != second.renderable || grid.isVisible()) {
                     mismatches++;

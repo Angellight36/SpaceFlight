@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -11,9 +13,11 @@ import com.angellight.spacegame.world.UniverseGenerator;
 
 /** Protects the separate mass contracts across gravity, integration, and orbital initialization. */
 class GravitationalMassTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void massGettersRespectDefaultsAndIndependentOverrides() {
-        PhysicalBody body = new PhysicalBody(5);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 5);
         assertEquals(5, body.getGravitationalMass());
         body.setMass(7);
         assertEquals(7, body.getGravitationalMass());
@@ -24,7 +28,7 @@ class GravitationalMassTest {
         assertEquals(7, independent.getMass());
         assertEquals(-2, independent.getGravitationalMass());
 
-        Pair pair = new Pair(new PhysicalBody(2), new PhysicalBody(5));
+        Pair pair = new Pair(new PhysicalBody(TEST_IDS, 2), new PhysicalBody(TEST_IDS, 5));
         pair.gravity.updateForces();
         assertForce(pair.first, 0.24, 0.32);
         assertForce(pair.second, -0.24, -0.32);
@@ -77,7 +81,7 @@ class GravitationalMassTest {
         second.setPosition(-2, 7);
         second.setVelocity(-7, 5);
         OrbitalSystem inner = new OrbitalSystem(first, second);
-        PhysicalBody third = new PhysicalBody(4);
+        PhysicalBody third = new PhysicalBody(TEST_IDS, 4);
         third.setPosition(-8, 10);
         third.setVelocity(5, -4);
         OrbitalSystem outer = new OrbitalSystem(inner, third);
@@ -103,7 +107,7 @@ class GravitationalMassTest {
 
     @Test
     void circularInitializationRejectsUnsupportedReportedMassesBeforeChangingVelocities() {
-        PhysicalBody ordinary = new PhysicalBody(6);
+        PhysicalBody ordinary = new PhysicalBody(TEST_IDS, 6);
         ordinary.setVelocity(3, 4);
         for (double mass : new double[] { 0, -2, 3, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY }) {
             PhysicalBody exotic = new IndependentMassBody(2, mass);
@@ -115,7 +119,7 @@ class GravitationalMassTest {
             assertVector(exotic.getVelocity(), -1, 2, 1e-12);
         }
 
-        PhysicalBody first = new PhysicalBody(2);
+        PhysicalBody first = new PhysicalBody(TEST_IDS, 2);
         first.setPosition(10, 0);
         PhysicalBody second = new IndependentMassBody(2, 3);
         second.setPosition(12, 0);
@@ -128,7 +132,7 @@ class GravitationalMassTest {
     @Test
     void invalidGravitationalMassCannotContaminatePreparedForces() {
         for (double mass : new double[] { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY }) {
-            Pair pair = new Pair(new IndependentMassBody(2, mass), new PhysicalBody(5));
+            Pair pair = new Pair(new IndependentMassBody(2, mass), new PhysicalBody(TEST_IDS, 5));
             try {
                 pair.gravity.updateForces();
                 fail("Non-finite gravitational mass must be rejected");
@@ -162,7 +166,7 @@ class GravitationalMassTest {
         private double gravitationalMass;
 
         private IndependentMassBody(double inertialMass, double gravitationalMass) {
-            super(inertialMass);
+            super(TEST_IDS, inertialMass);
             this.gravitationalMass = gravitationalMass;
         }
 
@@ -173,7 +177,7 @@ class GravitationalMassTest {
     }
 
     private static final class Pair {
-        private final PhysicsRegistry physics = new PhysicsRegistry();
+        private final PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         private final GravitySolver gravity = new GravitySolver(physics);
         private final PhysicalBody first;
         private final PhysicalBody second;

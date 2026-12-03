@@ -1,7 +1,13 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
+
 /** Configures a body's circular collision proxy and translation-only surface friction, in SI units. */
-public final class CircleCollider {
+public final class CircleCollider implements Storable<CircleCollider> {
+    private static final Codec CODEC = new Codec();
     private double radius;
     private double staticFriction;
     private double kineticFriction;
@@ -43,5 +49,27 @@ public final class CircleCollider {
         }
         this.staticFriction = staticFriction;
         this.kineticFriction = kineticFriction;
+    }
+
+    @Override
+    public SerializationCodec<CircleCollider> getCodec() {
+        return CODEC;
+    }
+
+    /** Converts the radius and friction coefficients using the constructor's validation. */
+    public static final class Codec implements SerializationCodec<CircleCollider> {
+        @Override
+        public SerializationBuffer serialize(CircleCollider object) {
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("radius", object.radius);
+            data.put("StaticFriction", object.staticFriction);
+            data.put("KineticFriction", object.kineticFriction);
+            return data;
+        }
+
+        @Override
+        public CircleCollider deserialize(DataNode data) {
+            return new CircleCollider(data.get("radius").asDouble(), data.get("StaticFriction").asDouble(), data.get("KineticFriction").asDouble());
+        }
     }
 }

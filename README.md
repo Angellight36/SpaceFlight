@@ -14,10 +14,10 @@ Classes are grouped under `com.angellight.spacegame` by responsibility:
 | `world` | Universe hierarchy, celestial bodies, body factories, and world initialization |
 | `ship` | Spacecraft state, player controls, and ship intent |
 | `camera` | Camera state and camera controls |
-| `inspection` | Independent observed/reference selection and native dropdowns embedded in the game view |
+| `inspection` | Custom inspection panel, observed/reference selection, and force diagnostics |
 | `snapshot` | Immutable component observations, update stamps, frozen celestial references, and snapshot generation |
 | `orbit` | Pure instantaneous two-body orbital calculations and trajectory classification |
-| `render` | Frame supply, visual components, HUD, grid, adaptive orbit overlay, input wrappers, and the renderable registry |
+| `render` | Frame supply, visual components, HUD, grid, adaptive orbit overlay, input handlers, and the renderable registry |
 
 Tests mirror these packages. The entry point remains
 `com.angellight.spacegame.Main`, so existing launch scripts keep the same target.
@@ -31,20 +31,61 @@ clock. The initializer generates the selected contents and places the starter
 ship on the planet's surface when present. The initial
 center-to-center separation is the sum of both collision radii, and the ship
 copies the planet's velocity so it starts with zero relative motion.
-`Main` then creates the presentation `Camera`, wraps the game loop in
-`CameraControls`, and supplies `Frame`. A rendering-only `GridControls` wrapper
-handles the world-grid toggle before forwarding the unchanged input and duration.
-`OrbitControls` similarly handles the rendering-only prediction toggle.
-`Main` composes the Engine's existing `WorldView`/`SwingWorldHost` APIs directly
-so `InspectionView` can add native Swing dropdowns to the view. Playback retains
-the same EDT input, cleanup and default 240-update host used by `Engine.start()`;
-Engine and game remain independently built, and no Engine API changes are needed.
+The game loop attaches the initial visuals before creating its presentation
+`Camera`, world grid and orbit overlay, along with their separate input handlers.
+`Main` supplies those same presentation objects to `Frame` and configures the
+public `Engine` facade with `GameLoop` and `Frame`. `Engine.start()` owns
+the window, input and cleanup at the default 240 updates per second.
 `SpaceShip.spawn` registers the ship's
 physical body. `GameState` retains authoritative spacecraft membership;
 `WorldPresentation` binds existing entity views to the client render registry and
 marks the local ship as the initial camera target. The same physical components
 are shared throughout. See [state and simulation ownership](docs/STATE_AND_SIMULATION.md)
 for headless use and attaching an existing state without generation.
+
+## Headless runner
+
+```powershell
+.\gradlew.bat runHeadless --args="--environment=empty-space --duration=2"
+.\gradlew.bat runHeadless --args="--load=flight.save --duration=10 --save=continued.save --diagnostics-file=build/flight.txt"
+```
+
+| Option | Default and behavior |
+| --- | --- |
+| `--updates-per-second=N` | 240 fixed Engine updates per wall-clock second |
+| `--substeps=N` | 100 physics substeps per Engine update |
+| `--diagnostics-per-second=N` | 1 diagnostic report per wall-clock second |
+| `--duration=SECONDS` | Run indefinitely when omitted. A duration measures additional simulated time, including when resuming a save. Use zero to report or save the starting state. |
+| `--environment=NAME` | `solar-system`. Also supports `single-planet` and `empty-space`. Omit when using `--load`. |
+| `--save-directory=PATH` | `~/SpaceFlight/saves` |
+| `--load=FILENAME` | Start from a named save in the save directory instead of generating a world. |
+| `--save=FILENAME` | Write a new save in that directory after the scheduler returns. |
+| `--diagnostics-file=PATH` | Also write diagnostics to a new UTF-8 file. Terminal output remains enabled. |
+| `--help` | Show the option summary. |
+
+Quote paths with spaces inside the Gradle argument string. Output files must
+have unused names. Diagnostic reports contain simulation time, update count,
+environment, and registered body count. A final report is emitted if the
+periodic output did not already capture the final state.
+
+The runner uses the independent Engine scheduler at the configured wall-clock
+rate. It supplies no player input and shortens the final update when needed to
+reach the requested simulated time. Interrupting the process externally, such as
+with Ctrl+C during an indefinite run, does not guarantee a final save.
+
+## Persistent object IDs
+
+Persistent state/world containers, entities, physical bodies, the shared physics
+registry and logical players implement `Identification`. Their final `getID()`
+values are assigned once by that `GameState`'s `identification` allocator,
+independently of registry membership and existing player control keys or
+inspection labels. Each state has its own sequence, so different states may have
+the same numeric IDs. `state.identification.getCurrentCount()` exposes the
+allocation diagnostic; ordinary updates do not increase it unless new persistent
+objects are constructed.
+See [ID scope, exclusions and verification](docs/PERSISTENT_IDENTIFICATION.md).
+The [serialization and deserialization guide](docs/SERIALIZATION.md) describes
+the explicit codec registry, reconstructed references and current format limits.
 
 ## Startup environment
 
@@ -66,10 +107,10 @@ initialization, surface spawn and initial zoom.
 ```
 
 `SimulationEnvironment` contains the startup selection and initial viewing scale.
-`GameInitializer` creates startup state in every mode. `GameLoop`'s compatibility
-constructors delegate to it: three arguments select Solar System and a fourth
-environment argument selects a test setup. Constructors accepting a `GameState`
-never regenerate or reposition its entities. `UniverseGenerator` reuses the same starter planet preset.
+`GameInitializer` creates startup state in every mode. `GameLoop` receives an
+existing `GameState`, a local player ID, renderables, controls and the desired
+physics subdivision; it never generates or repositions entities.
+`UniverseGenerator` reuses the same starter planet preset.
 Single Planet applies no immobilization: the planet integrates forces and
 responds to contact normally. Empty Space has no star systems or celestial
 registrations. All modes keep the same gravity solver, contact solver, physics
@@ -210,13 +251,11 @@ across state replacement.
 override properties as needed, then build the body:
 
 ```java
-CelestialBody star = BodyFactory.star().build();
-CelestialBody heavierStar = BodyFactory.star().adjustMass(50).radius(12).build();
-CelestialBody planet = BodyFactory.planet().mass(20).build();
-CelestialBody movingPlanet = BodyFactory.planet()
-        .position(1000, 2000)
-        .velocity(0, 5)
-        .build();
+IDGenerator identification = state.identification;
+CelestialBody star = BodyFactory.star(identification).build();
+CelestialBody heavierStar = BodyFactory.star(identification).adjustMass(50).radius(12).build();
+CelestialBody planet = BodyFactory.planet(identification).mass(20).build();
+CelestialBody movingPlanet = BodyFactory.planet(identification).position(1000, 2000).velocity(0, 5).build();
 ```
 
 `mass` replaces the configured value; `adjustMass` adds a signed amount. Each
@@ -229,14 +268,10 @@ attach bodies to a system.
 For construction tied to a system, select the same presets through a bound factory:
 
 ```java
-StarSystem starSystem = new StarSystem(physicsRegistry, renderables);
-var bodies = BodyFactory.forSystem(starSystem);
+StarSystem starSystem = new StarSystem(state.identification, state.physics, renderables);
+var bodies = BodyFactory.forSystem(state.identification, starSystem);
 bodies.star().spawn();
-CelestialBody planet = bodies.planet()
-        .mass(20)
-        .position(1000, 2000)
-        .velocity(0, 5)
-        .spawn();
+CelestialBody planet = bodies.planet().mass(20).position(1000, 2000).velocity(0, 5).spawn();
 bodies.moon().spawn();
 ```
 
@@ -320,10 +355,11 @@ add no extra gravitational interactions. Procedural generation remains deferred.
 Map terminology is reserved for future navigation displays, such as minimaps
 and star system maps.
 
-`GameLoop` implements `SimulationLoop`. `CameraControls` processes presentation
-input and forwards the original step duration, keyboard, mouse snapshot, and run
-condition to that loop. Camera movement uses the engine's original duration,
-independently of the physics substeps and selected simulation-time multiplier. `Frame`
+`GameLoop` implements the public `SimulationLoop` interface. Each
+step explicitly invokes `OrbitControls`, `GridControls`, and `CameraControls`
+before collecting player input and advancing the simulation. Camera movement uses
+the engine's original duration, independently of the physics substeps and selected
+simulation-time multiplier. `Frame`
 implements `RenderFrameSupplier` and `RenderFrame`, receives the renderable
 registry and Camera, and draws through the engine's `RenderDispatch`. Physics and
 rendering membership remain independent.
@@ -344,18 +380,31 @@ tracking mode they observe the selected visual's center. A removed target leaves
 the camera free at its last observed location. Camera operations never change
 physical positions, velocities, forces, gravity, or simulation time.
 
+The **Save games** panel is in the upper-right corner. **Save new** creates a
+UTC-timestamped save. Choose an existing file from the dropdown and use the
+mouse wheel to scroll the list. **Load** installs the chosen state at the next
+tick boundary. To replace a save, click **Overwrite** and then **Confirm**.
+Use **Refresh** to see files added or removed outside the game. Results appear
+below the buttons.
+
+The panel shows the absolute save directory, which defaults to
+`~/SpaceFlight/saves`. Override it with the JVM option
+`-Dspaceflight.saveDirectory="D:/SpaceFlight/saves"`. For the generated launch
+script, set that option in `JAVA_OPTS`. File operations run on the desktop
+thread between simulation advances, so large saves can briefly pause the window.
+
 Controls while the window is focused:
 
 | Input | Action |
 | --- | --- |
-| Mouse wheel up/down | Zoom in/out around the viewport center, multiplying scale by 1.2 per notch; fractional rotation is supported |
+| Mouse wheel up/down | Zoom in/out around the viewport center when no wheel target is under the cursor; scales by 1.2 per notch |
 | Arrow keys | Pan at 400 screen pixels per second and enter free mode; diagonal speed is normalized |
 | Space | Toggle free mode / tracking the last selected visual |
 | W | Toggle the stationary world debug grid, once per press; enabled at startup |
 | O | Toggle the two-body predicted orbit and apsis labels, once per press; enabled at startup |
 | A / D | Follow the previous / next registered visual, wrapping through the registry |
-| Left mouse drag | Apply screen-displacement thrust through the ship's center of mass |
-| Right mouse drag | Apply the identical thrust at the ship-local point selected by the initial world click |
+| Left mouse drag on unoccupied space | Apply screen-displacement thrust through the ship's center of mass |
+| Right mouse drag on unoccupied space | Apply the identical thrust at the ship-local point selected by the initial world click |
 | `[` | Increase simulation time by 1x per press |
 | `]` | Decrease simulation time by 1x per press, down to 0x (paused) |
 
@@ -370,11 +419,22 @@ ship-local offset once, then rotated back into world axes during every physics
 substep. The attachment therefore moves with the ship while force direction
 continues to follow the screen gesture. The selected point is not restricted to
 the starter square's outline. There is no fuel consumption or temporary thrust multiplier.
-Each button retains its own anchor; secondary takes priority while both are held.
+Each thrust button retains its own anchor. Secondary takes priority when both
+buttons belong to the thrust control.
 Release, leaving the view, or losing focus cancels thrust without resetting
 velocity or angular velocity. Event-time press anchors preserve quick drags and
 re-clicks between simulation snapshots; manually supplied snapshots without press
 metadata use their first held sample as the anchor.
+
+`UIRegistry` chooses a target at the press location. Eligible screen hits take
+priority over world hits, then the viewport fallback. The most recently
+registered target wins within the same space. Each button keeps its target until
+release, even when dragged across another component. The same component can
+provide both screen and world hit areas. Passive rendering components have no
+hit areas. Wheel input selects a target that accepts it at the current pointer,
+with unclaimed rotation going to the camera. Keyboard controls run independently.
+Unregistering the thrust component ends its current drags and keeps held buttons
+from starting another interaction until a new press.
 Gravity and contact response continue acting when thrust is released; a supported
 ship rests on the surface, while an airborne ship continues its flight.
 Simulation starts at 1x time. Holding either bracket does not repeat changes at
@@ -427,33 +487,24 @@ read-only diagnostics and do not affect targeting, gravity or contact resolution
 
 ## Reference frames and entity inspection
 
-The two dropdowns at the top left independently choose the **Observed body** and
-**Reference body**. Both list every registered physical body using a session-local
-kind/ID label, including bare bodies and ships. Reference choices also include
-**Universe** and **Automatic nearest celestial**. Startup observes the player
-with automatic reference selection. Automatic means the nearest other celestial
-surface to the observed body, which can change as bodies move. Explicit choices
-stay fixed when the observed entity changes. The selectors are independent of
-camera tracking and the controlled ship; use the existing camera controls to
-follow a different visual when desired.
+The left inspection panel controls what the physics HUD and orbit overlay show.
+It starts with the player and the nearest other celestial surface as the
+reference. With no celestial reference, such as in Empty Space, it uses the
+stationary universe frame. Camera tracking and player controls are independent
+of inspection.
 
-These are native Swing combo boxes, supporting normal popup scrolling and
-keyboard navigation. Panel clicks and wheel events are consumed by the UI;
-they do not start thrust or change camera zoom. Closing a popup returns keyboard
-focus to the world. The body list updates when registration changes without
-rebuilding menus on ordinary physics updates. A missing observed body falls back
-to the original player when present, otherwise the first remaining body. A missing
-explicit reference falls back to automatic selection. With no celestial reference,
-automatic resolves to the stationary universe, including in Empty Space.
+`EntityInspection` still supports selecting any registered physical body and
+choosing a reference body, the universe, or automatic selection in code. A missing
+observed body falls back to the player when present, otherwise the first remaining
+body. A missing explicit reference falls back to automatic selection.
 
 ### Optional force and acceleration breakdown
 
-Click **Show force breakdown** below the existing selectors. It expands a
-scrollable, copyable diagnostic readout without changing the controlled ship,
-camera, grid, physics or orbital overlay. **Diagnostic refresh Hz** defaults to
-10 and can be set independently from simulation time acceleration (0.1–60 Hz).
-Hide the panel to disable reconstruction. Closing it returns keyboard focus to
-the world; clicking/selecting text does not apply thrust and scrolling does not zoom.
+Click **Show force breakdown** to expand the readout. Scroll with the wheel or
+drag the scrollbar, and use **Copy readout** to copy the full text. The refresh
+rate defaults to 10 Hz. The minus and plus controls adjust it by tenths, and the
+wheel over the rate adjusts by one Hz per notch. The range is 0.1 to 60 Hz,
+independently of simulation time.
 
 Each registered gravitational source shows its force and acceleration on the
 observed body, its force and acceleration on the reference, and the difference
@@ -561,9 +612,10 @@ subject to its current antialiasing policy.
 
 Each simulation step follows this order:
 
-1. `OrbitControls` handles O, `GridControls` handles W, then `CameraControls` applies camera input and calls `GameLoop` once with the
-   unmodified engine step duration. `PlayerControls` samples input once and
-   produces a `SpaceShipIntent` containing copied force and offset vectors.
+1. `GameLoop` calls `OrbitControls` for O and `GridControls` for W, routes the
+   mouse through `UIRegistry`, runs component updates, and calls `CameraControls` with the unmodified
+   step duration and any remaining wheel rotation. `PlayerControls` turns its
+   routed drag into a `SpaceShipIntent` containing copied force and offset vectors.
 2. `GameLoop` applies time acceleration and passes the duration and configured
    subdivision to `GameSimulation`. `PHYSICS_SUBSTEPS` remains its 1000-step desktop
    default; the core has no dependency on this constant or the Engine update rate.
@@ -621,9 +673,9 @@ predictions are reused; choosing a non-celestial reference derives just that pai
 `EntitySnapshot.inspectedOrbit()` returns the selected pair, preserving
 `nearestOrbit()` for automatic selection. `PhysicsSnapshot` remains in universe
 coordinates; `InspectionSnapshot` carries relative position, velocity, acceleration,
-surface gap and the chosen orbit. `PhysicsHud(Supplier<EntitySnapshot>)` consumes
-this selection. `Frame.getFrame()` samples that source once per paint and
-passes the same object to the HUD, orbit path and apsis annotations.
+surface gap and the chosen orbit. Both `PhysicsHud` and `OrbitOverlay` read the
+same immutable observation captured by `InspectionObservation` when the shared
+`UIRegistry` prepares a frame.
 
 Universe inspection has no central mass, so no two-body orbit is invented.
 Self-reference gives zero relative position, velocity and acceleration, with no
@@ -664,6 +716,11 @@ classification does not replace the conic with a less accurate circle.
 The HUD adds periapsis/apoapsis altitude, eccentricity and trajectory classification.
 O toggles the predicted trajectory and apsis markers/altitudes. Green means bound,
 blue means escape/inertial, and red means a predicted future surface intersection.
+Markers and labels use camera-relative world coordinates. Label size compensates
+for zoom to stay readable, and glyphs stay upright in the Y-up world.
+The registry draws the grid and orbital path above celestial bodies and below
+ship markers. Apsides and labels appear above the ship in the world annotation
+pass, with the HUD drawn last in screen pixels.
 Circular orbits omit non-unique apsis markers; unavailable quantities show N/A.
 Closed bound paths show the full instantaneous conic, including any interior
 surface crossing. Escapes show only the future branch; a periapsis marker may
@@ -688,7 +745,7 @@ depends on visible curvature and pixel resolution, with finite bounds even for
 escapes. Predictions are instantaneous two-body observations with a frozen
 reference position, not integrations of the multi-body system. They ignore other
 bodies, thrust, contact and future reference motion, and never feed physics.
-Inspection adds O(registered bodies) lookup/menu comparison work per publication,
+Inspection adds O(registered bodies) lookup work per publication,
 one small relative-state composition, and at most one additional two-body
 calculation for a non-celestial reference. Repeated paints reuse that composition
 and its orbital data. Published entity lists are immutable and reused between
@@ -750,7 +807,7 @@ and the O toggle. Reference-frame and inspection tests cover moving origins,
 universe-aligned axes, defensive results, large-coordinate conversions, relative
 velocity/acceleration, every solar-body pair, universe/self cases, added/removed
 body choices, publication consistency, preserved camera/control/physics results,
-and native selector rendering. The physical algorithms remain independent of those tests.
+and custom selector rendering. The physical algorithms remain independent of those tests.
 Rendering tests compare the same scene near the origin and at 1e12 meters through
 camera pan, zoom, and target changes, including double-precision mouse conversion.
 Surface-rendering regressions also check extreme zoom at multiple surface angles,
@@ -761,7 +818,8 @@ one toggle per held W press with unchanged simulation input. The desktop smoke
 test also checks the grid toggle through Engine's actual keyboard listeners.
 Tests run headlessly by default. To run the real-window input and cleanup smoke
 test, use `./gradlew.bat test --tests com.angellight.spacegame.camera.CameraDesktopTest -Pheadless=false`.
-The native inspection popup/focus/input smoke test is
+The launcher smoke test verifies that both the custom inspection panel and the HUD paint in the Engine's view.
+Run it with
 `./gradlew.bat test --tests com.angellight.spacegame.inspection.InspectionDesktopTest -Pheadless=false`.
 
 ```powershell

@@ -32,11 +32,7 @@ public final class Camera {
     /** Starts by following the registry's marked target, or its first visual if none is marked. */
     public Camera(RenderableRegistry renderables, WorldScale worldScale) {
         this.renderables = Objects.requireNonNull(renderables, "renderables");
-        this.worldScale = Objects.requireNonNull(worldScale, "worldScale");
-        double scale = worldScale.getPixelsPerWorldUnit();
-        if (scale < MIN_SCALE || scale > MAX_SCALE) {
-            throw new IllegalArgumentException("Camera scale must be between " + MIN_SCALE + " and " + MAX_SCALE);
-        }
+        setWorldScale(worldScale);
         selectedTarget = preferredTarget();
         following = selectedTarget != null;
         updateTracking();
@@ -44,6 +40,15 @@ public final class Camera {
 
     public WorldScale getWorldScale() {
         return worldScale;
+    }
+
+    /** Sets the current immutable scale without replacing the camera or its live bounds. */
+    public void setWorldScale(WorldScale worldScale) {
+        double scale = Objects.requireNonNull(worldScale, "worldScale").getPixelsPerWorldUnit();
+        if (scale < MIN_SCALE || scale > MAX_SCALE) {
+            throw new IllegalArgumentException("Camera scale must be between " + MIN_SCALE + " and " + MAX_SCALE);
+        }
+        this.worldScale = worldScale;
     }
 
     /** Supplies one live bounds object, including while the camera is free. */

@@ -5,15 +5,14 @@ The Engine adapter owns these observations; authoritative `GameState` contains n
 snapshots or diagnostic cache, and `GameSimulation` only exposes an optional
 once-per-batch preparation observation boundary.
 
-## Using the panel
+## Inspection panel
 
-Keep the existing **Observed body** and **Reference body** selectors. For a lunar
-orbit, select the ship and the moon, then click **Show force breakdown**. The
-expanded left panel is scrollable and its text can be selected/copied. Refresh is
-10 Hz initially, configurable from 0.1 to 60 Hz; it follows real elapsed time,
-independently of simulation acceleration. Hide the panel to disable diagnostic
-reconstruction and release its cache. Closing it restores world keyboard focus.
-Neither inspection selection changes the controlled ship or camera target.
+The custom `InspectionPanel` selects the observed and reference bodies. **Show
+force breakdown** opens the scrollable readout. **Copy readout** copies the full
+text. The optional force breakdown refreshes at 10 Hz by default, configurable
+from 0.1 to 60 Hz in real elapsed time. Tests and tools can configure the same
+model through `EntityInspection`. Inspection selection is independent of the
+controlled ship and camera target.
 
 Every gravitational source lists:
 
@@ -118,10 +117,10 @@ with the sampled **inertial** mass. Gravity exclusively uses captured
   publications reuse results. New publications respect the wall-clock deadline;
   selection, enable and refresh-rate changes invalidate immediately. Disabling
   the breakdown performs zero diagnostic gravity calculations.
-- `InspectionView` only reformats text when the cached diagnostic object changes.
-  Scrolling is preserved across refreshes. Swing handles scrolling, clipping,
-  selection and layout; the existing bottom-right HUD and orbital overlay remain
-  separate and retain their current update consistency.
+- `InspectionPanel` reformats text when the cached diagnostic object changes.
+  The registry routes input to the custom controls, and the readout preserves its
+  scroll offset across refreshes when it still fits. The HUD and orbital overlay
+  continue reading one shared inspection observation per paint.
 - Matching sample inputs add two immutable position/velocity vectors and scalar
   fields per body at the existing outer sampling boundary, even while hidden.
   State remains O(N) and no history is accumulated. This fixed metadata overhead
@@ -154,10 +153,9 @@ projections, Universe/self/coincident/zero-speed cases, sampling-phase alignment
 immutability, reference-ship propulsion, throttle/invalidation, and paused input.
 Simulation state compares exactly with diagnostics enabled and disabled across
 all three environments. Five hundred numerical comparisons preserve the original
-gravity expression's double-bit results. The UI tests exercise expansion,
-selectors, resize, scroll preservation and scientific text; the desktop test
-checks that panel interaction does not leak into thrust/camera input and that
-closing the panel restores keyboard focus.
+gravity expression's double-bit results. Panel and widget tests exercise
+expansion, selection, diagnostic refresh, scrolling, and input isolation.
+The desktop launcher test verifies that the panel and HUD paint together.
 
 The following is the initial force-diagnostics benchmark, before the subsequent
 state/simulation separation; rerun the command above to measure the current build.

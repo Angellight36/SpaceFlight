@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -11,6 +13,8 @@ import com.angellight.spacegame.math.VectorMath;
 
 /** Protects circle detection, inertial impulses, independent depenetration, and Coulomb friction. */
 class CollisionSolverTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void liveRadiiAndOptionalCollidersControlWhichRegisteredBodiesContact() {
         Fixture scene = new Fixture();
@@ -210,7 +214,7 @@ class CollisionSolverTest {
 
     private static final class CollisionOnlyBody extends PhysicalBody {
         private CollisionOnlyBody(double mass) {
-            super(mass);
+            super(TEST_IDS, mass);
         }
 
         @Override
@@ -220,11 +224,11 @@ class CollisionSolverTest {
     }
 
     private static final class Fixture {
-        private final PhysicsRegistry physics = new PhysicsRegistry();
+        private final PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         private final CollisionSolver collisions = new CollisionSolver(physics);
 
         private PhysicalBody body(double mass, double radius, double x, double y, double vx, double vy) {
-            PhysicalBody body = new PhysicalBody(mass);
+            PhysicalBody body = new PhysicalBody(TEST_IDS, mass);
             body.setCollider(new CircleCollider(radius));
             body.setPosition(x, y);
             body.setVelocity(vx, vy);

@@ -1,5 +1,9 @@
 package com.angellight.spacegame.inspection;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
 import java.util.Set;
@@ -10,7 +14,6 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -131,7 +134,7 @@ class ForceDiagnosticsCacheTest {
 
     private static final class Controls implements SpaceShipControls {
         private boolean paused;
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView player) {
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView player) {
             return paused ? SpaceShipIntent.NONE : new SpaceShipIntent(new Vec2(0.25, 0.1), new Vec2(0.2, -0.1));
         }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { return paused ? 0 : 1; }
@@ -143,7 +146,7 @@ class ForceDiagnosticsCacheTest {
         private final Clock clock = new Clock();
         private final EntityInspection inspection;
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), controls, environment);
+            loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
             inspection = new EntityInspection(new Source(loop), loop.getPlayerSnapshot().identity(), clock);
         }
         private void advance() { loop.step(1d / 240, new KeyboardState(), MOUSE); }

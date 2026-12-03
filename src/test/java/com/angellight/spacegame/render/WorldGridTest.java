@@ -82,7 +82,7 @@ class WorldGridTest {
             graphics.setClip(0, 0, 801, 603);
             graphics.translate(400.5, 301.5);
             graphics.scale(scale, -scale);
-            grid.draw(graphics, cameraX, cameraY, new WorldScale(scale));
+            grid.drawWorld(graphics, cameraX, cameraY, new WorldScale(scale));
         } finally {
             graphics.dispose();
         }
@@ -108,7 +108,7 @@ class WorldGridTest {
                 graphics.setClip(380, 270, 60, 60);
                 graphics.translate(400.5, 301.5);
                 graphics.scale(30, -30);
-                new WorldGrid().draw(graphics, 1e12, -1e12, new WorldScale(30));
+                new WorldGrid().drawWorld(graphics, 1e12, -1e12, new WorldScale(30));
             } finally {
                 graphics.dispose();
             }

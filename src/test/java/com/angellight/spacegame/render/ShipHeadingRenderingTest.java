@@ -1,5 +1,8 @@
 package com.angellight.spacegame.render;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,9 +25,11 @@ import com.angellight.spacegame.ship.SpaceShip;
 
 /** Checks stable heading references and visible, camera-relative direction lines without angular simulation. */
 class ShipHeadingRenderingTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void settingHeadingPreservesLiveReferencesAndCopiesTheSuppliedDirection() {
-        PhysicalBody body = new PhysicalBody(1);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 1);
         Angle2D reference = body.getHeadingRef();
         Angle2D requested = new Angle2D(Math.PI / 2);
         body.setHeading(requested);
@@ -92,12 +97,10 @@ class ShipHeadingRenderingTest {
 
         private Scene(double scale, double x, double y) {
             RenderableRegistry visuals = new RenderableRegistry();
-            ship = new SpaceShip(new PhysicsRegistry(), visuals).spawn();
+            ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), visuals).spawn();
             ship.physicalBody.setPosition(x, y);
             Camera camera = new Camera(visuals, new WorldScale(scale));
-            WorldGrid grid = new WorldGrid();
-            grid.setVisible(false);
-            view = new WorldView(new Frame(visuals, camera, grid));
+            view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
             view.setSize(801, 603);
         }
     }

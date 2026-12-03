@@ -1,8 +1,13 @@
 package com.angellight.spacegame.snapshot;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,8 @@ import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
 
 class SnapshotGeneratorTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void snapshotsDefensivelyCopyAllStateAndKeepHistoricalReferencesFrozen() {
         Fixture f = new Fixture();
@@ -78,7 +85,7 @@ class SnapshotGeneratorTest {
     @Test
     void everyEntityGetsMultipleFrozenReferencesWithStableIdentityAndSurfaceOrdering() {
         Fixture f = new Fixture();
-        CelestialBody large = BodyFactory.forSystem(f.system).star().mass(1e15).radius(999).position(1000, 0).spawn();
+        CelestialBody large = BodyFactory.forSystem(f.system.getIdentification(), f.system).star().mass(1e15).radius(999).position(1000, 0).spawn();
         f.player.physicalBody.setPosition(0, 0);
         EntitySnapshot first = f.publish(SnapshotVector.ZERO, 1);
         assertEquals(2, first.orbits().size());
@@ -133,7 +140,7 @@ class SnapshotGeneratorTest {
     @Test
     void outerBoundaryPublishesOncePerStepIncludingPauseAndEmptySpace() {
         FixedControls controls = new FixedControls();
-        GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), controls, SimulationEnvironment.EMPTY_SPACE);
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         assertEquals(0, loop.getPlayerSnapshot().context().update());
         loop.step(0.1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
         EntitySnapshot moving = loop.getPlayerSnapshot();
@@ -168,29 +175,29 @@ class SnapshotGeneratorTest {
 
     private static final class SignedGravity extends PhysicalBody {
         private final double gravitationalMass;
-        private SignedGravity(double mass, double gravitationalMass) { super(mass); this.gravitationalMass = gravitationalMass; }
+        private SignedGravity(double mass, double gravitationalMass) { super(TEST_IDS, mass); this.gravitationalMass = gravitationalMass; }
         @Override public double getGravitationalMass() { return gravitationalMass; }
     }
 
     private static final class FixedControls implements SpaceShipControls {
         private float rate = 1;
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) { return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0)); }
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) { return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0)); }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { return rate; }
     }
 
     private static final class Fixture {
-        private final PhysicsRegistry registry = new PhysicsRegistry();
+        private final PhysicsRegistry registry = new PhysicsRegistry(TEST_IDS);
         private final RenderableRegistry renderables = new RenderableRegistry();
-        private final Universe universe = new Universe();
-        private final StarSystem system = new StarSystem(registry, renderables);
+        private final Universe universe = new Universe(TEST_IDS);
+        private final StarSystem system = new StarSystem(registry.getIdentification(), registry, renderables);
         private final SnapshotGenerator generator = new SnapshotGenerator();
         private final CelestialBody planet;
         private final SpaceShip player;
 
         private Fixture() {
             universe.starSystems.add(system);
-            planet = BodyFactory.forSystem(system).planet().mass(1e12).radius(100).spawn();
-            player = new SpaceShip(registry, renderables).spawn();
+            planet = BodyFactory.forSystem(system.getIdentification(), system).planet().mass(1e12).radius(100).spawn();
+            player = new SpaceShip(registry.getIdentification(), registry, renderables).spawn();
             player.physicalBody.setCollider(new CircleCollider(0.5));
         }
 

@@ -1,5 +1,8 @@
 package com.angellight.spacegame;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.world.SimulationEnvironment;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +24,7 @@ import com.angellight.spacegame.ship.SpaceShipView;
 
 /** Checks the real starter system's surface spawn, support under orbital motion, sliding, and liftoff. */
 class GameLoopContactTest {
+
     @Test
     void playerSpawnsAtTheCombinedCollisionRadiusAndRestsOnTheOrbitingPlanet() {
         Scene scene = new Scene();
@@ -85,9 +89,9 @@ class GameLoopContactTest {
     }
 
     private static final class Scene {
-        private final PhysicsRegistry physics = new PhysicsRegistry();
+        private final PhysicsRegistry physics = new PhysicsRegistry(new IDGenerator());
         private final Controls controls = new Controls();
-        private final GameLoop loop = new GameLoop(physics, new RenderableRegistry(), controls);
+        private final GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         private final PhysicalBody planet = findPlanet();
         private final KeyboardState keyboard = new KeyboardState();
         private final MouseInput mouse = new MouseInput(false, 0, 0, Set.of());
@@ -111,7 +115,7 @@ class GameLoopContactTest {
         private Vec2 force = new Vec2(0, 0);
 
         @Override
-        public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView currentShip) {
+        public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
             if (ship == null) {
                 ship = (SpaceShip) currentShip;
                 spawnPosition = ship.physicalBody.getPosition();

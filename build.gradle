@@ -98,3 +98,10 @@ tasks.register('diagnosticBenchmark', JavaExec) {
     systemProperty 'java.awt.headless', 'true'
     args providers.gradleProperty('benchmarkFrames').getOrElse('2400'), providers.gradleProperty('benchmarkRepeats').getOrElse('5')
 }
+tasks.register('runHeadless', JavaExec) {
+    group = 'application'
+    description = 'Runs the headless SpaceFlight simulation with options passed via --args.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.HeadlessMain'
+    systemProperty 'java.awt.headless', 'true'
+}

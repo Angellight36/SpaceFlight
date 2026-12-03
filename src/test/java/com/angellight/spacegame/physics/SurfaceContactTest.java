@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +12,8 @@ import com.angellight.spacegame.math.VectorMath;
 
 /** Exercises sustained gravity-supported contact on stationary, moving, and accelerating circular surfaces. */
 class SurfaceContactTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void gravitySupportsRestingContactForThousandsOfStepsWithoutPenetrationBounceOrDrift() {
         for (Vec2 velocity : new Vec2[] { new Vec2(0, 0), new Vec2(1234.5, -987.25) }) {
@@ -60,14 +64,14 @@ class SurfaceContactTest {
     }
 
     private static final class Surface {
-        private final PhysicsRegistry physics = new PhysicsRegistry();
+        private final PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         private final GravitySolver gravity = new GravitySolver(physics);
         private final CollisionSolver collisions = new CollisionSolver(physics);
         private final PhysicalBody planet;
-        private final PhysicalBody ship = new PhysicalBody(1);
+        private final PhysicalBody ship = new PhysicalBody(TEST_IDS, 1);
 
         private Surface(double surfaceGravity, Vec2 velocity) {
-            planet = new PhysicalBody(surfaceGravity * 101 * 101 / Constants.GravitationalConstant);
+            planet = new PhysicalBody(TEST_IDS, surfaceGravity * 101 * 101 / Constants.GravitationalConstant);
             planet.setCollider(new CircleCollider(100));
             planet.setPosition(1e8, -1e8);
             planet.setVelocity(velocity);

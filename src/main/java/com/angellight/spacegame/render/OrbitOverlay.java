@@ -6,11 +6,14 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.awt.geom.Line2D;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Supplier;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.orbit.OrbitalElements;
 import com.angellight.spacegame.orbit.OrbitType;
@@ -18,11 +21,19 @@ import com.angellight.spacegame.orbit.TrajectoryClass;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.OrbitSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotVector;
+import com.angellight.spacegame.ui.UIComponent;
 
 /** Rendering-only osculating prediction in the inspected entity's selected frozen reference frame. */
-public final class OrbitOverlay {
+public final class OrbitOverlay implements UIComponent {
+    private static final Font LABEL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 12);
+    private static final FontRenderContext LABEL_CONTEXT = new FontRenderContext(null, true, true);
+    private final Supplier<EntitySnapshot> source;
     private boolean visible = true;
     private boolean detailLimited;
+
+    public OrbitOverlay(Supplier<EntitySnapshot> source) {
+        this.source = Objects.requireNonNull(source, "source");
+    }
 
     public boolean isVisible() {
         return visible;
@@ -33,15 +44,17 @@ public final class OrbitOverlay {
     }
 
     /** Borrows Engine's double camera-relative, Y-up world graphics and finite visible clip. */
-    public void draw(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale, EntitySnapshot snapshot) {
+    @Override
+    public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         detailLimited = false;
-        OrbitSnapshot orbit = nearest(snapshot);
+        OrbitSnapshot orbit = getOrbit();
         Shape clip = graphics.getClip();
         if (orbit == null || clip == null) return;
         SnapshotVector focus = focus(orbit, cameraX, cameraY);
         AffineTransform transform = graphics.getTransform();
         double deviceScale = (Math.hypot(transform.getScaleX() + transform.getScaleY(), transform.getShearY() - transform.getShearX()) + Math.hypot(transform.getScaleX() - transform.getScaleY(), transform.getShearY() + transform.getShearX())) / 2;
-        OrbitGeometry.Geometry geometry = OrbitGeometry.build(orbit.prediction(), focus, clip.getBounds2D(), deviceScale);
+        Rectangle2D bounds = clip.getBounds2D();
+        OrbitGeometry.Geometry geometry = OrbitGeometry.build(orbit.prediction(), focus, bounds, deviceScale);
         detailLimited = geometry.limited();
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
@@ -61,44 +74,65 @@ public final class OrbitOverlay {
         }
     }
 
-    /** Draws apsis labels in screen pixels using exactly the observation used for the path and HUD. */
-    public void drawAnnotations(Graphics2D graphics, int width, int height, double cameraX, double cameraY, WorldScale scale, EntitySnapshot snapshot) {
-        OrbitSnapshot orbit = nearest(snapshot);
-        if (orbit != null && detailLimited) {
-            Graphics2D notice = (Graphics2D) graphics.create();
-            notice.setColor(new Color(255, 190, 100));
-            notice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            notice.drawString("Orbit detail limited at this scale", 12, 20);
-            notice.dispose();
-        }
-        if (orbit == null || orbit.prediction().elements().isEmpty() || orbit.prediction().type() == OrbitType.CIRCULAR) return;
-        OrbitalElements e = orbit.prediction().elements().get();
+    @Override
+    public void drawWorldAnnotations(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
+        OrbitSnapshot orbit = getOrbit();
+        Shape clip = graphics.getClip();
+        if (orbit == null || clip == null || orbit.prediction().type() == OrbitType.CIRCULAR || orbit.prediction().elements().isEmpty()) return;
         SnapshotVector focus = focus(orbit, cameraX, cameraY);
+        Rectangle2D bounds = clip.getBounds2D();
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             drawing.setColor(color(orbit));
-            drawing.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-            drawing.setStroke(new BasicStroke(1.5f));
-            marker(drawing, width, height, focus, e.periapsisDirection(), e.periapsis(), scale, "Pe", e.periapsisAltitude());
-            if (e.apoapsis().isPresent() && e.apoapsisAltitude().isPresent()) marker(drawing, width, height, focus, e.periapsisDirection(), -e.apoapsis().getAsDouble(), scale, "Ap", e.apoapsisAltitude().getAsDouble());
+            drawing.setStroke(new BasicStroke((float) scale.pixelsToWorld(1.5)));
+            drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            OrbitalElements elements = orbit.prediction().elements().get();
+            marker(drawing, bounds, focus, elements.periapsisDirection(), elements.periapsis(), scale, "Pe", elements.periapsisAltitude());
+            if (elements.apoapsis().isPresent() && elements.apoapsisAltitude().isPresent()) {
+                marker(drawing, bounds, focus, elements.periapsisDirection(), -elements.apoapsis().getAsDouble(), scale, "Ap", elements.apoapsisAltitude().getAsDouble());
+            }
         } finally {
             drawing.dispose();
         }
     }
 
-    private void marker(Graphics2D graphics, int width, int height, SnapshotVector focus, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {
-        double x = width / 2d + scale.worldToPixels(Math.fma(radius, direction.x(), focus.x()));
-        double y = height / 2d - scale.worldToPixels(Math.fma(radius, direction.y(), focus.y()));
-        if (!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || y < 0 || x > width || y > height) return;
-        graphics.draw(new Rectangle2D.Double(x - 3, y - 3, 6, 6));
-        graphics.draw(new Line2D.Double(x - 6, y, x + 6, y));
-        String text = String.format(Locale.ROOT, "%s %+.5g m", name, altitude);
-        int textWidth = graphics.getFontMetrics().stringWidth(text);
-        graphics.drawString(text, (float) Math.max(2, Math.min(width - textWidth - 2, x + 8)), (float) Math.max(14, y - 8));
+    private OrbitSnapshot getOrbit() {
+        if (!visible) return null;
+        EntitySnapshot snapshot = source.get();
+        return snapshot == null ? null : snapshot.inspectedOrbit().orElse(null);
     }
 
-    private OrbitSnapshot nearest(EntitySnapshot snapshot) {
-        return !visible || snapshot == null ? null : snapshot.inspectedOrbit().orElse(null);
+    /** The geometry budget warning is a viewport status message. */
+    @Override
+    public void drawScreen(Graphics2D graphics, int width, int height) {
+        if (!visible || !detailLimited) return;
+        Graphics2D notice = (Graphics2D) graphics.create();
+        try {
+            notice.setColor(new Color(255, 190, 100));
+            notice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+            notice.drawString("Orbit detail limited at this scale", 12, 20);
+        } finally {
+            notice.dispose();
+        }
+    }
+
+    private void marker(Graphics2D graphics, Rectangle2D clip, SnapshotVector focus, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {
+        double x = Math.fma(radius, direction.x(), focus.x());
+        double y = Math.fma(radius, direction.y(), focus.y());
+        if (!Double.isFinite(x) || !Double.isFinite(y)) return;
+        double unit = scale.pixelsToWorld(1d);
+        double half = 3 * unit;
+        String text = String.format(Locale.ROOT, "%s %+.5g m", name, altitude);
+        Shape glyphs = LABEL_FONT.createGlyphVector(LABEL_CONTEXT, text).getOutline();
+        var labelTransform = AffineTransform.getTranslateInstance(x + 8 * unit, y + 8 * unit);
+        // Flip the glyph outlines into Y-up coordinates and keep their visible size stable.
+        labelTransform.scale(unit, -unit);
+        Shape label = labelTransform.createTransformedShape(glyphs);
+        if (clip.intersects(x - 7 * unit, y - 4 * unit, 14 * unit, 8 * unit)) {
+            graphics.draw(new Rectangle2D.Double(x - half, y - half, 2 * half, 2 * half));
+            graphics.draw(new Line2D.Double(x - 6 * unit, y, x + 6 * unit, y));
+        }
+        if (clip.intersects(label.getBounds2D())) graphics.fill(label);
     }
 
     private static SnapshotVector focus(OrbitSnapshot orbit, double cameraX, double cameraY) {

@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -10,6 +12,8 @@ import com.angellight.spacegame.math.VectorMath;
 
 /** Protects live barycentric state and recursive velocity changes without altering internal motion. */
 class OrbitalSystemTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void stateUsesCurrentMemberMassesAndReturnsIndependentSnapshots() {
         PhysicalBody first = createBody(6, 10, -5, 1, -3);
@@ -63,9 +67,9 @@ class OrbitalSystemTest {
 
     @Test
     void emptyAndOverlappingGroupsAreRejectedRatherThanCountingOrShiftingABodyTwice() {
-        PhysicalBody first = new PhysicalBody(10);
-        PhysicalBody second = new PhysicalBody(1);
-        PhysicalBody third = new PhysicalBody(1000);
+        PhysicalBody first = new PhysicalBody(TEST_IDS, 10);
+        PhysicalBody second = new PhysicalBody(TEST_IDS, 1);
+        PhysicalBody third = new PhysicalBody(TEST_IDS, 1000);
         assertRejected();
         assertRejected(first, first);
         assertRejected(new OrbitalSystem(first, second), second);
@@ -84,7 +88,7 @@ class OrbitalSystemTest {
     }
 
     private static PhysicalBody createBody(double mass, double x, double y, double vx, double vy) {
-        PhysicalBody body = new PhysicalBody(mass);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, mass);
         body.setPosition(x, y);
         body.setVelocity(vx, vy);
         return body;

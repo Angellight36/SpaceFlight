@@ -61,7 +61,8 @@ final class ForceDiagnosticsCache {
         return Optional.of(cached);
     }
 
-    private void invalidate() {
+    /** Drops a result while preserving diagnostic preferences. */
+    void invalidate() {
         cached = null;
         computedPublication = null;
     }

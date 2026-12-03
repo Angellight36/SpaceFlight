@@ -13,15 +13,23 @@ new scheduler framework, transport, or save format.
 
 | Class | Responsibility |
 | --- | --- |
-| `GameState` | Owns/adopts the universe, physical registry, spacecraft membership, player/craft associations, environment metadata and elapsed simulation seconds. |
+| `GameState` | Owns the ID generator and adopts the universe, physical registry, spacecraft membership, player/craft associations, environment metadata and elapsed simulation seconds. |
+| `GameStateProvider` | Holds the active state and its runtime replacement revision. Each running game has its own provider. |
 | `GameInitializer` | Explicit new-game creation: invokes the existing generator, registers the starter player/craft and applies the existing surface spawn. |
 | `GameSimulation` | Advances an existing state using explicit simulated duration and player intents, with caller-selected physics intervals. Owns stateless-between-steps gravity/contact solver instances. |
-| `GameLoop` | Engine/client adapter: samples one local player's input and time acceleration, selects desktop subdivision, invokes simulation and publishes presentation snapshots. |
+| `GameLoop` | Engine/client adapter: runs orbit, grid and camera handlers, samples one local player's intent and time acceleration, invokes simulation, then refreshes presentation and publishes snapshots. |
 | `WorldPresentation` | Client-only registration of existing entity visuals, including the local ship's initial follow flag. Tracks attached views without reattaching client-hidden visuals. |
 | `SnapshotGenerator` | Client-owned immutable publications and optional final-force sampling, including metadata for all registered spacecraft. |
 | Camera, inspection, diagnostic caches, HUD/overlay | Client presentation and selection; none controls or owns authoritative world state. |
 
 SurviveOneNight and Engine remain unchanged.
+
+The public `Engine` facade receives `GameLoop` as its `SimulationLoop`. The loop creates its camera after
+initial presentation registration so the existing local-ship follow target is
+available, and exposes the same camera, grid and orbit overlay to the frame. The
+three presentation input handlers remain separate from `GameSimulation`; camera
+panning uses the real engine step even when simulation time is accelerated or paused.
+
 
 ## Ownership and registration
 
@@ -38,27 +46,32 @@ convention. `registerSpacecraft(ship)` performs identity-idempotent physical and
 entity registration. `addPlayer(id, ship)` also establishes the player association.
 Craft must target the same physical registry; a conflicting registry, player ID,
 or second controlling player for an already assigned craft is rejected before
-registration changes. Player IDs are positive state-local `long` values, not
-registry indexes and not the session-local IDs generated for inspection snapshots.
+registration changes. Player `id()` values remain positive state-local control
+keys, not registry indexes or session-local inspection labels. `getID()` supplies
+the separate persistent object identity from the state-owned allocator; see
+[persistent identification](PERSISTENT_IDENTIFICATION.md). The player association
+is now an immutable class with privately allocated identity rather than a record.
 Uncontrolled registered spacecraft are supported.
 
 For example, an empty custom state can be populated without any startup generation:
 
 ```java
 GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-StarSystem system = new StarSystem(state.physics);
+StarSystem system = new StarSystem(state.identification, state.physics);
 state.universe.starSystems.add(system);
-CelestialBody planet = BodyFactory.forSystem(system).planet().mass(7e11).radius(100).position(300, 400).spawn();
-SpaceShip ship = new SpaceShip(state.physics);
+CelestialBody planet = BodyFactory.forSystem(state.identification, system).planet().mass(7e11).radius(100).position(300, 400).spawn();
+SpaceShip ship = new SpaceShip(state.identification, state.physics);
 ship.physicalBody.setPosition(999, 888);
 state.addPlayer(42, ship);
 ```
 
-`new GameState(universe, physics, environment, elapsedSeconds)` instead adopts an
-existing hierarchy, shared registry and clock without generating or repositioning
-anything. Existing systems must target that registry. A future loader can rebuild
-entities/associations through these same ownership paths. It must preserve shared
-references and registration order, which affects pair summation/contact ordering.
+`new GameState(identification, universe, physics, environment, elapsedSeconds)`
+instead adopts an existing hierarchy, registry and clock without generating or
+repositioning anything. The generator must match the one used by the hierarchy and
+registry, and cannot already belong to another GameState. Existing systems must
+target that registry. The loader rebuilds entities and associations with a fresh
+generator, preserving shared references and registration order, which affects pair
+summation/contact ordering.
 Direct mutation of the low-level universe/physical registries remains possible,
 as in the existing engine conventions; callers are responsible for maintaining
 their ownership contracts. There is no general entity transfer/despawn system yet.
@@ -104,7 +117,7 @@ positive/finite, subdivision positive, and the resulting interval/clock must be
 representable. Pause is a client decision not to invoke physics.
 
 `GameSimulation` does not reference `PHYSICS_SUBSTEPS`, a desktop frequency or a
-snapshot rate. A future headless scheduler can supply its own intervals and
+snapshot rate. The independent Engine scheduler supplies the headless intervals and
 command cadence. Choosing different interval sizes normally changes a discrete
 integrator's results; compare identical intervals when exact reproduction matters.
 `step(dt, intents)` repeated N times and `advance(N * dt, N, intents)` have the
@@ -114,14 +127,14 @@ single-addition final timestamp exactly.
 
 ## Client adapter and observations
 
-The normal client explicitly creates new state through `GameInitializer`, then
-attaches `GameLoop(state, renderables, controls)`. To select a different local
-association, use `GameLoop(state, playerId, renderables, controls)`. Attaching an
-existing state never runs generation or surface placement. The original registry-
-based constructors remain compatibility entry points for **new games**.
+The normal client explicitly creates new state through `GameInitializer`, wraps it
+in a `GameStateProvider`, then attaches
+`GameLoop(provider, playerId, renderables, uiRegistry, controls, physicsSubsteps)`.
+The player ID selects the local association. Attaching an existing state never
+runs generation or surface placement.
 
-The desktop default remains `GameLoop.PHYSICS_SUBSTEPS = 1000`. An overload accepts
-another desktop subdivision. Input is sampled once per outer update in its
+The desktop passes `GameLoop.PHYSICS_SUBSTEPS = 1000`; another caller may pass
+a different subdivision. Input is sampled once per outer update in its
 original order, then the duration is multiplied by requested time acceleration
 and passed to `GameSimulation.advance`. At zero time acceleration it continues
 sampling controls and publishing snapshots while leaving authoritative time,
@@ -148,7 +161,25 @@ Its attachment cache is client-owned; changing follow flags or explicitly hiding
 a visual is not undone by state membership refresh. Visual removal tied to future
 entity despawning is not implemented here.
 
-## Resuming and future persistence
+## Resuming and persistence
+
+To attach an already constructed state to a running client, call
+`GameLoop.requestStateReplacement(candidate)`. It checks the client's local
+control key and physical registration before queuing the candidate. The caller
+hands over ownership after the request. If more than one valid request is pending,
+the latest one wins.
+
+At the start of the committing tick, `GameLoop` cancels pointer interactions,
+rebuilds `GameSimulation` against the replacement physical registry, and attaches
+the new entity visuals. The same camera follows the loaded ship at the loaded
+environment's default scale. The loop publishes a fresh snapshot, resets
+inspection to the player and automatic reference, and advances the provider's
+revision. Physics resumes on a subsequent tick. A held pointer button stays
+suppressed until release and diagnostic preferences and time acceleration carry
+over. The provider revision belongs to the running client and is outside the save
+format. The replacement API accepts in-memory states. Its receipt completes
+successfully after installation. The desktop save panel uses that receipt to
+report when a load has taken effect.
 
 The current solvers have no required persistent state between intervals beyond
 the physical bodies themselves. Replacing `GameSimulation` with another instance
@@ -157,9 +188,9 @@ properties, pending force/torque and elapsed time. No contents are regenerated.
 Operate on one owning thread and hand off at completed physics boundaries; there
 is no concurrent simulation ownership or rollback of a partially failed interval.
 
-Future serialization should preserve universe membership, entity/component
-identity, player/craft associations, registration order, elapsed seconds, complete
-physical/rotational/collider state and other future gameplay components. Heading
+The custom codecs preserve universe membership, entity/component
+identity, player/craft associations, registration order, elapsed seconds and
+physical/rotational/collider state. Heading
 coefficients matter for exact physical continuation. Commands, local player
 selection, time-acceleration preference, camera/zoom, render registries, snapshot
 IDs, force samples and diagnostic caches are client/transient data, not a second
@@ -170,11 +201,14 @@ physical continuation does not require that history.
 For compatibility, existing entities still expose lightweight derived visual
 adapters, and legacy two-registry constructors may bind them directly. The new
 state/startup path does not require such a sink or use these views to simulate.
-Those views are not authoritative and a future serializer must omit/rebuild them.
-This is not a renderer-stripped module distribution or a completed persistence
-schema. No serialization/deserialization, networking, multiplayer session logic,
-headless recording or production headless runner has been added. Player IDs and
-the explicit intent map are the foundation for later routing, not multiplayer.
+Those views are not authoritative and codecs rebuild them. The current format and
+its unsupported cases are documented in [serialization](SERIALIZATION.md). This
+is not a renderer-stripped module distribution. The headless runner uses
+`GameSimulation` with empty player intents. `HeadlessMain` owns startup and
+optional persistence, `HeadlessLoop` advances the simulation with the Engine's
+intervals, and `HeadlessDiagnostics` reports state on the separate rendering
+schedule without creating frames. Player IDs and the explicit intent map are the
+foundation for later routing.
 
 ## Verification
 
@@ -182,7 +216,7 @@ the explicit intent map are the foundation for later routing, not multiplayer.
 .\gradlew.bat test assemble benchmarkClasses -Pheadless=false --console=plain
 ```
 
-The desktop-enabled suite passes **164 tests with zero failures/skips**. All
+The desktop-enabled suite includes all
 pre-existing tests remain in place, including actual Swing popup/input/focus
 checks, camera behavior, orbit/HUD rendering, contacts, pause and force diagnostics.
 

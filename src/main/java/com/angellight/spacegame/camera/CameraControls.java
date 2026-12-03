@@ -2,33 +2,38 @@ package com.angellight.spacegame.camera;
 
 import java.util.Objects;
 
-import com.angellight.engine.RunCondition;
-import com.angellight.engine.SimulationLoop;
 import com.angellight.engine.input.KeyboardKey;
 import com.angellight.engine.input.KeyboardState;
-import com.angellight.engine.input.MouseInput;
 
 /**
- * Handles presentation input once per engine step, then forwards the original
- * duration and input unchanged to the game. Camera movement never uses the
- * physics substeps.
+ * Handles camera input once per engine step. Camera movement uses real step
+ * time, independently of physics substeps and simulation time acceleration.
  */
-public final class CameraControls implements SimulationLoop {
+public final class CameraControls {
     private static final double PAN_PIXELS_PER_SECOND = 400;
     private final Camera camera;
-    private final SimulationLoop simulation;
     private boolean toggleWasDown;
     private boolean nextWasDown;
     private boolean previousWasDown;
 
-    public CameraControls(Camera camera, SimulationLoop simulation) {
+    /**
+     * Creates a control handler for the client camera.
+     *
+     * @param camera camera whose zoom, position and target the handler controls
+     */
+    public CameraControls(Camera camera) {
         this.camera = Objects.requireNonNull(camera, "camera");
-        this.simulation = Objects.requireNonNull(simulation, "simulation");
     }
 
-    @Override
-    public void step(double secondsPerStep, KeyboardState keyboard, MouseInput mouse) {
-        camera.zoom(mouse.getWheelRotation());
+    /**
+     * Applies keyboard controls and any wheel rotation left by pointer routing.
+     *
+     * @param secondsPerStep engine step duration before simulation time scaling
+     * @param keyboard live held-key state for this step
+     * @param wheelRotation unclaimed wheel delta, with negative values zooming in
+     */
+    public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation) {
+        camera.zoom(wheelRotation);
 
         boolean toggleDown = keyboard.isDown(KeyboardKey.SPACE);
         if (toggleDown && !toggleWasDown) {
@@ -56,12 +61,5 @@ public final class CameraControls implements SimulationLoop {
             double distance = PAN_PIXELS_PER_SECOND * secondsPerStep / camera.getWorldScale().getPixelsPerWorldUnit();
             camera.pan(horizontal * distance / length, vertical * distance / length);
         }
-
-        simulation.step(secondsPerStep, keyboard, mouse);
-    }
-
-    @Override
-    public RunCondition getRunCondition() {
-        return simulation.getRunCondition();
     }
 }

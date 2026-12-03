@@ -1,5 +1,11 @@
 package com.angellight.spacegame.inspection;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +31,8 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.Universe;
 
 class EntityInspectionTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void defaultsToPlayerAndNearestCelestialWhileSupportingEveryIndependentPair() {
         Scene scene = new Scene(SimulationEnvironment.SOLAR_SYSTEM);
@@ -139,7 +147,7 @@ class EntityInspectionTest {
     @Test
     void addedBareBodiesAreSelectableAndRemovedSelectionsFallBackGracefully() {
         Scene scene = new Scene(SimulationEnvironment.EMPTY_SPACE);
-        PhysicalBody body = new PhysicalBody(2);
+        PhysicalBody body = new PhysicalBody(scene.registry.getIdentification(), 2);
         body.setPosition(1e6, 0);
         scene.registry.bodies.add(body);
         scene.loop.step(0.01, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
@@ -161,9 +169,9 @@ class EntityInspectionTest {
 
     @Test
     void frozenRelativeStateRetainsSmallOffsetsAndAccelerationAtLargeCoordinates() {
-        PhysicsRegistry registry = new PhysicsRegistry();
-        PhysicalBody reference = new PhysicalBody(10);
-        PhysicalBody observed = new PhysicalBody(2);
+        PhysicsRegistry registry = new PhysicsRegistry(TEST_IDS);
+        PhysicalBody reference = new PhysicalBody(TEST_IDS, 10);
+        PhysicalBody observed = new PhysicalBody(TEST_IDS, 2);
         reference.setPosition(1e12, -1e12);
         reference.setVelocity(844.4, 20);
         reference.setAcceleration(2, 3);
@@ -173,7 +181,7 @@ class EntityInspectionTest {
         registry.bodies.add(reference);
         registry.bodies.add(observed);
         SnapshotGenerator generator = new SnapshotGenerator();
-        generator.publish(registry, new Universe(), null, SnapshotVector.ZERO, new SnapshotContext(1, 0.1, 1, "test"));
+        generator.publish(registry, new Universe(TEST_IDS), null, SnapshotVector.ZERO, new SnapshotContext(1, 0.1, 1, "test"));
         EntityIdentity observedId = generator.snapshotOf(observed).orElseThrow().identity();
         EntityIdentity referenceId = generator.snapshotOf(reference).orElseThrow().identity();
         EntityInspection inspection = new EntityInspection(new MutableSource(generator.snapshots()), observedId);
@@ -229,20 +237,20 @@ class EntityInspectionTest {
 
     private static final class FixedControls implements SpaceShipControls {
         private SpaceShipView player;
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) {
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
             player = ship;
             return new SpaceShipIntent(new Vec2(1, 0.5), new Vec2(0.2, -0.1));
         }
     }
 
     private static final class Scene {
-        private final PhysicsRegistry registry = new PhysicsRegistry();
+        private final PhysicsRegistry registry = new PhysicsRegistry(new IDGenerator());
         private final RenderableRegistry visuals = new RenderableRegistry();
         private final FixedControls controls = new FixedControls();
         private final GameLoop loop;
         private final EntityInspection inspection;
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(registry, visuals, controls, environment);
+            loop = new GameLoop(new GameStateProvider(GameInitializer.create(registry.getIdentification(), registry, environment)), 1, visuals, new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
             inspection = new EntityInspection(loop);
         }
     }

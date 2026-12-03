@@ -1,9 +1,14 @@
 package com.angellight.spacegame.physics;
 
 import com.angellight.engine.geometry.PositionView;
-
+import com.angellight.spacegame.Identification;
+import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
 
 /**
  * Owns an entity's translational state in SI units, independently of its type
@@ -23,7 +28,10 @@ import com.angellight.spacegame.math.Vec2;
  * contact resolution changes position and velocity without changing this body's
  * mass.
  */
-public class PhysicalBody implements OrbitalBody {
+public class PhysicalBody implements OrbitalBody, Identification, Storable<PhysicalBody> {
+    private static final Codec CODEC = new Codec();
+    private final long id;
+    private final IDGenerator identification;
     private double mass;
     private CircleCollider collider;
     private final Angle2D heading = new Angle2D();
@@ -42,8 +50,24 @@ public class PhysicalBody implements OrbitalBody {
      * Creates a body at rest at the origin with finite, positive inertial mass in
      * kilograms.
      */
-    public PhysicalBody(final double mass) {
+    public PhysicalBody(IDGenerator identification, final double mass) {
+        this.identification = java.util.Objects.requireNonNull(identification, "identification");
+        id = identification.nextID();
         setMass(mass);
+    }
+
+    private PhysicalBody(IDGenerator identification, double mass, long restoredID) {
+        this.identification = java.util.Objects.requireNonNull(identification, "identification");
+        id = identification.requireIssued(restoredID);
+        setMass(mass);
+    }
+
+    /** Allocator owning this body's identity. */
+    public final IDGenerator getIdentification() { return identification; }
+
+    @Override
+    public final long getID() {
+        return id;
     }
 
     /**
@@ -294,5 +318,62 @@ public class PhysicalBody implements OrbitalBody {
 
     public Vec2 getAccumulatedForceRef() {
         return this.accumulatedForce;
+    }
+
+    @Override
+    public SerializationCodec<PhysicalBody> getCodec() {
+        return CODEC;
+    }
+
+    /** Serializes the full physical state; unsupported subclasses must supply their own codec. */
+    public static final class Codec implements SerializationCodec<PhysicalBody> {
+        @Override
+        public SerializationBuffer serialize(PhysicalBody object) {
+            if (object.getClass() != PhysicalBody.class) {
+                throw new IllegalArgumentException("Cannot serialize custom PhysicalBody subtype without its own codec: " + object.getClass().getName());
+            }
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("ID", object.id);
+            data.put("Mass", object.mass);
+            if (object.collider == null) {
+                data.putNull("Collider");
+            } else {
+                data.put("Collider", object.collider);
+            }
+            data.put("Heading", object.heading);
+            data.put("Position", object.position);
+            data.put("Velocity", object.velocity);
+            data.put("Acceleration", object.acceleration);
+            data.put("AccumulatedForce", object.accumulatedForce);
+            data.put("MomentOfInertia", object.momentOfInertia);
+            data.put("AngularVelocity", object.angularVelocity);
+            data.put("AngularAcceleration", object.angularAcceleration);
+            data.put("AccumulatedTorque", object.accumulatedTorque);
+            return data;
+        }
+
+        @Override
+        public PhysicalBody deserialize(DataNode data) {
+            long id = data.get("ID").asLong();
+            IDGenerator identification = data.context().requireService(IDGenerator.class);
+            PhysicalBody body = new PhysicalBody(identification, data.get("Mass").asDouble(), id);
+            data.context().define(id, body);
+            DataNode collider = data.get("Collider");
+            if (!collider.isNull()) {
+                body.collider = collider.asObject(CircleCollider.class);
+            }
+            body.setHeading(data.get("Heading").asObject(Angle2D.class));
+            body.setPosition(data.get("Position").asObject(Vec2.class));
+            body.setVelocity(data.get("Velocity").asObject(Vec2.class));
+            body.setAcceleration(data.get("Acceleration").asObject(Vec2.class));
+            Vec2 force = data.get("AccumulatedForce").asObject(Vec2.class);
+            body.accumulatedForce.x = force.x;
+            body.accumulatedForce.y = force.y;
+            body.setMomentOfInertia(data.get("MomentOfInertia").asDouble());
+            body.angularVelocity = data.get("AngularVelocity").asDouble();
+            body.angularAcceleration = data.get("AngularAcceleration").asDouble();
+            body.accumulatedTorque = data.get("AccumulatedTorque").asDouble();
+            return body;
+        }
     }
 }

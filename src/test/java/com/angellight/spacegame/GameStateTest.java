@@ -15,6 +15,8 @@ import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
 
 class GameStateTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void stateConstructionIsEmptyAndStartupAloneGeneratesTheSelectedWorld() {
         GameState empty = new GameState(SimulationEnvironment.SOLAR_SYSTEM);
@@ -41,13 +43,13 @@ class GameStateTest {
 
     @Test
     void adoptingCustomHierarchyAndTimeRetainsInstancesAndNeverRunsStartup() {
-        PhysicsRegistry physics = new PhysicsRegistry();
-        Universe universe = new Universe();
-        StarSystem system = new StarSystem(physics);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        Universe universe = new Universe(TEST_IDS);
+        StarSystem system = new StarSystem(physics.getIdentification(), physics);
         universe.starSystems.add(system);
-        CelestialBody planet = BodyFactory.forSystem(system).planet().mass(7e11).radius(100).position(300, 400).velocity(5, 6).spawn();
-        GameState state = new GameState(universe, physics, SimulationEnvironment.EMPTY_SPACE, 1234.5);
-        SpaceShip ship = new SpaceShip(physics);
+        CelestialBody planet = BodyFactory.forSystem(system.getIdentification(), system).planet().mass(7e11).radius(100).position(300, 400).velocity(5, 6).spawn();
+        GameState state = new GameState(physics.getIdentification(), universe, physics, SimulationEnvironment.EMPTY_SPACE, 1234.5);
+        SpaceShip ship = new SpaceShip(physics.getIdentification(), physics);
         ship.physicalBody.setPosition(999, 888);
         ship.physicalBody.setVelocity(7, 8);
         ship.physicalBody.setAngularVelocity(0.25);
@@ -77,17 +79,17 @@ class GameStateTest {
     @Test
     void registrationIsIdentityIdempotentAndRejectsConflictingOwnershipBeforeMutation() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        SpaceShip ship = new SpaceShip(state.physics);
+        SpaceShip ship = new SpaceShip(state.physics.getIdentification(), state.physics);
         GameState.Player player = state.addPlayer(42, ship);
         assertSame(player, state.addPlayer(42, ship));
         assertSame(ship, state.registerSpacecraft(ship));
         assertEquals(1, state.physics.bodies.size());
         assertEquals(1, copy(state.spacecraft).size());
         assertEquals(1, copy(state.players).size());
-        expectRegistrationFailure(state, 42, new SpaceShip(state.physics));
+        expectRegistrationFailure(state, 42, new SpaceShip(state.physics.getIdentification(), state.physics));
         expectRegistrationFailure(state, 43, ship);
-        expectRegistrationFailure(state, -1, new SpaceShip(state.physics));
-        expectRegistrationFailure(state, 44, new SpaceShip(new PhysicsRegistry()));
+        expectRegistrationFailure(state, -1, new SpaceShip(state.physics.getIdentification(), state.physics));
+        expectRegistrationFailure(state, 44, new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS)));
         assertEquals(1, state.physics.bodies.size());
         assertEquals(1, copy(state.players).size());
         assertEquals(1, copy(state.spacecraft).size());

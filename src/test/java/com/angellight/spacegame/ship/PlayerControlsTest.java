@@ -1,5 +1,8 @@
 package com.angellight.spacegame.ship;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Set;
 import java.util.Map;
@@ -21,6 +24,8 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /** Checks screen gestures, button ownership, stable local attachment points and independent intent snapshots. */
 class PlayerControlsTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void timeAccelerationChangesOncePerPressAndClampsAtPause() {
         PlayerControls controls = new PlayerControls();
@@ -55,18 +60,18 @@ class PlayerControlsTest {
     @Test
     void eventTimeAnchorsHandleDraggingAndReclickingBetweenSteps() {
         SpaceShip ship = ship();
-        PlayerControls controls = new PlayerControls();
+        Pilot pilot = new Pilot(new PlayerControls());
         double dragX = 100 + PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS;
         MouseInput.Press press = new MouseInput.Press(2, 0, 100, 100);
         MouseInput drag = new MouseInput(true, 999, 999, dragX, 100, Set.of(MouseButton.SECONDARY), 0, Map.of(MouseButton.SECONDARY, press));
-        SpaceShipIntent intent = collect(controls, ship, drag);
+        SpaceShipIntent intent = pilot.collect(ship, drag);
         assertVector(intent.getForce(), PlayerControls.MAX_THRUST_NEWTONS, 0);
         assertVector(intent.getOffset(), 2, 0);
         MouseInput.Press nextPress = new MouseInput.Press(0, 1, dragX, 100);
         MouseInput reclick = new MouseInput(true, 999, 999, dragX, 100, Set.of(MouseButton.SECONDARY), 0, Map.of(MouseButton.SECONDARY, nextPress));
-        assertVector(collect(controls, ship, reclick).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, reclick).getForce(), 0, 0);
         MouseInput moved = new MouseInput(true, -1e12, 1e12, dragX, 0, Set.of(MouseButton.SECONDARY), 0, Map.of(MouseButton.SECONDARY, nextPress));
-        assertVector(collect(controls, ship, moved).getOffset(), 0, 1);
+        assertVector(pilot.collect(ship, moved).getOffset(), 0, 1);
     }
     @Test
     void identicalScreenGesturesIgnoreCameraMovementTrackingZoomAndWorldCoordinates() throws Exception {
@@ -77,10 +82,10 @@ class PlayerControlsTest {
     void bothButtonsUseTheSameCappedForceAndConfigurablePixelDistance() {
         for (MouseButton button : new MouseButton[] {MouseButton.PRIMARY, MouseButton.SECONDARY}) {
             SpaceShip ship = ship();
-            PlayerControls controls = new PlayerControls(200);
-            assertVector(collect(controls, ship, mouse(10, 20, 100, 100, button)).getForce(), 0, 0);
-            assertVector(collect(controls, ship, mouse(-1e12, 1e12, 200, 100, button)).getForce(), PlayerControls.MAX_THRUST_NEWTONS / 2, 0);
-            assertVector(collect(controls, ship, mouse(0, 0, 100, 500, button)).getForce(), 0, -PlayerControls.MAX_THRUST_NEWTONS);
+            Pilot pilot = new Pilot(new PlayerControls(200));
+            assertVector(pilot.collect(ship, mouse(10, 20, 100, 100, button)).getForce(), 0, 0);
+            assertVector(pilot.collect(ship, mouse(-1e12, 1e12, 200, 100, button)).getForce(), PlayerControls.MAX_THRUST_NEWTONS / 2, 0);
+            assertVector(pilot.collect(ship, mouse(0, 0, 100, 500, button)).getForce(), 0, -PlayerControls.MAX_THRUST_NEWTONS);
         }
     }
 
@@ -91,10 +96,10 @@ class PlayerControlsTest {
         for (MouseButton button : new MouseButton[] {MouseButton.PRIMARY, MouseButton.SECONDARY}) {
             ship.physicalBody.clearForces();
             ship.physicalBody.setHeading(new Angle2D(Math.PI / 2));
-            PlayerControls controls = new PlayerControls();
-            collect(controls, ship, mouse(10, 22, 100, 100, button));
+            Pilot pilot = new Pilot(new PlayerControls());
+            pilot.collect(ship, mouse(10, 22, 100, 100, button));
             ship.physicalBody.setHeading(new Angle2D(Math.PI));
-            SpaceShipIntent intent = collect(controls, ship, mouse(9999, -9999, 100, 100 - PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS, button));
+            SpaceShipIntent intent = pilot.collect(ship, mouse(9999, -9999, 100, 100 - PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS, button));
             assertVector(intent.getForce(), 0, PlayerControls.MAX_THRUST_NEWTONS);
             if (button == MouseButton.SECONDARY) {
                 assertVector(intent.getOffset(), 2, 0);
@@ -111,28 +116,28 @@ class PlayerControlsTest {
     @Test
     void releaseAndUnknownCoordinatesCancelAndTheNextPressReanchors() {
         SpaceShip ship = ship();
-        PlayerControls controls = new PlayerControls();
+        Pilot pilot = new Pilot(new PlayerControls());
         double dragX = 100 + PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS;
-        collect(controls, ship, mouse(0, 0, 100, 100, MouseButton.PRIMARY));
-        assertVector(collect(controls, ship, mouse(0, 0, dragX, 100, MouseButton.PRIMARY)).getForce(), PlayerControls.MAX_THRUST_NEWTONS, 0);
-        assertVector(collect(controls, ship, mouse(0, 0, dragX, 100)).getForce(), 0, 0);
-        assertVector(collect(controls, ship, mouse(0, 0, dragX, 100, MouseButton.PRIMARY)).getForce(), 0, 0);
-        assertVector(collect(controls, ship, new MouseInput(false, 0, 0, Set.of(MouseButton.PRIMARY))).getForce(), 0, 0);
-        assertVector(collect(controls, ship, mouse(0, 0, 600, 100, MouseButton.PRIMARY)).getForce(), 0, 0);
-        assertVector(collect(controls, ship, new MouseInput(true, 1e12, 1e12, Set.of(MouseButton.PRIMARY))).getForce(), 0, 0);
+        pilot.collect(ship, mouse(0, 0, 100, 100, MouseButton.PRIMARY));
+        assertVector(pilot.collect(ship, mouse(0, 0, dragX, 100, MouseButton.PRIMARY)).getForce(), PlayerControls.MAX_THRUST_NEWTONS, 0);
+        assertVector(pilot.collect(ship, mouse(0, 0, dragX, 100)).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, mouse(0, 0, dragX, 100, MouseButton.PRIMARY)).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, new MouseInput(false, 0, 0, Set.of(MouseButton.PRIMARY))).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, mouse(0, 0, 600, 100, MouseButton.PRIMARY)).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, new MouseInput(true, 1e12, 1e12, Set.of(MouseButton.PRIMARY))).getForce(), 0, 0);
     }
 
     @Test
     void simultaneousButtonsKeepIndependentAnchorsAndSecondaryTakesPriority() {
         SpaceShip ship = ship();
-        PlayerControls controls = new PlayerControls();
+        Pilot pilot = new Pilot(new PlayerControls());
         double distance = PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS;
-        collect(controls, ship, mouse(0, 0, 100, 100, MouseButton.PRIMARY));
-        assertVector(collect(controls, ship, mouse(0, 0, 100 + distance, 100, MouseButton.PRIMARY)).getForce(), PlayerControls.MAX_THRUST_NEWTONS, 0);
-        assertVector(collect(controls, ship, mouse(0, 0, 100 + distance, 100, MouseButton.PRIMARY, MouseButton.SECONDARY)).getForce(), 0, 0);
-        assertVector(collect(controls, ship, mouse(0, 0, 100 + distance, 100 - distance, MouseButton.PRIMARY, MouseButton.SECONDARY)).getForce(), 0, PlayerControls.MAX_THRUST_NEWTONS);
+        pilot.collect(ship, mouse(0, 0, 100, 100, MouseButton.PRIMARY));
+        assertVector(pilot.collect(ship, mouse(0, 0, 100 + distance, 100, MouseButton.PRIMARY)).getForce(), PlayerControls.MAX_THRUST_NEWTONS, 0);
+        assertVector(pilot.collect(ship, mouse(0, 0, 100 + distance, 100, MouseButton.PRIMARY, MouseButton.SECONDARY)).getForce(), 0, 0);
+        assertVector(pilot.collect(ship, mouse(0, 0, 100 + distance, 100 - distance, MouseButton.PRIMARY, MouseButton.SECONDARY)).getForce(), 0, PlayerControls.MAX_THRUST_NEWTONS);
         double diagonal = PlayerControls.MAX_THRUST_NEWTONS / Math.sqrt(2);
-        assertVector(collect(controls, ship, mouse(0, 0, 100 + distance, 100 - distance, MouseButton.PRIMARY)).getForce(), diagonal, diagonal);
+        assertVector(pilot.collect(ship, mouse(0, 0, 100 + distance, 100 - distance, MouseButton.PRIMARY)).getForce(), diagonal, diagonal);
     }
 
     @Test
@@ -158,14 +163,14 @@ class PlayerControlsTest {
                     for (MouseButton button : new MouseButton[] {MouseButton.PRIMARY, MouseButton.SECONDARY}) {
                         for (boolean freeCamera : new boolean[] {false, true}) {
                             RenderableRegistry visuals = new RenderableRegistry();
-                            SpaceShip ship = new SpaceShip(new PhysicsRegistry(), visuals).spawn();
+                            SpaceShip ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), visuals).spawn();
                             ship.physicalBody.setPosition(origin + 10, -origin + 20);
-                            PlayerControls controls = new PlayerControls();
+                            Pilot pilot = new Pilot(new PlayerControls());
                             Camera camera = new Camera(visuals, new WorldScale(scale));
-                            WorldView view = new WorldView(new Frame(visuals, camera));
+                            WorldView view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
                             view.setSize(800, 600);
                             Position press = view.screenToWorld(410, 310);
-                            collect(controls, ship, mouse(press.getXDouble(), press.getYDouble(), 410, 310, button));
+                            pilot.collect(ship, mouse(press.getXDouble(), press.getYDouble(), 410, 310, button));
                             if (freeCamera) {
                                 camera.pan(1000000, -1000000);
                             }
@@ -175,7 +180,7 @@ class PlayerControlsTest {
                             double dragX = 410 + 0.3 * PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS;
                             double dragY = 310 - 0.4 * PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS;
                             Position drag = view.screenToWorld((float) dragX, (float) dragY);
-                            SpaceShipIntent intent = collect(controls, ship, mouse(drag.getXDouble(), drag.getYDouble(), dragX, dragY, button));
+                            SpaceShipIntent intent = pilot.collect(ship, mouse(drag.getXDouble(), drag.getYDouble(), dragX, dragY, button));
                             assertVector(intent.getForce(), 0.3 * PlayerControls.MAX_THRUST_NEWTONS, 0.4 * PlayerControls.MAX_THRUST_NEWTONS);
                             if (button == MouseButton.PRIMARY) {
                                 assertVector(intent.getOffset(), 0, 0);
@@ -190,10 +195,22 @@ class PlayerControlsTest {
     }
 
     private static SpaceShip ship() {
-        return new SpaceShip(new PhysicsRegistry(), new RenderableRegistry());
+        return new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
     }
-    private static SpaceShipIntent collect(PlayerControls controls, SpaceShip ship, MouseInput mouse) {
-        return controls.collectIntent(new KeyboardState(), mouse, ship);
+    private static final class Pilot {
+        private final UIRegistry ui = new UIRegistry();
+        private final KeyboardState keyboard = new KeyboardState();
+        private final PlayerControls controls;
+
+        private Pilot(PlayerControls controls) {
+            this.controls = controls;
+            ui.register(controls);
+        }
+
+        private SpaceShipIntent collect(SpaceShip ship, MouseInput mouse) {
+            ui.routeMouse(mouse);
+            return controls.collectIntent(keyboard, ship);
+        }
     }
     private static MouseInput mouse(double worldX, double worldY, double screenX, double screenY, MouseButton... buttons) {
         return new MouseInput(true, worldX, worldY, screenX, screenY, Set.of(buttons));

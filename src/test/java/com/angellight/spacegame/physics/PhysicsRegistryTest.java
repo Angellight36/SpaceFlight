@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -9,10 +11,12 @@ import com.angellight.spacegame.math.Vec2;
 
 /** Checks translational integration and rejection of invalid steps without mutation. */
 class PhysicsRegistryTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void splitIntegrationAllowsContactVelocityChangesBeforePositionsAdvance() {
-        PhysicsRegistry physics = new PhysicsRegistry();
-        PhysicalBody body = new PhysicalBody(2);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 2);
         body.addForce(4, -6);
         physics.bodies.add(body);
         physics.updateVelocities(0.5);
@@ -27,14 +31,14 @@ class PhysicsRegistryTest {
 
     @Test
     void integratesEachBodyOnceThenClearsForcesAndCoasts() {
-        PhysicsRegistry physics = new PhysicsRegistry();
-        PhysicalBody first = new PhysicalBody(2);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        PhysicalBody first = new PhysicalBody(TEST_IDS, 2);
         first.setPosition(10, -20);
         first.setVelocity(3, -4);
         first.setAcceleration(99, 99);
         first.addForce(8, -12);
         first.addForce(-4, 4);
-        PhysicalBody second = new PhysicalBody(4);
+        PhysicalBody second = new PhysicalBody(TEST_IDS, 4);
         second.setVelocity(-2, 1);
         second.addForce(8, 4);
         physics.bodies.add(first);
@@ -62,9 +66,9 @@ class PhysicsRegistryTest {
 
     @Test
     void invalidTimestepsAreRejectedBeforeChangingBodiesOrPreparedForces() {
-        PhysicsRegistry empty = new PhysicsRegistry();
-        PhysicsRegistry physics = new PhysicsRegistry();
-        PhysicalBody body = new PhysicalBody(2);
+        PhysicsRegistry empty = new PhysicsRegistry(TEST_IDS);
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 2);
         body.setPosition(5, -7);
         body.setVelocity(2, 3);
         body.setAcceleration(-4, 6);

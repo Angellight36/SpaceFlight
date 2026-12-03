@@ -1,0 +1,208 @@
+package com.angellight.spacegame.inspection;
+
+import java.awt.Graphics2D;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import com.angellight.engine.input.MouseButton;
+import com.angellight.spacegame.snapshot.EntityIdentity;
+import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
+import com.angellight.spacegame.ui.ActionButton;
+import com.angellight.spacegame.ui.Dropdown;
+import com.angellight.spacegame.ui.Label;
+import com.angellight.spacegame.ui.MousePosition;
+import com.angellight.spacegame.ui.NumericSelector;
+import com.angellight.spacegame.ui.Panel;
+import com.angellight.spacegame.ui.ScrollableText;
+import com.angellight.spacegame.ui.ToggleButton;
+import com.angellight.spacegame.ui.UIRegistry;
+
+/** Renders and edits the game's inspection selection using registry-owned screen controls. */
+public final class InspectionPanel extends Panel {
+    private static final int LEFT = 12;
+    private static final int INSET = 12;
+    private static final int HEADER_HEIGHT = 144;
+    private static final Choice AUTOMATIC = new Choice("Automatic nearest celestial", EntityInspection.ReferenceMode.AUTOMATIC, 0);
+    private static final Choice UNIVERSE = new Choice("Universe", EntityInspection.ReferenceMode.UNIVERSE, 0);
+
+    private final EntityInspection inspection;
+    private final Dropdown<Choice> observed;
+    private final Dropdown<Choice> reference;
+    private final ToggleButton details;
+    private final NumericSelector rate;
+    private final ScrollableText readout = new ScrollableText();
+    private final ActionButton copy;
+    private ForceBreakdownSnapshot displayed;
+    private List<EntitySnapshot> publication;
+    private List<Choice> bodyChoices = List.of();
+    private List<Choice> referenceChoices = List.of(AUTOMATIC, UNIVERSE);
+    private int viewportWidth = 800;
+    private int viewportHeight = 600;
+
+    /** Registers the panel and its controls in paint and hit order. */
+    public InspectionPanel(UIRegistry registry, EntityInspection inspection) {
+        this.inspection = Objects.requireNonNull(inspection, "inspection");
+        observed = new Dropdown<>(this::selectObserved, this::closeReference);
+        reference = new Dropdown<>(this::selectReference, this::closeObserved);
+        details = new ToggleButton(0, 0, 0, 0, true, "Show force breakdown", this::setDetails);
+        rate = new NumericSelector(0.1, 60, inspection.getDiagnosticRefreshHz(), inspection::setDiagnosticRefreshHz);
+        copy = new ActionButton(0, 0, 0, 0, true, "Copy readout", this::copyReadout);
+        details.setSelected(inspection.isDetailedForcesEnabled());
+        layout();
+        registry.register(this);
+        registry.register(details);
+        registry.register(rate);
+        registry.register(copy);
+        registry.register(readout);
+        // Popups are drawn and hit above the details area.
+        registry.register(observed);
+        registry.register(reference);
+    }
+
+    @Override
+    public void prepareFrame() {
+        List<EntitySnapshot> entities = inspection.getEntities();
+        if (publication != entities) {
+            publication = entities;
+            List<Choice> choices = new ArrayList<>();
+            for (EntitySnapshot entity : entities) {
+                EntityIdentity identity = entity.identity();
+                choices.add(new Choice(identity.name(), EntityInspection.ReferenceMode.BODY, identity.id()));
+            }
+            if (!bodyChoices.equals(choices)) {
+                bodyChoices = List.copyOf(choices);
+                List<Choice> references = new ArrayList<>(List.of(AUTOMATIC, UNIVERSE));
+                references.addAll(bodyChoices);
+                referenceChoices = List.copyOf(references);
+            }
+        }
+        observed.setChoices(bodyChoices, bodyChoice(inspection.getObservedId()));
+        Choice selectedReference = switch (inspection.getReferenceMode()) {
+            case AUTOMATIC -> AUTOMATIC;
+            case UNIVERSE -> UNIVERSE;
+            case BODY -> bodyChoice(inspection.getReferenceBody().orElseThrow().id());
+        };
+        reference.setChoices(referenceChoices, selectedReference);
+        details.setSelected(inspection.isDetailedForcesEnabled());
+        details.setCaption(details.isSelected() ? "Hide force breakdown" : "Show force breakdown");
+        rate.setValue(inspection.getDiagnosticRefreshHz());
+        if (!details.isSelected()) {
+            displayed = null;
+            return;
+        }
+        ForceBreakdownSnapshot current = inspection.getForceBreakdown().orElse(null);
+        if (current == null) readout.setText("No observed body in the current publication.");
+        else if (current != displayed) readout.setText(ForceBreakdownText.format(current));
+        displayed = current;
+    }
+
+    private Choice bodyChoice(long id) {
+        for (Choice choice : bodyChoices) {
+            if (choice.id() == id) return choice;
+        }
+        return null;
+    }
+
+    private boolean hasBody(long id) {
+        for (EntitySnapshot entity : inspection.getEntities()) {
+            if (entity.identity().id() == id) return true;
+        }
+        return false;
+    }
+
+    private void selectObserved(Choice choice) {
+        if (hasBody(choice.id())) inspection.observe(choice.id());
+    }
+
+    private void selectReference(Choice choice) {
+        switch (choice.mode()) {
+            case AUTOMATIC -> inspection.relativeToNearest();
+            case UNIVERSE -> inspection.relativeToUniverse();
+            case BODY -> {
+                if (hasBody(choice.id())) inspection.relativeTo(choice.id());
+            }
+        }
+    }
+
+    private void closeObserved() { observed.close(); }
+    private void closeReference() { reference.close(); }
+
+    private void setDetails(boolean enabled) {
+        inspection.setDetailedForcesEnabled(enabled);
+        closeObserved();
+        closeReference();
+        copy.setCaption("Copy readout");
+        layout();
+    }
+
+    private void copyReadout() {
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(readout.getText()), null);
+            copy.setCaption("Copied");
+        } catch (IllegalStateException | HeadlessException exception) {
+            copy.setCaption("Copy unavailable");
+        }
+    }
+
+    @Override
+    public void mousePressed(MouseButton button, MousePosition position) {
+        closeObserved();
+        closeReference();
+    }
+
+    @Override
+    public void cancelPointerInput() {
+        publication = null;
+        displayed = null;
+        readout.setText("");
+        copy.setCaption("Copy readout");
+    }
+
+    @Override
+    public void drawScreen(Graphics2D graphics, int width, int height) {
+        viewportWidth = width;
+        viewportHeight = height;
+        layout();
+        super.drawScreen(graphics, width, height);
+        Label.drawIn(graphics, "Observed body", LEFT + INSET, 18, width() - 2 * INSET, 18);
+        Label.drawIn(graphics, "Reference body", LEFT + INSET, 62, width() - 2 * INSET, 18);
+        if (details.isSelected()) Label.drawIn(graphics, "Diagnostic refresh", LEFT + INSET, 156, width() - 2 * INSET, 18);
+    }
+
+    private void layout() {
+        boolean expanded = details.isSelected();
+        int preferredWidth = expanded ? Math.min(760, Math.max(280, viewportWidth - 370)) : 280;
+        int width = Math.max(0, Math.min(preferredWidth, viewportWidth - 2 * LEFT));
+        int height = Math.max(0, Math.min(expanded ? 790 : HEADER_HEIGHT, viewportHeight - 2 * LEFT));
+        setBounds(LEFT, LEFT, width, height);
+        int contentWidth = Math.max(0, width - 2 * INSET);
+        int x = LEFT + INSET;
+        observed.setBounds(x, 36, contentWidth, rowHeight(36));
+        reference.setBounds(x, 80, contentWidth, rowHeight(80));
+        observed.layoutPopup(106, viewportHeight);
+        reference.layoutPopup(106, viewportHeight);
+        details.setPosition(x, 116);
+        details.setSize(contentWidth, rowHeight(116));
+        details.setVisible(contentWidth > 0 && rowHeight(116) > 0);
+
+        int rateWidth = Math.min(126, contentWidth);
+        rate.setBounds(x, 176, rateWidth, expanded && rateWidth >= 80 ? rowHeight(176) : 0);
+        int copyWidth = Math.max(0, Math.min(112, contentWidth - rateWidth - 8));
+        copy.setPosition(x + rateWidth + 8, 176);
+        copy.setSize(copyWidth, rowHeight(176));
+        copy.setVisible(expanded && copyWidth > 0 && rowHeight(176) > 0);
+        readout.setBounds(x, 208, contentWidth, expanded ? Math.max(0, LEFT + height - INSET - 208) : 0);
+    }
+
+    private double rowHeight(int top) {
+        return Math.max(0, Math.min(24, y() + height() - top));
+    }
+
+    private record Choice(String label, EntityInspection.ReferenceMode mode, long id) {
+        @Override public String toString() { return label; }
+    }
+}

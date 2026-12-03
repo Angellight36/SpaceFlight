@@ -1,14 +1,18 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 
 class ReferenceFrameTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void localAndWorldConversionsRetainDoublePrecisionAndDoNotAliasInputs() {
-        PhysicalBody reference = new PhysicalBody(10);
+        PhysicalBody reference = new PhysicalBody(TEST_IDS, 10);
         reference.setPosition(1e12, -1e12);
         ReferenceFrame frame = new ReferenceFrame(reference);
         Vec2 world = new Vec2(1e12 + 0.125, -1e12 - 0.25);
@@ -27,8 +31,8 @@ class ReferenceFrameTest {
 
     @Test
     void liveFrameFollowsPositionVelocityAndAccelerationWithoutRotatingAxes() {
-        PhysicalBody reference = new PhysicalBody(10);
-        PhysicalBody observed = new PhysicalBody(1);
+        PhysicalBody reference = new PhysicalBody(TEST_IDS, 10);
+        PhysicalBody observed = new PhysicalBody(TEST_IDS, 1);
         observed.setPosition(100, 200);
         observed.setVelocity(20, 30);
         observed.setAcceleration(3, 4);
@@ -56,7 +60,7 @@ class ReferenceFrameTest {
 
     @Test
     void universeIsStationaryAndSelfReferenceHasZeroRelativeState() {
-        PhysicalBody body = new PhysicalBody(1);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 1);
         body.setPosition(5, -6);
         body.setVelocity(7, -8);
         body.setAcceleration(9, -10);
@@ -75,7 +79,7 @@ class ReferenceFrameTest {
 
     @Test
     void capturedFrameIsImmutableAndIndependentOfLaterReferenceMovement() {
-        PhysicalBody body = new PhysicalBody(1);
+        PhysicalBody body = new PhysicalBody(TEST_IDS, 1);
         body.setPosition(1e12, -1e12);
         body.setVelocity(10, -20);
         body.setAcceleration(1, -2);

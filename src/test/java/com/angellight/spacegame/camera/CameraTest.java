@@ -1,5 +1,8 @@
 package com.angellight.spacegame.camera;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -22,12 +25,13 @@ import com.angellight.engine.window.backend.swing.WorldView;
 
 import com.angellight.spacegame.render.Frame;
 import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.render.WorldGrid;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
 
 /** Protects camera modes, target lifecycle, immutable zoom, and the real engine render/input transform. */
 class CameraTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void trackingAndFreePanningShareStableBoundsWithoutMovingTheBody() {
         RenderableRegistry visuals = new RenderableRegistry();
@@ -115,7 +119,7 @@ class CameraTest {
     }
 
     private static CelestialBody bodyAt(double x, double y) {
-        return BodyFactory.planet().radius(2).position(x, y).build();
+        return BodyFactory.planet(TEST_IDS).radius(2).position(x, y).build();
     }
 
     private static final class RenderingCase implements Runnable {
@@ -127,9 +131,7 @@ class CameraTest {
             visuals.add(first.renderable, true);
             visuals.add(second.renderable);
             Camera camera = new Camera(visuals, new WorldScale(2));
-            WorldGrid grid = new WorldGrid();
-            grid.setVisible(false);
-            Frame frame = new Frame(visuals, camera, grid);
+            Frame frame = new Frame(visuals, new UIRegistry(), camera);
             Bounds stable = frame.getFollowTarget();
             WorldView view = new WorldView(frame);
             view.setSize(801, 603);

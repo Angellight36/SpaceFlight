@@ -27,6 +27,7 @@ import com.angellight.spacegame.physics.PhysicalBody;
 
 /** Frozen pre-refactor desktop pipeline for exact state/snapshot regression comparisons. */
 final class LegacyGameLoopReference implements SimulationLoop {
+
     /** Shared integration setting; substeps divide the engine step without changing its total elapsed time. */
     public static final int PHYSICS_SUBSTEPS = GameLoop.PHYSICS_SUBSTEPS;
     private final SpaceShip player;
@@ -54,9 +55,9 @@ final class LegacyGameLoopReference implements SimulationLoop {
         this.environment = Objects.requireNonNull(environment, "environment");
         gravitySolver = new GravitySolver(physicsRegistry);
         collisionSolver = new CollisionSolver(physicsRegistry);
-        universe = new Universe();
-        UniverseGenerator.generate(universe, physicsRegistry, renderables, environment);
-        player = new SpaceShip(physicsRegistry, renderables).spawn();
+        universe = new Universe(physicsRegistry.getIdentification());
+        UniverseGenerator.generate(physicsRegistry.getIdentification(), universe, physicsRegistry, renderables, environment);
+        player = new SpaceShip(physicsRegistry.getIdentification(), physicsRegistry, renderables).spawn();
         placePlayerOnSurface();
         publishSnapshots();
     }
@@ -124,7 +125,7 @@ final class LegacyGameLoopReference implements SimulationLoop {
     @Override
     public void step(double secondsPerStep, KeyboardState keyboard, MouseInput mouse) {
         // Collect intent once.
-        SpaceShipIntent intent = controls.collectIntent(keyboard, mouse, player);
+        SpaceShipIntent intent = controls.collectIntent(keyboard, player);
         float requestedTimeAcceleration = controls.collectTimeAcceleration(keyboard);
         if (!Float.isFinite(requestedTimeAcceleration) || requestedTimeAcceleration < 0) {
             throw new IllegalArgumentException("Time acceleration must be finite and nonnegative");

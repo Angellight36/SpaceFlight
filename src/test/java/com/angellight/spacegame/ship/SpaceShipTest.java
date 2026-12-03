@@ -1,5 +1,13 @@
 package com.angellight.spacegame.ship;
 
+import com.angellight.spacegame.GameStateProvider;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+import com.angellight.spacegame.GameInitializer;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.awt.Color;
@@ -26,10 +34,12 @@ import com.angellight.spacegame.render.RenderableRegistry;
 
 /** Protects force-driven movement, substep input handling, and the visible prototype marker. */
 class SpaceShipTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void thrustAcceleratesThroughPhysicsAndReleaseLeavesTheShipCoasting() {
-        PhysicsRegistry physics = new PhysicsRegistry();
-        SpaceShip ship = new SpaceShip(physics, new RenderableRegistry()).spawn();
+        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
+        SpaceShip ship = new SpaceShip(physics.getIdentification(), physics, new RenderableRegistry()).spawn();
         ship.physicalBody.setVelocity(1, -2);
         ship.updateForces(new SpaceShipIntent(new Vec2(4, -6), new Vec2(0, 0)));
         physics.update(0.5);
@@ -44,9 +54,9 @@ class SpaceShipTest {
 
     @Test
     void gameLoopSamplesIntentOnceAndAppliesHeldForceThroughoutSubstepsAtNormalTime() {
-        PhysicsRegistry physics = new PhysicsRegistry();
+        PhysicsRegistry physics = new PhysicsRegistry(new IDGenerator());
         HeldControls controls = new HeldControls(physics);
-        GameLoop loop = new GameLoop(physics, new RenderableRegistry(), controls);
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         KeyboardState keyboard = new KeyboardState();
         MouseInput mouse = new MouseInput(false, 0, 0, Set.of());
         loop.step(0.5, keyboard, mouse);
@@ -65,7 +75,7 @@ class SpaceShipTest {
 
     @Test
     void offCenterRequestsApplyForceAndRotateTheirLocalOffsetEachSubstep() {
-        SpaceShip ship = new SpaceShip(new PhysicsRegistry(), new RenderableRegistry());
+        SpaceShip ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
         SpaceShipIntent intent = new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0));
         for (double angle : new double[] {0, Math.PI / 2, Math.PI}) {
             ship.physicalBody.clearForces();
@@ -97,7 +107,7 @@ class SpaceShipTest {
         }
 
         @Override
-        public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView currentShip) {
+        public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
             if (ship == null) {
                 // Isolate the thrust/substep test from the world's gravitational acceleration.
                 PhysicalBody playerBody = ((SpaceShip) currentShip).physicalBody;
@@ -119,9 +129,9 @@ class SpaceShipTest {
         @Override
         public void run() {
             RenderableRegistry visuals = new RenderableRegistry();
-            new SpaceShip(new PhysicsRegistry(), visuals).spawn();
+            new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), visuals).spawn();
             Camera camera = new Camera(visuals, new WorldScale(4e-6));
-            WorldView view = new WorldView(new Frame(visuals, camera));
+            WorldView view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
             view.setSize(800, 600);
             BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB);
             Graphics2D graphics = image.createGraphics();

@@ -10,41 +10,32 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.function.Supplier;
-import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.orbit.OrbitalElements;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.OrbitSnapshot;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotVector;
+import com.angellight.spacegame.ui.UIComponent;
 import com.angellight.spacegame.snapshot.InspectionSnapshot;
-import com.angellight.spacegame.inspection.EntityInspection;
 
 /** Draws immutable observations in fixed screen pixels; the source can later select any inspected entity. */
-public final class PhysicsHud {
+public final class PhysicsHud implements UIComponent {
     private static final int WIDTH = 346;
     private static final int HEIGHT = 378;
     private final Supplier<EntitySnapshot> source;
-
-    public PhysicsHud(GameLoop simulation) {
-        this(new EntityInspection(Objects.requireNonNull(simulation, "simulation")));
-    }
 
     public PhysicsHud(Supplier<EntitySnapshot> source) {
         this.source = Objects.requireNonNull(source, "source");
     }
 
-    /** Frame samples once and passes this same immutable observation to both presentation consumers. */
-    public EntitySnapshot snapshot() {
-        return source.get();
-    }
-
-    public void draw(Graphics2D graphics, int width, int height) {
-        draw(graphics, width, height, snapshot());
+    @Override
+    public void drawScreen(Graphics2D graphics, int width, int height) {
+        draw(graphics, width, height, source.get());
     }
 
     /** Draws the supplied update without reading or calculating live physical state. */
-    public void draw(Graphics2D graphics, int width, int height, EntitySnapshot entity) {
+    private void draw(Graphics2D graphics, int width, int height, EntitySnapshot entity) {
         if (entity == null || width <= 24 || height <= 24) return;
         PhysicsSnapshot body = entity.physics();
         OrbitSnapshot orbit = entity.inspectedOrbit().orElse(null);
@@ -95,7 +86,7 @@ public final class PhysicsHud {
             hud.fillOval((int) originX - 2, (int) originY - 2, 4, 4);
             if (magnitude > 0) {
                 double direction = Math.atan2(endY - originY, endX - originX);
-                for (double side : new double[] {-1, 1}) hud.draw(new Line2D.Double(endX, endY, endX - 8 * Math.cos(direction + side * 0.5), endY - 8 * Math.sin(direction + side * 0.5)));
+                for (double side : new double[] { -1, 1 }) hud.draw(new Line2D.Double(endX, endY, endX - 8 * Math.cos(direction + side * 0.5), endY - 8 * Math.sin(direction + side * 0.5)));
             }
             hud.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
             hud.setColor(new Color(225, 232, 240));

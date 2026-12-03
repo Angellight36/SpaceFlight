@@ -14,14 +14,19 @@ public final class GameInitializer {
     private GameInitializer() { }
 
     public static GameState create(SimulationEnvironment environment) {
-        return create(new PhysicsRegistry(), environment);
+        GameState state = new GameState(environment);
+        return populate(state);
     }
 
     /** Compatibility entry for callers supplying the shared physical registry; no render registry or desktop input is required. */
-    public static GameState create(PhysicsRegistry physics, SimulationEnvironment environment) {
-        GameState state = new GameState(new Universe(), physics, environment, 0);
-        UniverseGenerator.generate(state.universe, state.physics, environment);
-        SpaceShip ship = new SpaceShip(state.physics);
+    public static GameState create(IDGenerator identification, PhysicsRegistry physics, SimulationEnvironment environment) {
+        GameState state = new GameState(identification, new Universe(identification), physics, environment, 0);
+        return populate(state);
+    }
+
+    private static GameState populate(GameState state) {
+        UniverseGenerator.generate(state.identification, state.universe, state.physics, state.getEnvironment());
+        SpaceShip ship = new SpaceShip(state.identification, state.physics);
         state.addPlayer(1, ship);
         placePlayerOnSurface(state, ship);
         return state;

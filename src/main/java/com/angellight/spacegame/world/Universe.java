@@ -1,12 +1,36 @@
 package com.angellight.spacegame.world;
 
 import com.angellight.engine.Registry;
+import com.angellight.spacegame.Identification;
+import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.CircleCollider;
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** Owns star systems and delegates their force preparation before the physics phase. */
-public class Universe {
+public class Universe implements Identification, Storable<Universe> {
+    private static final Codec CODEC = new Codec();
+    private final long id;
+    private final IDGenerator identification;
     public final Registry<StarSystem> starSystems = new Registry<>();
+
+    public Universe(IDGenerator identification) {
+        this.identification = java.util.Objects.requireNonNull(identification, "identification");
+        id = identification.nextID();
+    }
+
+    private Universe(IDGenerator identification, long id) {
+        this.identification = java.util.Objects.requireNonNull(identification, "identification");
+        this.id = identification.requireIssued(id);
+    }
+
+    public final IDGenerator getIdentification() { return identification; }
+
+    @Override
+    public final long getID() { return id; }
 
     /**
      * Finds the nearest celestial surface across all systems, using live double
@@ -37,6 +61,31 @@ public class Universe {
     public void updateForces() {
         for (StarSystem starSystem : starSystems) {
             starSystem.updateForces();
+        }
+    }
+
+    @Override
+    public SerializationCodec<Universe> getCodec() { return CODEC; }
+
+    /** Serializes the hierarchy; referenced physical objects are resolved by the enclosing load context. */
+    public static final class Codec implements SerializationCodec<Universe> {
+        @Override
+        public SerializationBuffer serialize(Universe object) {
+            if (object.getClass() != Universe.class) throw new IllegalArgumentException("Unsupported Universe subtype: " + object.getClass().getName());
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("ID", object.id);
+            data.put("StarSystems", object.starSystems);
+            return data;
+        }
+
+        @Override
+        public Universe deserialize(DataNode data) {
+            long id = data.get("ID").asLong();
+            IDGenerator identification = data.context().requireService(IDGenerator.class);
+            Universe universe = new Universe(identification, id);
+            data.context().define(id, universe);
+            for (DataNode entry : data.get("StarSystems").entries()) universe.starSystems.add(entry.asObject(StarSystem.class));
+            return universe;
         }
     }
 }

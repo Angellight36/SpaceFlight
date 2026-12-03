@@ -1,7 +1,13 @@
 package com.angellight.spacegame.math;
 
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationCodec;
+
 /** Stores a 2D heading as synchronized rotation coefficients and a wrapped angle in radians. */
-public final class Angle2D {
+public final class Angle2D implements Storable<Angle2D> {
+    private static final Codec CODEC = new Codec();
     private static final double FULL_ROTATION = 2 * Math.PI;
     private static final double NORMALIZATION_THRESHOLD = 1e-12;
 
@@ -117,6 +123,38 @@ public final class Angle2D {
 
         if (cos == 0 && sin == 0) {
             throw new IllegalArgumentException("Heading cannot have zero length.");
+        }
+    }
+
+    @Override
+    public SerializationCodec<Angle2D> getCodec() {
+        return CODEC;
+    }
+
+    /** Stores exact heading coefficients and reconstructs the derived angle lazily. */
+    public static final class Codec implements SerializationCodec<Angle2D> {
+        @Override
+        public SerializationBuffer serialize(Angle2D object) {
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("cos", object.cos);
+            data.put("sin", object.sin);
+            return data;
+        }
+
+        @Override
+        public Angle2D deserialize(DataNode data) {
+            double cosine = data.get("cos").asDouble();
+            double sine = data.get("sin").asDouble();
+            validateHeading(cosine, sine);
+            double lengthSquared = cosine * cosine + sine * sine;
+            if (!Double.isFinite(lengthSquared) || Math.abs(lengthSquared - 1) > NORMALIZATION_THRESHOLD) {
+                throw new IllegalArgumentException("Heading coefficients must be normalized");
+            }
+            Angle2D angle = new Angle2D();
+            angle.cos = cosine;
+            angle.sin = sine;
+            angle.thetaDirty = true;
+            return angle;
         }
     }
 }

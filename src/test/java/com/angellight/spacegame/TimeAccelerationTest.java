@@ -1,5 +1,6 @@
 package com.angellight.spacegame;
 
+import com.angellight.spacegame.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.util.Set;
@@ -7,11 +8,8 @@ import org.junit.jupiter.api.Test;
 import com.angellight.engine.input.KeyboardKey;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
-import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.camera.Camera;
-import com.angellight.spacegame.camera.CameraControls;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -25,7 +23,7 @@ class TimeAccelerationTest {
 
     @Test
     void realBracketControlsPauseAndResumeWithoutRepeatingWhileHeld() {
-        GameLoop loop = new GameLoop(new PhysicsRegistry(), new RenderableRegistry(), new PlayerControls(), SimulationEnvironment.EMPTY_SPACE);
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE)), 1, new RenderableRegistry(), new UIRegistry(), new PlayerControls(), GameLoop.PHYSICS_SUBSTEPS);
         loop.getPlayer().physicalBody.setVelocity(1, 0);
         KeyboardState keyboard = new KeyboardState();
         keyboard.setDown(KeyboardKey.CLOSE_BRACKET, true);
@@ -52,8 +50,8 @@ class TimeAccelerationTest {
         normal.step(0.5, new KeyboardState(), NO_MOUSE);
         KeyboardState keyboard = new KeyboardState();
         keyboard.setDown(KeyboardKey.RIGHT, true);
-        Camera camera = new Camera(visuals, new WorldScale(64));
-        new CameraControls(camera, fast).step(0.25, keyboard, NO_MOUSE);
+        Camera camera = fast.getCamera();
+        fast.step(0.25, keyboard, NO_MOUSE);
         assertEquals(normal.getPlayer().physicalBody.getPosition().y, fast.getPlayer().physicalBody.getPosition().y);
         assertEquals(normal.getPlayer().physicalBody.getVelocity().y, fast.getPlayer().physicalBody.getVelocity().y);
         assertEquals(normal.getPlayer().physicalBody.getAngularVelocity(), fast.getPlayer().physicalBody.getAngularVelocity());
@@ -102,7 +100,7 @@ class TimeAccelerationTest {
     }
 
     private static GameLoop loop(RateControls controls, RenderableRegistry visuals) {
-        return new GameLoop(new PhysicsRegistry(), visuals, controls, SimulationEnvironment.EMPTY_SPACE);
+        return new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE)), 1, visuals, new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
     }
 
     private static final class RateControls implements SpaceShipControls {
@@ -111,7 +109,7 @@ class TimeAccelerationTest {
         private int timeSamples;
         private RateControls(float rate) { this.rate = rate; }
         @Override
-        public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) {
+        public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
             intentSamples++;
             return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0));
         }

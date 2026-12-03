@@ -1,5 +1,8 @@
 package com.angellight.spacegame.render;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +24,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Reproduces the former visible surface gap through Frame and the selected Engine binary, without advancing physics. */
 class SurfaceRenderingTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void closeZoomMatchesTrueCircleAcrossAnglesAndAstronomicalCoordinates() throws Exception {
         SwingUtilities.invokeAndWait(new SurfaceCases());
@@ -68,14 +73,12 @@ class SurfaceRenderingTest {
 
         private Scene(double origin, double radius, double scale, double angle) {
             this.scale = scale;
-            planet = BodyFactory.planet().radius(radius).position(origin, -origin).build();
+            planet = BodyFactory.planet(TEST_IDS).radius(radius).position(origin, -origin).build();
             visuals.add(planet.renderable);
-            ship = new SpaceShip(new PhysicsRegistry(), visuals).spawn();
+            ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), visuals).spawn();
             ship.physicalBody.setPosition(origin + (radius + 0.5) * Math.cos(angle), -origin + (radius + 0.5) * Math.sin(angle));
             camera = new Camera(visuals, new WorldScale(scale));
-            WorldGrid grid = new WorldGrid();
-            grid.setVisible(false);
-            view = new WorldView(new Frame(visuals, camera, grid));
+            view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
             view.setSize(1200, 1200);
         }
 

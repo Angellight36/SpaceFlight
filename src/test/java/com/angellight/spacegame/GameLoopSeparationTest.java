@@ -1,5 +1,6 @@
 package com.angellight.spacegame;
 
+import com.angellight.spacegame.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class GameLoopSeparationTest {
+
     private static final MouseInput NO_MOUSE = new MouseInput(false, 0, 0, Set.of());
 
     @Test
@@ -24,10 +26,10 @@ class GameLoopSeparationTest {
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             Controls expectedControls = new Controls();
             Controls actualControls = new Controls();
-            PhysicsRegistry expectedPhysics = new PhysicsRegistry();
-            PhysicsRegistry actualPhysics = new PhysicsRegistry();
+            PhysicsRegistry expectedPhysics = new PhysicsRegistry(new IDGenerator());
+            PhysicsRegistry actualPhysics = new PhysicsRegistry(new IDGenerator());
             LegacyGameLoopReference expected = new LegacyGameLoopReference(expectedPhysics, new RenderableRegistry(), expectedControls, environment);
-            GameLoop actual = new GameLoop(actualPhysics, new RenderableRegistry(), actualControls, environment);
+            GameLoop actual = new GameLoop(new GameStateProvider(GameInitializer.create(actualPhysics.getIdentification(), actualPhysics, environment)), 1, new RenderableRegistry(), new UIRegistry(), actualControls, GameLoop.PHYSICS_SUBSTEPS);
             assertEquals(expected.getEntitySnapshots(), actual.getEntitySnapshots());
             float[] rates = {1, 1, 0, 2, 0.5f, 3, 0, 1};
             double[] durations = {1d / 240, 0.01, 0.1, 1d / 60, 0.03, 0.1, 0.5, 0.02};
@@ -60,7 +62,7 @@ class GameLoopSeparationTest {
         Controls controls = new Controls();
         controls.rate = 0;
         RenderableRegistry visuals = new RenderableRegistry();
-        GameLoop adapter = new GameLoop(state, 1, visuals, controls);
+        GameLoop adapter = new GameLoop(new GameStateProvider(state), 1, visuals, new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         assertSame(state, adapter.getState());
         assertSame(player, adapter.getPlayer());
         assertEquals(position, adapter.getPlayerSnapshot().physics().position());
@@ -78,7 +80,7 @@ class GameLoopSeparationTest {
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         Controls controls = new Controls();
         controls.intent = new SpaceShipIntent(new Vec2(1, 0), new Vec2(0, 0));
-        GameLoop adapter = new GameLoop(state, 1, new RenderableRegistry(), controls, 7);
+        GameLoop adapter = new GameLoop(new GameStateProvider(state), 1, new RenderableRegistry(), new UIRegistry(), controls, 7);
         adapter.step(0.1, new KeyboardState(), NO_MOUSE);
         assertEquals(0.1 * 0.1 * 8d / 14d, adapter.getPlayer().physicalBody.getPositionRef().x, 1e-14);
         assertEquals(0.1, state.getSimulationSeconds());
@@ -89,8 +91,8 @@ class GameLoopSeparationTest {
     @Test
     void clientSelectsAnExplicitPlayerAndBindsLaterEntitiesWithoutChangingPhysicalRegistration() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        SpaceShip first = new SpaceShip(state.physics);
-        SpaceShip second = new SpaceShip(state.physics);
+        SpaceShip first = new SpaceShip(state.physics.getIdentification(), state.physics);
+        SpaceShip second = new SpaceShip(state.physics.getIdentification(), state.physics);
         first.physicalBody.setPosition(-1e9, 0);
         second.physicalBody.setPosition(1e9, 0);
         state.addPlayer(42, first);
@@ -98,13 +100,13 @@ class GameLoopSeparationTest {
         RenderableRegistry visuals = new RenderableRegistry();
         Controls controls = new Controls();
         controls.intent = new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(0, 0));
-        GameLoop adapter = new GameLoop(state, 99, visuals, controls, 5);
+        GameLoop adapter = new GameLoop(new GameStateProvider(state), 99, visuals, new UIRegistry(), controls, 5);
         assertSame(second, adapter.getPlayer());
         assertSame(second.renderable, visuals.getFollowTarget());
         adapter.step(0.1, new KeyboardState(), NO_MOUSE);
         assertEquals(0.05, second.physicalBody.getVelocityRef().y, 1e-14);
         assertEquals(0, first.physicalBody.getVelocityRef().y, 1e-14);
-        SpaceShip added = state.registerSpacecraft(new SpaceShip(state.physics));
+        SpaceShip added = state.registerSpacecraft(new SpaceShip(state.physics.getIdentification(), state.physics));
         assertFalse(visuals.contains(added.renderable));
         controls.rate = 0;
         adapter.step(1, new KeyboardState(), NO_MOUSE);
@@ -125,7 +127,7 @@ class GameLoopSeparationTest {
         private float rate = 1;
         private int intentSamples;
         private int timeSamples;
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, MouseInput mouse, SpaceShipView ship) { intentSamples++; return intent; }
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) { intentSamples++; return intent; }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { timeSamples++; return rate; }
     }
 }

@@ -18,7 +18,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     public enum ReferenceMode { AUTOMATIC, UNIVERSE, BODY }
 
     private final Supplier<List<EntitySnapshot>> source;
-    private final long defaultObserved;
+    private long defaultObserved;
     private final ForceDiagnosticsCache diagnostics;
     private List<EntitySnapshot> entities = List.of();
     private long observed;
@@ -44,6 +44,17 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         this.diagnostics = diagnostics;
         this.defaultObserved = Objects.requireNonNull(defaultObserved, "defaultObserved").id();
         observed = this.defaultObserved;
+        refresh();
+    }
+
+    /** Selects the new world's local ship and drops observations from the previous world. */
+    public void resetSelection(EntityIdentity localShip) {
+        defaultObserved = localShip.id();
+        observed = defaultObserved;
+        reference = 0;
+        mode = ReferenceMode.AUTOMATIC;
+        diagnostics.invalidate();
+        dirty = true;
         refresh();
     }
 

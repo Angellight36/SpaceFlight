@@ -1,5 +1,8 @@
 package com.angellight.spacegame.render;
 
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.IDGenerator;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -22,6 +25,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Checks astronomical-coordinate circles, ship markers, camera following, and inverse mouse coordinates. */
 class RenderingPrecisionTest {
+    private static final IDGenerator TEST_IDS = new IDGenerator();
+
     @Test
     void translatedSceneKeepsItsPixelsThroughPanZoomAndTargetChanges() throws Exception {
         SwingUtilities.invokeAndWait(new PrecisionCase());
@@ -83,12 +88,12 @@ class RenderingPrecisionTest {
 
         private Scene(double originX, double originY) {
             RenderableRegistry visuals = new RenderableRegistry();
-            CelestialBody body = BodyFactory.planet().radius(1.5).position(originX + 32.25, originY + 16.75).build();
+            CelestialBody body = BodyFactory.planet(TEST_IDS).radius(1.5).position(originX + 32.25, originY + 16.75).build();
             visuals.add(body.renderable);
-            SpaceShip ship = new SpaceShip(new PhysicsRegistry(), visuals).spawn();
+            SpaceShip ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), visuals).spawn();
             ship.physicalBody.setPosition(originX + 0.25, originY + 0.5);
             camera = new Camera(visuals, new WorldScale(8));
-            view = new WorldView(new Frame(visuals, camera));
+            view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
             view.setSize(801, 603);
         }
     }

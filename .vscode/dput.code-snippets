@@ -1,0 +1,25 @@
+{
+    "Storable Method": {
+        "scope": "java",
+        "prefix": "storable",
+        "body": [
+            "@Override",
+            "public SerializationBuffer getStorable() {",
+            "\tSerializationBuffer data = new SerializationBuffer();",
+            "\tdata.put(\"ID\", id);",
+            "\t$0",
+            "\treturn data;",
+            "}"
+        ],
+        "description": "Generate a getStorable implementation"
+    },
+    "Serialize Field": {
+        "scope": "java",
+        "prefix": "sput",
+        "body": [
+            "data.put(\"${1:Name}\", ${2:variable});",
+            "$0"
+        ],
+        "description": "Serialize a member variable"
+    }
+}

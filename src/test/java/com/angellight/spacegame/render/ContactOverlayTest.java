@@ -47,7 +47,9 @@ class ContactOverlayTest {
         SnapshotGenerator snapshots = new SnapshotGenerator();
         snapshots.publish(state, Map.of(), new SnapshotContext(1, 0, 1, "empty-space"), collisions.captureDiagnostics());
         ContactOverlay overlay = new ContactOverlay(snapshots.snapshots().iterator()::next);
-        if (visible) overlay.toggle();
+        if (visible) {
+            overlay.toggle();
+        }
 
         BufferedImage image = new BufferedImage(160, 120, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();

@@ -20,12 +20,18 @@ public final class RestingContactBenchmark {
     public static void main(String[] args) {
         int ticks = args.length > 0 ? Integer.parseInt(args[0]) : 240;
         int[] steps = args.length > 1 ? new int[] {Integer.parseInt(args[1])} : new int[] {1, 10, 100, 1000};
-        if (ticks < 1 || steps[0] < 1) throw new IllegalArgumentException("Ticks and subdivisions must be positive");
+        if (ticks < 1 || steps[0] < 1) {
+            throw new IllegalArgumentException("Ticks and subdivisions must be positive");
+        }
         System.out.println("scene ships substeps ticks mean_ms p95_ms max_ms physics_capacity_tps cpu_ms_per_sim_s checks events accepted rejected max_relative_speed max_spin_error momentum_error force_evaluations sweep_caps constraint_iterations static_trials kinetic_trials trial_mode_changes contact_begins separations final_relative_speed final_spin_error");
         for (String scene : new String[] {"sparse", "static-no-friction", "static-friction", "rotating-no-friction", "rotating-friction", "wreck-flight"}) {
-            if (args.length > 2 && !scene.equals(args[2])) continue;
+            if (args.length > 2 && !scene.equals(args[2])) {
+                continue;
+            }
             for (int count : new int[] {1, 4, 8}) {
-                if (args.length > 3 && count != Integer.parseInt(args[3])) continue;
+                if (args.length > 3 && count != Integer.parseInt(args[3])) {
+                    continue;
+                }
                 for (int substeps : steps) run(scene, count, substeps, ticks);
             }
         }
@@ -67,7 +73,9 @@ public final class RestingContactBenchmark {
                 for (SpaceShip ship : state.spacecraft) {
                     var p = ship.physicalBody.getPosition();
                     var v = ship.physicalBody.getVelocity();
-                    if (Math.hypot(p.x - position.x, p.y - position.y) > planet.getCollider().getRadius() + 10) continue;
+                    if (Math.hypot(p.x - position.x, p.y - position.y) > planet.getCollider().getRadius() + 10) {
+                        continue;
+                    }
                     double omega = planet.getAngularVelocity();
                     finalSpeed = Math.max(finalSpeed, Math.hypot(v.x - velocity.x + omega * (p.y - position.y), v.y - velocity.y - omega * (p.x - position.x)));
                     finalSpin = Math.max(finalSpin, Math.abs(ship.physicalBody.getAngularVelocity() - omega));
@@ -92,7 +100,9 @@ public final class RestingContactBenchmark {
         double omega = scene.startsWith("rotating") || scene.equals("wreck-flight") ? 2 * Math.PI / 86400 : 0;
         if (planet != null) {
             planet.setAngularVelocity(omega);
-            if (scene.endsWith("no-friction")) planet.getCollider().setFriction(0, 0);
+            if (scene.endsWith("no-friction")) {
+                planet.getCollider().setFriction(0, 0);
+            }
         }
         int index = 0;
         for (SpaceShip ship : state.spacecraft) {

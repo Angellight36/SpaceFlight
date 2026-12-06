@@ -10,7 +10,9 @@ record PongPacket(long sequence, ServerTelemetry telemetry, Transport.Statistics
     static final SerializationCodec<PongPacket> CODEC = new Codec();
 
     PongPacket {
-        if (sequence <= 0 || serverQueueNanos < 0) throw new IllegalArgumentException("Invalid pong probe data");
+        if (sequence <= 0 || serverQueueNanos < 0) {
+            throw new IllegalArgumentException("Invalid pong probe data");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.PONG; }
@@ -22,7 +24,9 @@ record PongPacket(long sequence, ServerTelemetry telemetry, Transport.Statistics
             SerializationBuffer data = new SerializationBuffer();
             data.put("Sequence", value.sequence());
             data.put("ServerQueueNanos", value.serverQueueNanos());
-            if (value.serverNanos() != null) data.put("ServerNanos", value.serverNanos());
+            if (value.serverNanos() != null) {
+                data.put("ServerNanos", value.serverNanos());
+            }
             SerializationBuffer timing = new SerializationBuffer();
             timing.put("TicksPerSecond", value.telemetry().ticksPerSecond());
             timing.put("SubstepsPerSecond", value.telemetry().substepsPerSecond());
@@ -69,7 +73,9 @@ record PongPacket(long sequence, ServerTelemetry telemetry, Transport.Statistics
 
         private static int nonnegativeInt(DataNode node) {
             long value = node.asLong();
-            if (value < 0 || value > Integer.MAX_VALUE) throw new IllegalArgumentException("Transport measurement is outside the integer range");
+            if (value < 0 || value > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("Transport measurement is outside the integer range");
+            }
             return (int) value;
         }
     }

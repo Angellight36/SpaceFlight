@@ -48,7 +48,9 @@ public final class BodyRenderable implements Renderable, CameraOrientationTarget
 
     /** Updates orientation without changing the body's local texture coordinates. */
     public void setOrientation(double orientation) {
-        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Orientation must be finite");
+        if (!Double.isFinite(orientation)) {
+            throw new IllegalArgumentException("Orientation must be finite");
+        }
         this.orientation = orientation;
     }
 
@@ -59,7 +61,9 @@ public final class BodyRenderable implements Renderable, CameraOrientationTarget
 
     /** Updates the radius while keeping the same camera and renderer target. */
     public void setRadius(double radius) {
-        if (!Double.isFinite(radius) || radius <= 0) throw new IllegalArgumentException("Visual radius must be positive and finite");
+        if (!Double.isFinite(radius) || radius <= 0) {
+            throw new IllegalArgumentException("Visual radius must be positive and finite");
+        }
         this.radius = radius;
         float boundsRadius = (float) Math.min(radius, Float.MAX_VALUE / 2d);
         renderBounds.setOffsetX(-boundsRadius);

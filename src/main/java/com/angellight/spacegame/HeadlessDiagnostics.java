@@ -30,7 +30,9 @@ final class HeadlessDiagnostics implements RenderFrame, AutoCloseable {
     private static BufferedWriter open(Path path) throws IOException {
         Path absolutePath = path.toAbsolutePath().normalize();
         Path parent = absolutePath.getParent();
-        if (parent != null) Files.createDirectories(parent);
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
         return Files.newBufferedWriter(absolutePath, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
     }
 
@@ -56,11 +58,15 @@ final class HeadlessDiagnostics implements RenderFrame, AutoCloseable {
 
     /** Emits the final state even when the run ended before the next diagnostic deadline. */
     void writeFinal() {
-        if (lastReportedUpdate != updates.getAsLong()) render();
+        if (lastReportedUpdate != updates.getAsLong()) {
+            render();
+        }
     }
 
     @Override
     public void close() throws IOException {
-        if (file != null) file.close();
+        if (file != null) {
+            file.close();
+        }
     }
 }

@@ -78,7 +78,9 @@ public final class SimulationScaleBenchmark {
 
     private static CelestialBody firstPlanet(GameState state) {
         for (var system : state.universe.starSystems) {
-            for (CelestialBody body : system.bodies) if (body.getKind() == CelestialBody.Kind.PLANET) return body;
+            for (CelestialBody body : system.bodies) if (body.getKind() == CelestialBody.Kind.PLANET) {
+                return body;
+            }
         }
         throw new IllegalStateException("Single-planet setup produced no planet");
     }

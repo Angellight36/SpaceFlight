@@ -34,8 +34,12 @@ final class RadialContactMotion {
     }
 
     State at(double t) {
-        if (t == 0) return new State(start, speed);
-        if (omega2 == 0) return new State(start + (speed + 0.5 * free * t) * t, speed + free * t);
+        if (t == 0) {
+            return new State(start, speed);
+        }
+        if (omega2 == 0) {
+            return new State(start + (speed + 0.5 * free * t) * t, speed + free * t);
+        }
         double initialAcceleration = free - omega2 * start - 2 * decay * speed;
         double stiffnessTime = (omega2 * t) * t;
         double decayTime = 2 * decay * t;
@@ -84,21 +88,35 @@ final class RadialContactMotion {
         if (frequency > 0) {
             double offset = positionFactor * displacement + velocityFactor * speed;
             double coefficient = (-omega2 * offset - decay * initial) / frequency;
-            if (initial == 0 && coefficient == 0) return horizon;
+            if (initial == 0 && coefficient == 0) {
+                return horizon;
+            }
             double phase = Math.atan2(-initial, coefficient);
-            if (phase <= 0) phase += Math.PI;
-            if (phase > Math.PI) phase -= Math.PI;
-            if (phase <= 1e-12) phase += Math.PI;
+            if (phase <= 0) {
+                phase += Math.PI;
+            }
+            if (phase > Math.PI) {
+                phase -= Math.PI;
+            }
+            if (phase <= 1e-12) {
+                phase += Math.PI;
+            }
             return Math.min(horizon, phase / frequency);
         }
         double finalDerivative = derivative(at(horizon), positionFactor, velocityFactor);
-        if (initial == 0 || (initial > 0) == (finalDerivative > 0) || finalDerivative == 0) return horizon;
+        if (initial == 0 || (initial > 0) == (finalDerivative > 0) || finalDerivative == 0) {
+            return horizon;
+        }
         double lo = 0;
         double hi = horizon;
         for (int i = 0; i < 48; i++) {
             double mid = (lo + hi) * 0.5;
-            if ((derivative(at(mid), positionFactor, velocityFactor) > 0) == (initial > 0)) lo = mid;
-            else hi = mid;
+            if ((derivative(at(mid), positionFactor, velocityFactor) > 0) == (initial > 0)) {
+                lo = mid;
+            }
+            else {
+                hi = mid;
+            }
         }
         return (lo + hi) * 0.5;
     }

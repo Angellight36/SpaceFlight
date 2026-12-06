@@ -62,7 +62,9 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         requirePositiveFinite(radius, "radius");
         this.radius = radius;
         this.physicalBody = Objects.requireNonNull(physicalBody, "physicalBody cannot be null");
-        if (physicalBody.getIdentification() != identification) throw new IllegalArgumentException("Celestial body and physical body must share an IDGenerator");
+        if (physicalBody.getIdentification() != identification) {
+            throw new IllegalArgumentException("Celestial body and physical body must share an IDGenerator");
+        }
         if (defaultCollider && physicalBody.getCollider() == null) {
             physicalBody.setCollider(new CircleCollider(radius));
         }
@@ -125,13 +127,19 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
     public static final class Codec implements SerializationCodec<CelestialBody> {
         @Override
         public SerializationBuffer serialize(CelestialBody object) {
-            if (object.getClass() != CelestialBody.class) throw new IllegalArgumentException("Unsupported CelestialBody subtype: " + object.getClass().getName());
+            if (object.getClass() != CelestialBody.class) {
+                throw new IllegalArgumentException("Unsupported CelestialBody subtype: " + object.getClass().getName());
+            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", object.id);
             data.put("Kind", object.kind);
             data.put("radius", object.radius);
-            if (object.starSystem == null) data.putNull("StarSystemID");
-            else data.put("StarSystemID", object.starSystem.getID());
+            if (object.starSystem == null) {
+                data.putNull("StarSystemID");
+            }
+            else {
+                data.put("StarSystemID", object.starSystem.getID());
+            }
             data.put("PhysicalBodyID", object.physicalBody.getID());
             return data;
         }

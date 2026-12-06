@@ -7,7 +7,9 @@ public record Point(double x, double y) {
     public static final Point ORIGIN = new Point(0, 0);
 
     public Point {
-        if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IllegalArgumentException("Geometry coordinates must be finite");
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            throw new IllegalArgumentException("Geometry coordinates must be finite");
+        }
     }
 
     /** Rotates this point around its local origin. */

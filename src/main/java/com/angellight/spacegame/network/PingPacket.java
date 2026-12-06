@@ -9,7 +9,9 @@ record PingPacket(long sequence) implements Packet<PingPacket> {
     static final SerializationCodec<PingPacket> CODEC = new Codec();
 
     PingPacket {
-        if (sequence <= 0) throw new IllegalArgumentException("Ping sequence must be positive");
+        if (sequence <= 0) {
+            throw new IllegalArgumentException("Ping sequence must be positive");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.PING; }

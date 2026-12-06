@@ -69,7 +69,9 @@ public final class Frame implements RenderFrameSupplier, RenderFrame {
         // Draw celestial and other background visuals.
         for (Renderable renderable : renderables) {
             if (renderable instanceof GeometryRenderable shape) {
-                if (!shape.isForeground()) drawGeometry(drawing, shape, cameraX, cameraY, scale);
+                if (!shape.isForeground()) {
+                    drawGeometry(drawing, shape, cameraX, cameraY, scale);
+                }
             } else if (!(renderable instanceof Square)) {
                 renderDispatch.dispatch(drawing, renderable, cameraX, cameraY);
             }
@@ -80,7 +82,9 @@ public final class Frame implements RenderFrameSupplier, RenderFrame {
         // Keep ship markers above the world UI.
         for (Renderable renderable : renderables) {
             if (renderable instanceof GeometryRenderable shape) {
-                if (shape.isForeground()) drawGeometry(drawing, shape, cameraX, cameraY, scale);
+                if (shape.isForeground()) {
+                    drawGeometry(drawing, shape, cameraX, cameraY, scale);
+                }
             } else if (renderable instanceof Square square) {
                 // Keep the starter ship visible at orbital zoom without changing its geometry.
                 Bounds bounds = square.getRenderBounds();

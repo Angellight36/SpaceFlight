@@ -16,8 +16,12 @@ public final class Thruster {
         this.mount = Objects.requireNonNull(mount, "mount");
         Objects.requireNonNull(direction, "direction");
         double length = Math.hypot(direction.x(), direction.y());
-        if (!Double.isFinite(length) || length == 0) throw new IllegalArgumentException("Thrust direction must be finite and nonzero");
-        if (!Double.isFinite(maximumThrust) || maximumThrust < 0) throw new IllegalArgumentException("Maximum thrust must be finite and nonnegative");
+        if (!Double.isFinite(length) || length == 0) {
+            throw new IllegalArgumentException("Thrust direction must be finite and nonzero");
+        }
+        if (!Double.isFinite(maximumThrust) || maximumThrust < 0) {
+            throw new IllegalArgumentException("Maximum thrust must be finite and nonnegative");
+        }
         this.direction = new Point(direction.x() / length, direction.y() / length);
         this.maximumThrust = maximumThrust;
     }
@@ -29,13 +33,17 @@ public final class Thruster {
 
     /** Selects a fraction of the rated force without changing the mount or direction. */
     public void setThrottle(double throttle) {
-        if (!Double.isFinite(throttle) || throttle < 0 || throttle > 1) throw new IllegalArgumentException("Throttle must be between zero and one");
+        if (!Double.isFinite(throttle) || throttle < 0 || throttle > 1) {
+            throw new IllegalArgumentException("Throttle must be between zero and one");
+        }
         this.throttle = throttle;
     }
 
     /** Adds the rotated force at the rotated mount, measured from the body's center of mass. */
     Vec2 apply(PhysicalBody body) {
-        if (throttle == 0) return new Vec2(0, 0);
+        if (throttle == 0) {
+            return new Vec2(0, 0);
+        }
         double magnitude = throttle * maximumThrust;
         var heading = body.getHeading();
         Vec2 force = heading.rotate(new Vec2(direction.x() * magnitude, direction.y() * magnitude));

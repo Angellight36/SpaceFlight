@@ -19,7 +19,9 @@ public final class OrientedBox implements Geometry {
         if (!(halfWidth > 0) || !(halfHeight > 0) || !Double.isFinite(halfWidth) || !Double.isFinite(halfHeight)) {
             throw new IllegalArgumentException("Box half dimensions must be positive and finite");
         }
-        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(angle)) throw new IllegalArgumentException("Box pose must be finite");
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(angle)) {
+            throw new IllegalArgumentException("Box pose must be finite");
+        }
         this.halfWidth = halfWidth;
         this.halfHeight = halfHeight;
         this.x = x;
@@ -73,7 +75,9 @@ public final class OrientedBox implements Geometry {
 
     @Override
     public boolean equals(Object other) {
-        if (!(other instanceof OrientedBox box)) return false;
+        if (!(other instanceof OrientedBox box)) {
+            return false;
+        }
         return Double.compare(halfWidth, box.halfWidth) == 0 && Double.compare(halfHeight, box.halfHeight) == 0 && Double.compare(x, box.x) == 0 && Double.compare(y, box.y) == 0 && Double.compare(angle, box.angle) == 0;
     }
 

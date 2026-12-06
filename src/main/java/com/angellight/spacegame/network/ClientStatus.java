@@ -25,7 +25,9 @@ final class ClientStatus implements UIComponent {
     }
 
     String message() {
-        if (!message.isEmpty()) return message;
+        if (!message.isEmpty()) {
+            return message;
+        }
         double age = (clock.getAsLong() - publicationNanos) / 1e9;
         return age < 2 ? "" : String.format(Locale.ROOT, "No authoritative update for %.1f s. Server or connection may be stalled.", age);
     }
@@ -33,7 +35,9 @@ final class ClientStatus implements UIComponent {
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         String text = message();
-        if (text.isEmpty()) return;
+        if (text.isEmpty()) {
+            return;
+        }
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             drawing.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));

@@ -99,7 +99,9 @@ class UniverseGeneratorTest {
 
     private static CelestialBody find(StarSystem system, CelestialBody.Kind kind) {
         for (CelestialBody body : system.bodies) {
-            if (body.getKind() == kind) return body;
+            if (body.getKind() == kind) {
+                return body;
+            }
         }
         throw new AssertionError("Missing starter body: " + kind);
     }

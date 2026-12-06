@@ -48,7 +48,9 @@ public final class OrbitOverlay implements UIComponent {
     public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         detailLimited = false;
         OrbitSnapshot orbit = getOrbit();
-        if (orbit == null || graphics.getClip() == null) return;
+        if (orbit == null || graphics.getClip() == null) {
+            return;
+        }
         Graphics2D drawing = referenceGraphics(graphics, orbit, cameraX, cameraY);
         try {
             AffineTransform transform = drawing.getTransform();
@@ -62,7 +64,9 @@ public final class OrbitOverlay implements UIComponent {
             Path2D.Double path = new Path2D.Double();
             SnapshotVector previous = null;
             for (OrbitGeometry.Segment segment : geometry.segments()) {
-                if (!segment.start().equals(previous)) path.moveTo(segment.start().x(), segment.start().y());
+                if (!segment.start().equals(previous)) {
+                    path.moveTo(segment.start().x(), segment.start().y());
+                }
                 path.lineTo(segment.end().x(), segment.end().y());
                 previous = segment.end();
             }
@@ -75,7 +79,9 @@ public final class OrbitOverlay implements UIComponent {
     @Override
     public void drawWorldAnnotations(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         OrbitSnapshot orbit = getOrbit();
-        if (orbit == null || graphics.getClip() == null || orbit.prediction().type() == OrbitType.CIRCULAR || orbit.prediction().elements().isEmpty()) return;
+        if (orbit == null || graphics.getClip() == null || orbit.prediction().type() == OrbitType.CIRCULAR || orbit.prediction().elements().isEmpty()) {
+            return;
+        }
         Graphics2D drawing = referenceGraphics(graphics, orbit, cameraX, cameraY);
         try {
             Rectangle2D bounds = drawing.getClip().getBounds2D();
@@ -93,7 +99,9 @@ public final class OrbitOverlay implements UIComponent {
     }
 
     private OrbitSnapshot getOrbit() {
-        if (!visible) return null;
+        if (!visible) {
+            return null;
+        }
         EntitySnapshot snapshot = source.get();
         return snapshot == null ? null : snapshot.inspectedOrbit().orElse(null);
     }
@@ -101,7 +109,9 @@ public final class OrbitOverlay implements UIComponent {
     /** The geometry budget warning is a viewport status message. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (!visible || !detailLimited) return;
+        if (!visible || !detailLimited) {
+            return;
+        }
         Graphics2D notice = (Graphics2D) graphics.create();
         try {
             notice.setColor(new Color(255, 190, 100));
@@ -115,7 +125,9 @@ public final class OrbitOverlay implements UIComponent {
     private void marker(Graphics2D graphics, Rectangle2D clip, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {
         double x = radius * direction.x();
         double y = radius * direction.y();
-        if (!Double.isFinite(x) || !Double.isFinite(y)) return;
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            return;
+        }
         double unit = scale.pixelsToWorld(1d);
         double half = 3 * unit;
         String text = String.format(Locale.ROOT, "%s %+.5g m", name, altitude);
@@ -130,7 +142,9 @@ public final class OrbitOverlay implements UIComponent {
             graphics.draw(new Rectangle2D.Double(x - half, y - half, 2 * half, 2 * half));
             graphics.draw(new Line2D.Double(x - 6 * unit, y, x + 6 * unit, y));
         }
-        if (clip.intersects(label.getBounds2D())) graphics.fill(label);
+        if (clip.intersects(label.getBounds2D())) {
+            graphics.fill(label);
+        }
     }
 
     /** Restores captured reference axes before Frame's shared world-to-camera transform. */

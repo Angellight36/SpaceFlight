@@ -13,7 +13,9 @@ public final class Label {
 
     /** Draws one line with padding and vertical alignment inside the given rectangle. */
     public static void drawIn(Graphics2D graphics, String text, double x, double y, double width, double height) {
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0) {
+            return;
+        }
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             drawing.clip(new Rectangle2D.Double(x, y, width, height));

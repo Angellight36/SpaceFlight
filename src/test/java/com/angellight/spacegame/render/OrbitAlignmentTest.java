@@ -85,7 +85,9 @@ class OrbitAlignmentTest {
                 BufferedImage image = paint(fixture.overlayFrame, 0, 0);
                 assertTrue(hasOrbitPixel(image, 120, 0, 1), "Periapsis marker must be centered at the rendered periapsis");
                 assertTrue(hasOrbitPixel(image, -180, 0, 1), "Apoapsis marker must be centered at the rendered apoapsis");
-                if (baseline == null) baseline = image;
+                if (baseline == null) {
+                    baseline = image;
+                }
                 // Rotate the world and camera together: glyphs must retain the same screen pose.
                 assertLabelMatches(baseline, image, 428);
                 assertLabelMatches(baseline, image, 128);
@@ -101,8 +103,12 @@ class OrbitAlignmentTest {
         for (int i = 0; i < first.length; i++) {
             int expectedGreen = (first[i] >> 8) & 255;
             int actualGreen = (second[i] >> 8) & 255;
-            if (expectedGreen > 60) ink++;
-            if (Math.abs(expectedGreen - actualGreen) > 20) changed++;
+            if (expectedGreen > 60) {
+                ink++;
+            }
+            if (Math.abs(expectedGreen - actualGreen) > 20) {
+                changed++;
+            }
         }
         assertTrue(ink > 50, "The screen region must contain a visible altitude label");
         assertTrue(changed <= 10, "Labels must keep their screen pose, allowing small Java2D antialiasing differences");
@@ -161,9 +167,13 @@ class OrbitAlignmentTest {
         double centerY = SIZE / 2d + y;
         for (int px = (int) Math.floor(centerX - tolerance); px <= Math.ceil(centerX + tolerance); px++) {
             for (int py = (int) Math.floor(centerY - tolerance); py <= Math.ceil(centerY + tolerance); py++) {
-                if (px < 0 || py < 0 || px >= SIZE || py >= SIZE) continue;
+                if (px < 0 || py < 0 || px >= SIZE || py >= SIZE) {
+                    continue;
+                }
                 Color color = new Color(image.getRGB(px, py));
-                if (color.getGreen() > 60 && color.getGreen() > color.getRed() * 1.5) return true;
+                if (color.getGreen() > 60 && color.getGreen() > color.getRed() * 1.5) {
+                    return true;
+                }
             }
         }
         return false;

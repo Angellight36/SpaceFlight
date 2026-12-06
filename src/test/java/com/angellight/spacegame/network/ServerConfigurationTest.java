@@ -19,8 +19,12 @@ class ServerConfigurationTest {
                 assertThrows(IllegalArgumentException.class, ServerLoop::configuredPhysicsSubsteps);
             }
         } finally {
-            if (previous == null) System.clearProperty("spaceflight.physicsSubsteps");
-            else System.setProperty("spaceflight.physicsSubsteps", previous);
+            if (previous == null) {
+                System.clearProperty("spaceflight.physicsSubsteps");
+            }
+            else {
+                System.setProperty("spaceflight.physicsSubsteps", previous);
+            }
         }
     }
 

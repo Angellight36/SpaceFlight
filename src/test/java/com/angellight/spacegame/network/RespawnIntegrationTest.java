@@ -109,7 +109,9 @@ class RespawnIntegrationTest {
         while ((event = transport.pollEvent()) != null) {
             if (event instanceof TransportEvent.Message message) {
                 Packet<?> packet = PacketSerializer.deserialize(message.payload());
-                if (packet instanceof PlayerAssignmentPacket assignment) return assignment;
+                if (packet instanceof PlayerAssignmentPacket assignment) {
+                    return assignment;
+                }
             }
         }
         throw new AssertionError("Missing assignment");

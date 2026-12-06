@@ -19,7 +19,9 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
 
     /** Measures the optional duration from the supplied state's current simulation clock. */
     public HeadlessLoop(GameStateProvider states, int substeps, OptionalDouble duration, Runnable onComplete) {
-        if (substeps < 1) throw new IllegalArgumentException("Physics substeps must be positive");
+        if (substeps < 1) {
+            throw new IllegalArgumentException("Physics substeps must be positive");
+        }
         simulation = new GameSimulation(states.getCurrentGameState());
         this.substeps = substeps;
         this.onComplete = Objects.requireNonNull(onComplete, "onComplete");
@@ -35,11 +37,15 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
     @Override
     public void update(double secondsPerUpdate) {
         // Engine can still deliver the remaining callbacks in a catch-up batch after stop.
-        if (isComplete()) return;
+        if (isComplete()) {
+            return;
+        }
         double remaining = endTime - simulation.getState().getSimulationSeconds();
         simulation.advance(Math.min(secondsPerUpdate, remaining), substeps, Map.of());
         updates++;
-        if (isComplete()) onComplete.run();
+        if (isComplete()) {
+            onComplete.run();
+        }
     }
 
     /** Stops desktop playback at the same boundary if this loop is used as a SimulationLoop. */
@@ -63,7 +69,9 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
     }
 
     private static double endTime(double start, OptionalDouble duration) {
-        if (duration.isEmpty()) return Double.POSITIVE_INFINITY;
+        if (duration.isEmpty()) {
+            return Double.POSITIVE_INFINITY;
+        }
         double seconds = duration.getAsDouble();
         double end = start + seconds;
         if (!Double.isFinite(seconds) || seconds < 0 || !Double.isFinite(end) || (seconds > 0 && end == start)) {

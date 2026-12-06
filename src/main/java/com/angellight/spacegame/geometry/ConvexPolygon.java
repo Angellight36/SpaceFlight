@@ -6,12 +6,16 @@ import java.util.List;
 public record ConvexPolygon(List<Point> vertices) implements Geometry {
     public ConvexPolygon {
         vertices = List.copyOf(vertices);
-        if (vertices.size() < 3) throw new IllegalArgumentException("A polygon needs at least three vertices");
+        if (vertices.size() < 3) {
+            throw new IllegalArgumentException("A polygon needs at least three vertices");
+        }
         for (int i = 0; i < vertices.size(); i++) {
             Point point = vertices.get(i);
             for (int j = 0; j < i; j++) {
                 Point previous = vertices.get(j);
-                if (point.x() == previous.x() && point.y() == previous.y()) throw new IllegalArgumentException("Polygon vertices cannot repeat");
+                if (point.x() == previous.x() && point.y() == previous.y()) {
+                    throw new IllegalArgumentException("Polygon vertices cannot repeat");
+                }
             }
         }
         boolean positiveArea = false;
@@ -20,11 +24,15 @@ public record ConvexPolygon(List<Point> vertices) implements Geometry {
             Point b = vertices.get((i + 1) % vertices.size());
             for (Point p : vertices) {
                 double side = side(a, b, p.x(), p.y());
-                if (side < 0 || !Double.isFinite(side)) throw new IllegalArgumentException("Polygon vertices must form a finite counterclockwise convex boundary");
+                if (side < 0 || !Double.isFinite(side)) {
+                    throw new IllegalArgumentException("Polygon vertices must form a finite counterclockwise convex boundary");
+                }
                 positiveArea |= side > 0;
             }
         }
-        if (!positiveArea) throw new IllegalArgumentException("Polygon area must be positive");
+        if (!positiveArea) {
+            throw new IllegalArgumentException("Polygon area must be positive");
+        }
     }
 
     private static double side(Point a, Point b, double x, double y) {
@@ -47,9 +55,13 @@ public record ConvexPolygon(List<Point> vertices) implements Geometry {
 
     @Override
     public boolean contains(double x, double y) {
-        if (!Double.isFinite(x) || !Double.isFinite(y)) return false;
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            return false;
+        }
         for (int i = 0; i < vertices.size(); i++) {
-            if (side(vertices.get(i), vertices.get((i + 1) % vertices.size()), x, y) < 0) return false;
+            if (side(vertices.get(i), vertices.get((i + 1) % vertices.size()), x, y) < 0) {
+                return false;
+            }
         }
         return true;
     }

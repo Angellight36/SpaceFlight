@@ -22,10 +22,16 @@ final class ForceBreakdownText {
         text.append("N/A = no valid direction (Universe/self/coincident/zero speed).\n\n");
         summary(text, data.centralGravity());
         summary(text, data.externalGravity());
-        if (data.preparedPhase()) summary(text, data.noncentralTotal());
+        if (data.preparedPhase()) {
+            summary(text, data.noncentralTotal());
+        }
         summary(text, data.totalGravity());
-        if (data.recordedTotal().isPresent()) summary(text, data.recordedTotal().orElseThrow());
-        else text.append("Recorded total / other applied forces: unavailable until a force sample exists.\n");
+        if (data.recordedTotal().isPresent()) {
+            summary(text, data.recordedTotal().orElseThrow());
+        }
+        else {
+            text.append("Recorded total / other applied forces: unavailable until a force sample exists.\n");
+        }
         text.append("\nPER-SOURCE DETAILS\n");
         for (Contribution row : data.contributions()) {
             text.append('\n').append(row.label()).append(" [").append(row.kind()).append("]\n");

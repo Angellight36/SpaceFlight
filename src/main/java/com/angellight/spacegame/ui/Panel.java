@@ -30,7 +30,9 @@ public class Panel implements InteractiveUIComponent {
 
     /** Paints the standard panel background and border. */
     protected static void paintBox(Graphics2D graphics, double x, double y, double width, double height, Color color) {
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0) {
+            return;
+        }
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             Rectangle2D bounds = new Rectangle2D.Double(x, y, width, height);

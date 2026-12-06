@@ -95,7 +95,9 @@ class PhysicsHudTest {
     private static boolean containsColorNear(BufferedImage image, Color color, int centerX, int centerY, int radius) {
         for (int y = Math.max(0, centerY - radius); y <= Math.min(image.getHeight() - 1, centerY + radius); y++) {
             for (int x = Math.max(0, centerX - radius); x <= Math.min(image.getWidth() - 1, centerX + radius); x++) {
-                if (image.getRGB(x, y) == color.getRGB()) return true;
+                if (image.getRGB(x, y) == color.getRGB()) {
+                    return true;
+                }
             }
         }
         return false;

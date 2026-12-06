@@ -25,13 +25,23 @@ public final class ServerMain {
             System.out.println(USAGE);
             return;
         }
-        if (arguments.length > 2) throw new IllegalArgumentException(USAGE);
+        if (arguments.length > 2) {
+            throw new IllegalArgumentException(USAGE);
+        }
         int port = DEFAULT_PORT;
         String environmentArgument = null;
-        if (arguments.length == 1 && arguments[0].startsWith("--environment=")) environmentArgument = arguments[0];
-        else if (arguments.length > 0) port = Integer.parseInt(arguments[0]);
-        if (arguments.length == 2) environmentArgument = arguments[1];
-        if (port < 1 || port > 65535) throw new IllegalArgumentException("Server port must be between 1 and 65535");
+        if (arguments.length == 1 && arguments[0].startsWith("--environment=")) {
+            environmentArgument = arguments[0];
+        }
+        else if (arguments.length > 0) {
+            port = Integer.parseInt(arguments[0]);
+        }
+        if (arguments.length == 2) {
+            environmentArgument = arguments[1];
+        }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Server port must be between 1 and 65535");
+        }
         SimulationEnvironment environment = environmentArgument != null
                 ? SimulationEnvironment.fromArguments(new String[] {environmentArgument})
                 : SimulationEnvironment.SOLAR_SYSTEM;

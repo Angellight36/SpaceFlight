@@ -6,6 +6,8 @@ public record ShipSnapshot(SnapshotVector appliedThrust, boolean wreck, double m
     public ShipSnapshot(SnapshotVector appliedThrust) { this(appliedThrust, false, 0, 0); }
 
     public ShipSnapshot {
-        if (!Double.isFinite(maximumThrust) || maximumThrust < 0 || !Double.isFinite(maximumTorque) || maximumTorque < 0) throw new IllegalArgumentException("Ship actuator limits must be finite and nonnegative");
+        if (!Double.isFinite(maximumThrust) || maximumThrust < 0 || !Double.isFinite(maximumTorque) || maximumTorque < 0) {
+            throw new IllegalArgumentException("Ship actuator limits must be finite and nonnegative");
+        }
     }
 }

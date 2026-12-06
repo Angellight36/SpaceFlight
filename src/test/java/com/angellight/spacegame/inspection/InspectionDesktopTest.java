@@ -32,7 +32,9 @@ class InspectionDesktopTest {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             do {
                 SwingUtilities.invokeAndWait(check::sample);
-                if (check.hudVisible) break;
+                if (check.hudVisible) {
+                    break;
+                }
                 Thread.sleep(20);
             } while (System.nanoTime() < deadline);
             assertTrue(check.hudVisible, "The first server publication should drive the HUD");
@@ -47,7 +49,9 @@ class InspectionDesktopTest {
 
     private static Thread findServerThread(Set<Thread> existingThreads) {
         for (Thread thread : Thread.getAllStackTraces().keySet()) {
-            if (thread.getName().equals("Engine-Loop") && !existingThreads.contains(thread)) return thread;
+            if (thread.getName().equals("Engine-Loop") && !existingThreads.contains(thread)) {
+                return thread;
+            }
         }
         return null;
     }
@@ -102,7 +106,9 @@ class InspectionDesktopTest {
     private static boolean containsColorNear(BufferedImage image, Color color, int centerX, int centerY, int radius) {
         for (int y = Math.max(0, centerY - radius); y <= Math.min(image.getHeight() - 1, centerY + radius); y++) {
             for (int x = Math.max(0, centerX - radius); x <= Math.min(image.getWidth() - 1, centerX + radius); x++) {
-                if (image.getRGB(x, y) == color.getRGB()) return true;
+                if (image.getRGB(x, y) == color.getRGB()) {
+                    return true;
+                }
             }
         }
         return false;

@@ -28,7 +28,9 @@ public final class MoonShipImpactBenchmark {
 
     public static void main(String[] args) {
         int repeats = args.length == 0 ? 300 : Integer.parseInt(args[0]);
-        if (repeats < 1) throw new IllegalArgumentException("repeat count must be positive");
+        if (repeats < 1) {
+            throw new IllegalArgumentException("repeat count must be positive");
+        }
         double[] intervals = {1.0 / 4800, 1.0 / 2400, 1.0 / 1200, 1.0 / 600};
         System.out.println("interval_s samples wall_ns_per_step cpu_ns_per_step force_evaluations trajectory_checks accepted_segments rejected_segments material_failures");
         for (double interval : intervals) {
@@ -64,10 +66,14 @@ public final class MoonShipImpactBenchmark {
         CelestialBody moon = null;
         for (StarSystem system : state.universe.starSystems) {
             for (CelestialBody body : system.bodies) {
-                if (body.getKind() == CelestialBody.Kind.MOON) moon = body;
+                if (body.getKind() == CelestialBody.Kind.MOON) {
+                    moon = body;
+                }
             }
         }
-        if (moon == null) throw new IllegalStateException("Solar system has no Moon fixture");
+        if (moon == null) {
+            throw new IllegalStateException("Solar system has no Moon fixture");
+        }
         SpaceShip ship = state.getFirstPlayer().spacecraft();
         PhysicalBody moonBody = moon.physicalBody;
         PhysicalBody shipBody = ship.physicalBody;
@@ -107,14 +113,20 @@ public final class MoonShipImpactBenchmark {
         for (int iteration = 0; iteration < 80; iteration++) {
             double middle = (low + high) * 0.5;
             double separation = ConvexContact.separation(moon, 0, 0, 0, ship, heading, middle * nx, middle * ny);
-            if (separation < -depth) low = middle;
-            else high = middle;
+            if (separation < -depth) {
+                low = middle;
+            }
+            else {
+                high = middle;
+            }
         }
         return (low + high) * 0.5;
     }
 
     private static CollisionDiagnostics.Geometry contactGeometry(PhysicalBody a, PhysicalBody b) {
-        if (a.getID() < b.getID()) return ContactInterval.currentGeometry(a, b);
+        if (a.getID() < b.getID()) {
+            return ContactInterval.currentGeometry(a, b);
+        }
         return ContactInterval.currentGeometry(b, a);
     }
 

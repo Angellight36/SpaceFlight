@@ -4,14 +4,17 @@ package com.angellight.spacegame.serialization;
 public class SerializationBuffer {
     private final StringBuilder stuff = new StringBuilder();
 
+    /** Starts a named subsection and increases indentation for subsequent entries. */
     private void start(String what) {
         stuff.append(what).append("{\n");
     }
 
+    /** Closes the current subsection and restores its parent's indentation. */
     private void end() {
         stuff.append("}\n");
     }
 
+    /** Writes one escaped scalar or null entry at the current subsection depth. */
     private void putValue(String what, String x) {
         stuff.append(what).append(":").append(x).append("\n");
     }
@@ -87,6 +90,7 @@ public class SerializationBuffer {
         put(what, data);
     }
 
+    /** Escapes string control characters so one value cannot alter the surrounding format. */
     private String escape(String text) {
         return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }

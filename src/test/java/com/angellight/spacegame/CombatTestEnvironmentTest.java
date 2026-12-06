@@ -41,7 +41,9 @@ class CombatTestEnvironmentTest {
 
     private static void assertNoOverlap(GameState state, com.angellight.spacegame.physics.PhysicalBody first, com.angellight.spacegame.physics.PhysicalBody second) {
         for (var body : state.physics.bodies) {
-            if (body == first || body == second || body.getCollider() == null) continue;
+            if (body == first || body == second || body.getCollider() == null) {
+                continue;
+            }
             double distance = Math.hypot(body.getPosition().x - first.getPosition().x, body.getPosition().y - first.getPosition().y);
             assertFalse(distance < body.getCollider().getRadius() + first.getCollider().getRadius());
             distance = Math.hypot(body.getPosition().x - second.getPosition().x, body.getPosition().y - second.getPosition().y);

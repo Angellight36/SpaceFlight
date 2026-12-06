@@ -110,7 +110,9 @@ public final class BodyFactory {
 
     /** Selects the destination for a later spawn() call without registering a body. */
     BodyFactory setSpawnDestination(StarSystem starSystem) {
-        if (starSystem.getIdentification() != identification) throw new IllegalArgumentException("Factory and system must share an IDGenerator");
+        if (starSystem.getIdentification() != identification) {
+            throw new IllegalArgumentException("Factory and system must share an IDGenerator");
+        }
         spawnDestination = starSystem;
         return this;
     }

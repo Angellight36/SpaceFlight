@@ -114,7 +114,9 @@ public final class GameLoop implements SimulationLoop {
         uiElements.register(orbit);
         uiElements.register(new PhysicsHud(observation));
 
-        if (controls instanceof InteractiveUIComponent interactive) uiElements.register(interactive);
+        if (controls instanceof InteractiveUIComponent interactive) {
+            uiElements.register(interactive);
+        }
 
         cameraControls = new CameraControls(camera);
         gridControls = new GridControls(grid);
@@ -168,14 +170,18 @@ public final class GameLoop implements SimulationLoop {
         Objects.requireNonNull(candidate, "candidate");
         CompletableFuture<Boolean> completion = new CompletableFuture<>();
         Replacement previous = pendingReplacement.getAndSet(new Replacement(candidate, resolveLocalPlayer(candidate), completion));
-        if (previous != null) previous.completion().complete(false);
+        if (previous != null) {
+            previous.completion().complete(false);
+        }
         return completion.copy();
     }
 
     private GameState.Player resolveLocalPlayer(GameState state) {
         GameState.Player player = state.getPlayer(localPlayerKey);
         for (PhysicalBody body : state.physics.bodies) {
-            if (body == player.spacecraft().physicalBody) return player;
+            if (body == player.spacecraft().physicalBody) {
+                return player;
+            }
         }
         throw new IllegalArgumentException("Local player's physical body is not registered: " + localPlayerKey);
     }

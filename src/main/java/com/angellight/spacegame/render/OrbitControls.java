@@ -16,7 +16,9 @@ public final class OrbitControls {
     /** Applies the orbit visibility key without modifying the input state. */
     public void update(KeyboardState keyboard) {
         boolean down = keyboard.isDown(KeyboardKey.O);
-        if (down && !wasDown) overlay.toggle();
+        if (down && !wasDown) {
+            overlay.toggle();
+        }
         wasDown = down;
     }
 }

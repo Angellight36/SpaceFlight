@@ -217,12 +217,16 @@ class ForceDiagnosticsTest {
     }
 
     static Contribution source(ForceBreakdownSnapshot data, EntitySnapshot source) {
-        for (Contribution row : data.contributions()) if (row.source().isPresent() && row.source().orElseThrow().id() == source.identity().id()) return row;
+        for (Contribution row : data.contributions()) if (row.source().isPresent() && row.source().orElseThrow().id() == source.identity().id()) {
+            return row;
+        }
         throw new AssertionError("Missing source " + source.identity());
     }
 
     static Contribution kind(ForceBreakdownSnapshot data, Kind kind) {
-        for (Contribution row : data.contributions()) if (row.kind() == kind) return row;
+        for (Contribution row : data.contributions()) if (row.kind() == kind) {
+            return row;
+        }
         throw new AssertionError("Missing contribution " + kind);
     }
 

@@ -21,7 +21,9 @@ public final class ClientMain {
 
     /** Opens a viewer against the given host and port. */
     public static void main(String[] arguments) throws IOException {
-        if (arguments.length != 2) throw new IllegalArgumentException("Usage: ClientMain HOST PORT");
+        if (arguments.length != 2) {
+            throw new IllegalArgumentException("Usage: ClientMain HOST PORT");
+        }
         InetSocketAddress address = new InetSocketAddress(arguments[0], Integer.parseInt(arguments[1]));
         TcpTransport transport = TcpTransport.connect(address, TransportOptions.tcpDefaults());
         try {

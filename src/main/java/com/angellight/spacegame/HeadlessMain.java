@@ -19,10 +19,12 @@ public final class HeadlessMain {
         }
         HeadlessOptions options = HeadlessOptions.parse(args);
 
-        if (options.unrestricted())
+        if (options.unrestricted()) {
             runUnrestricted(options);
-        else
+        }
+        else {
             run(options);
+        }
 
     }
 
@@ -40,15 +42,17 @@ public final class HeadlessMain {
             engine.setSimulationUpdate(loop);
             engine.setRenderFrame(diagnostics);
 
-            if (!loop.isComplete())
+            if (!loop.isComplete()) {
                 engine.run();
+            }
             diagnostics.writeFinal();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
 
-        if (options.saveFile().isPresent())
+        if (options.saveFile().isPresent()) {
             storage.saveNew(options.saveFile().orElseThrow(), state);
+        }
     }
     static void runUnrestricted(HeadlessOptions options) throws IOException {
         Path defaultDirectory = Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
@@ -59,15 +63,17 @@ public final class HeadlessMain {
 
         try (HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, loop::getUpdates, System.out, options.diagnosticsFile())) {
 
-            if (!loop.isComplete())
+            if (!loop.isComplete()) {
                 unrestrictedRunActual(loop, diagnostics, options);
+            }
             diagnostics.writeFinal();
         } catch (UncheckedIOException failure) {
             throw failure.getCause();
         }
 
-        if (options.saveFile().isPresent())
+        if (options.saveFile().isPresent()) {
             storage.saveNew(options.saveFile().orElseThrow(), state);
+        }
     }
 
     private static void unrestrictedRunActual(HeadlessLoop loop, HeadlessDiagnostics diagnostics, HeadlessOptions options) {
@@ -77,8 +83,9 @@ public final class HeadlessMain {
 
         while (!loop.isComplete()) {
             loop.update(secondsPerUpdate);
-            if (reportsPerUpdate == 0)
+            if (reportsPerUpdate == 0) {
                 continue;
+            }
             // Using the total update count carries forward the fractional part of each interval.
             long report = (long) (loop.getUpdates() * reportsPerUpdate);
             if (report > lastReport) {

@@ -109,7 +109,9 @@ class FlightControllerTest {
         double settlingTime = Double.POSITIVE_INFINITY;
         for (int tick = 0; tick < updates; tick++) {
             double interval = Math.min(update, total - simulated);
-            if (interval <= 0) break;
+            if (interval <= 0) {
+                break;
+            }
             double dt = interval / subdivisions;
             for (int step = 0; step < subdivisions; step++) {
                 ship.updateForces(command);
@@ -117,9 +119,13 @@ class FlightControllerTest {
             }
             simulated += interval;
             double error = angleDifference(targetHeading, ship.physicalBody.getHeading().getTheta());
-            if (Math.signum(error) != Math.signum(angleDifference(targetHeading, startHeading))) maximumOvershoot = Math.max(maximumOvershoot, Math.abs(error));
+            if (Math.signum(error) != Math.signum(angleDifference(targetHeading, startHeading))) {
+                maximumOvershoot = Math.max(maximumOvershoot, Math.abs(error));
+            }
             maximumAngularSpeed = Math.max(maximumAngularSpeed, Math.abs(ship.physicalBody.getAngularVelocity()));
-            if (settlingTime == Double.POSITIVE_INFINITY && Math.abs(error) < 0.02 && Math.abs(ship.physicalBody.getAngularVelocity()) < 0.02) settlingTime = simulated;
+            if (settlingTime == Double.POSITIVE_INFINITY && Math.abs(error) < 0.02 && Math.abs(ship.physicalBody.getAngularVelocity()) < 0.02) {
+                settlingTime = simulated;
+            }
         }
         double finalError = Math.abs(angleDifference(targetHeading, ship.physicalBody.getHeading().getTheta()));
         return new FlightRun(finalError, Math.abs(ship.physicalBody.getAngularVelocity()), maximumOvershoot, settlingTime, maximumAngularSpeed);

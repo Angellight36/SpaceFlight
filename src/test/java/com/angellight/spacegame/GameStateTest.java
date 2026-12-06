@@ -113,7 +113,9 @@ class GameStateTest {
     }
 
     private static com.angellight.spacegame.physics.PhysicalBody findPhysical(GameState state, CelestialBody celestial) {
-        for (var body : state.physics.bodies) if (body == celestial.physicalBody) return body;
+        for (var body : state.physics.bodies) if (body == celestial.physicalBody) {
+            return body;
+        }
         throw new AssertionError("Hierarchy body missing from shared physical registry");
     }
 

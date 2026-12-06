@@ -16,7 +16,9 @@ public final class IDGenerator implements Storable<IDGenerator> {
 
     /** Issues the next ID in this sequence, never recycling a previously issued value. */
     public synchronized long nextID() {
-        if (nextID == Long.MAX_VALUE) throw new IllegalStateException("Persistent object ID sequence exhausted");
+        if (nextID == Long.MAX_VALUE) {
+            throw new IllegalStateException("Persistent object ID sequence exhausted");
+        }
         return nextID++;
     }
 
@@ -60,7 +62,9 @@ public final class IDGenerator implements Storable<IDGenerator> {
     }
 
     synchronized void claim() {
-        if (owned) throw new IllegalArgumentException("IDGenerator is already owned by another GameState");
+        if (owned) {
+            throw new IllegalArgumentException("IDGenerator is already owned by another GameState");
+        }
         owned = true;
     }
 }

@@ -23,8 +23,12 @@ public final class StarterProjectileLauncher {
     public static Projectile fire(GameState state, SpaceShip ship) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(ship, "ship");
-        if (ship.isWreck()) throw new IllegalStateException("A wreck cannot fire");
-        if (state.projectileCount() >= MAX_ACTIVE_PROJECTILES) throw new IllegalStateException("Projectile capacity reached");
+        if (ship.isWreck()) {
+            throw new IllegalStateException("A wreck cannot fire");
+        }
+        if (state.projectileCount() >= MAX_ACTIVE_PROJECTILES) {
+            throw new IllegalStateException("Projectile capacity reached");
+        }
         var directionAngle = ship.physicalBody.getHeading();
         Vec2 direction = directionAngle.rotate(new Vec2(1, 0));
         Vec2 localMount = new Vec2(ship.physicalBody.getCollider().getGeometry().support(1, 0) + PROJECTILE_RADIUS_METERS + MUZZLE_CLEARANCE_METERS, MOUNT_HEIGHT_METERS);

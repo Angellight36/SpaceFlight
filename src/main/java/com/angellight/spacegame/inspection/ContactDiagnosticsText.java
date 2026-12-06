@@ -14,7 +14,9 @@ final class ContactDiagnosticsText {
 
     static String format(EntitySnapshot entity) {
         CollisionSnapshot collider = entity.component(CollisionSnapshot.class).orElse(null);
-        if (collider == null) return "\n\nCollision diagnostics unavailable for this body.";
+        if (collider == null) {
+            return "\n\nCollision diagnostics unavailable for this body.";
+        }
         try (var text = new Formatter(Locale.ROOT)) {
             text.format("%n%nCollision at update %d (C toggles overlay)%n", entity.context().update());
             String radius = entity.component(ColliderGeometrySnapshot.class).isPresent() ? "Bounding radius" : "True radius";
@@ -29,7 +31,9 @@ final class ContactDiagnosticsText {
                 text.format("Last rigid impulse with physical #%d (%.5g, %.5g) N s%n", transfer.otherBodyId(), transfer.impulse().x(), transfer.impulse().y());
                 text.format("Last rigid losses in J | normal %s | friction %s%n", energy(transfer.normalLoss()), energy(transfer.frictionLoss()));
             }
-            if (collider.contacts().isEmpty()) text.format("No contacts in this update.%n");
+            if (collider.contacts().isEmpty()) {
+                text.format("No contacts in this update.%n");
+            }
             for (CollisionSnapshot.Contact contact : collider.contacts()) {
                 text.format("%nPhysical #%d (%s)%n", contact.otherBodyId(), contact.active() ? "active" : "ended this update");
                 text.format("Point offset (%.5g, %.5g) m | normal (%.4g, %.4g)%n", contact.pointOffset().x(), contact.pointOffset().y(), contact.normal().x(), contact.normal().y());

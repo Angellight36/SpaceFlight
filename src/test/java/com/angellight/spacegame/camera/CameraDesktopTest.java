@@ -104,7 +104,9 @@ class CameraDesktopTest {
                 if (Math.abs(camera.getWorldScale().getPixelsPerWorldUnit() - 0.03) > 1e-12 || camera.getFollowTarget() != second.renderable || grid.isVisible()) {
                     mismatches++;
                 }
-                if (++observations >= 8) finished.countDown();
+                if (++observations >= 8) {
+                    finished.countDown();
+                }
             }
         }
 

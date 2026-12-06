@@ -11,6 +11,8 @@ public record ColliderGeometrySnapshot(Geometry geometry, Point centerOfMass) im
     public ColliderGeometrySnapshot {
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(centerOfMass, "centerOfMass");
-        if (geometry instanceof CompoundGeometry) throw new IllegalArgumentException("Collision snapshots require a single convex proxy");
+        if (geometry instanceof CompoundGeometry) {
+            throw new IllegalArgumentException("Collision snapshots require a single convex proxy");
+        }
     }
 }

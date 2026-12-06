@@ -214,7 +214,9 @@ class EntityInspectionTest {
 
     private static EntitySnapshot celestial(Scene scene, CelestialBody.Kind kind) {
         for (EntitySnapshot entity : scene.inspection.getEntities()) {
-            if (entity.component(CelestialSnapshot.class).isPresent() && entity.component(CelestialSnapshot.class).get().kind() == kind) return entity;
+            if (entity.component(CelestialSnapshot.class).isPresent() && entity.component(CelestialSnapshot.class).get().kind() == kind) {
+                return entity;
+            }
         }
         throw new AssertionError("Missing " + kind);
     }

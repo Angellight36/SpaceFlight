@@ -10,7 +10,9 @@ public record BodyReference(EntityIdentity identity, PhysicsSnapshot physics, do
 
     public static BodyReference from(EntitySnapshot entity) {
         double radius = 0;
-        if (entity.component(CelestialSnapshot.class).isPresent()) radius = entity.component(CelestialSnapshot.class).get().radius();
+        if (entity.component(CelestialSnapshot.class).isPresent()) {
+            radius = entity.component(CelestialSnapshot.class).get().radius();
+        }
         return new BodyReference(entity.identity(), entity.physics(), entity.physics().collisionRadius().orElse(radius), entity.component(ColliderGeometrySnapshot.class));
     }
 }

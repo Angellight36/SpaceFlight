@@ -21,10 +21,13 @@ public final class SerializationParser {
 
     /** Parses a document with a maximum number of nested named sections. */
     public static DataNode parse(String input, int maxSectionDepth) {
-        if (maxSectionDepth < 0) throw new IllegalArgumentException("Maximum section depth must be nonnegative");
+        if (maxSectionDepth < 0) {
+            throw new IllegalArgumentException("Maximum section depth must be nonnegative");
+        }
         return new SerializationParser(input).section("root", 0, maxSectionDepth);
     }
 
+    /** Parses one named section recursively; nesting comes from braces, never indentation. */
     private DataNode section(String path, int depth, int maxSectionDepth) {
         Map<String, DataNode> children = new LinkedHashMap<>();
         while (index < lines.length) {
@@ -62,7 +65,9 @@ public final class SerializationParser {
                 if (!line.substring(brace + 1).trim().isEmpty()) {
                     throw problem("unexpected text after opening brace");
                 }
-                if (depth == maxSectionDepth) throw problem("section nesting exceeds " + maxSectionDepth);
+                if (depth == maxSectionDepth) {
+                    throw problem("section nesting exceeds " + maxSectionDepth);
+                }
                 child = section(path + "." + name, depth + 1, maxSectionDepth);
             } else {
                 String scalar = line.substring(colon + 1).trim();
@@ -79,6 +84,7 @@ public final class SerializationParser {
         return new DataNode(null, children, path);
     }
 
+    /** Adds the current input offset to syntax errors for actionable malformed-save diagnostics. */
     private IllegalArgumentException problem(String message) {
         return new IllegalArgumentException("Line " + index + ": " + message);
     }

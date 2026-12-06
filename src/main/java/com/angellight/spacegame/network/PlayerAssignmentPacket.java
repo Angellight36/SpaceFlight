@@ -9,7 +9,9 @@ public record PlayerAssignmentPacket(long playerId, long spacecraftId) implement
     static final SerializationCodec<PlayerAssignmentPacket> CODEC = new Codec();
 
     public PlayerAssignmentPacket {
-        if (playerId < 0 || spacecraftId < 0) throw new IllegalArgumentException("Player and spacecraft IDs must be nonnegative");
+        if (playerId < 0 || spacecraftId < 0) {
+            throw new IllegalArgumentException("Player and spacecraft IDs must be nonnegative");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.PLAYER_ASSIGNMENT; }

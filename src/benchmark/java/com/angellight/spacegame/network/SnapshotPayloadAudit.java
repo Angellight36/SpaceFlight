@@ -109,7 +109,9 @@ public final class SnapshotPayloadAudit {
 
         long splitTotal = 0;
         for (long bytes : categories.values()) splitTotal += bytes;
-        if (total != splitTotal) throw new IllegalStateException("Category totals do not match the serialized payload");
+        if (total != splitTotal) {
+            throw new IllegalStateException("Category totals do not match the serialized payload");
+        }
         System.out.printf(Locale.ROOT, "%n%s players=%d snapshots=%d averageBytes=%.1f%n", environment.getArgument(), players, samples.size(), (double) total / SAMPLES);
         print("entity", entityBytes);
         print("component", componentBytes);
@@ -127,17 +129,23 @@ public final class SnapshotPayloadAudit {
             ServerLoop loop = new ServerLoop(GameInitializer.createWorld(environment), listener, ServerLoop.DEFAULT_PHYSICS_SUBSTEPS, 240);
             loop.update(1.0 / 240);
             answerChallenge(first, clientID);
-            if (second != null) answerChallenge(second, secondID);
+            if (second != null) {
+                answerChallenge(second, secondID);
+            }
             loop.update(1.0 / 240);
             discardEvents(first);
-            if (second != null) discardEvents(second);
+            if (second != null) {
+                discardEvents(second);
+            }
             List<String> frames = new ArrayList<>();
             for (int i = 0; i < SAMPLES + 24; i++) {
                 var thrust = new SpaceShipIntent((0.02 + (i % 5) * 0.005) / 5, 0);
                 first.send(clientID, PacketSerializer.serialize(new SpaceShipIntentPacket(thrust, i + 1)));
                 loop.update(1.0 / 240);
                 String snapshot = receiveSnapshot(first);
-                if (i >= 24) frames.add(snapshot);
+                if (i >= 24) {
+                    frames.add(snapshot);
+                }
             }
             return frames;
         }
@@ -145,7 +153,9 @@ public final class SnapshotPayloadAudit {
 
     private static long connectionID(Transport client) {
         TransportEvent event = client.pollEvent();
-        if (!(event instanceof TransportEvent.Connected connected)) throw new IllegalStateException("In-process client did not receive its connection event");
+        if (!(event instanceof TransportEvent.Connected connected)) {
+            throw new IllegalStateException("In-process client did not receive its connection event");
+        }
         return connected.connectionId();
     }
 
@@ -156,7 +166,9 @@ public final class SnapshotPayloadAudit {
                 Packet<?> packet = PacketSerializer.deserialize(message.payload());
                 if (packet instanceof HandshakeChallengePacket challenge) {
                     HandshakeResponsePacket response = new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION);
-                    if (!client.send(connectionID, PacketSerializer.serialize(response))) throw new IllegalStateException("Could not answer in-process server handshake");
+                    if (!client.send(connectionID, PacketSerializer.serialize(response))) {
+                        throw new IllegalStateException("Could not answer in-process server handshake");
+                    }
                     return;
                 }
             }
@@ -172,7 +184,9 @@ public final class SnapshotPayloadAudit {
     private static String receiveSnapshot(Transport client) {
         TransportEvent event = client.pollEvent();
         while (event != null) {
-            if (event instanceof TransportEvent.Message message && PacketSerializer.deserialize(message.payload()) instanceof WorldSnapshotPacket) return message.payload();
+            if (event instanceof TransportEvent.Message message && PacketSerializer.deserialize(message.payload()) instanceof WorldSnapshotPacket) {
+                return message.payload();
+            }
             event = client.pollEvent();
         }
         throw new IllegalStateException("Authenticated in-process client did not receive a world snapshot");
@@ -183,7 +197,9 @@ public final class SnapshotPayloadAudit {
         for (String line : text.split("\n")) {
             String token = line.strip();
             boolean opens = token.endsWith("{");
-            if (opens) path.add(token.substring(0, token.length() - 1));
+            if (opens) {
+                path.add(token.substring(0, token.length() - 1));
+            }
             int colon = token.indexOf(':');
             String key = colon < 0 ? "" : token.substring(0, colon);
             int bytes = line.getBytes(StandardCharsets.UTF_8).length + 1;
@@ -231,13 +247,19 @@ public final class SnapshotPayloadAudit {
             components.merge(component, (long) bytes, Long::sum);
             details.merge(field, (long) bytes, Long::sum);
             categories.merge(category, (long) bytes, Long::sum);
-            if (token.equals("}")) path.remove(path.size() - 1);
+            if (token.equals("}")) {
+                path.remove(path.size() - 1);
+            }
         }
     }
 
     private static String entityComponent(List<String> path) {
-        if (path.size() == 3) return "Entity wrapper";
-        if (!path.get(3).equals("Components") || path.size() == 4) return path.get(3);
+        if (path.size() == 3) {
+            return "Entity wrapper";
+        }
+        if (!path.get(3).equals("Components") || path.size() == 4) {
+            return path.get(3);
+        }
         return path.get(4);
     }
 
@@ -269,7 +291,9 @@ public final class SnapshotPayloadAudit {
             expansionCpu += cpuTime() - cpuStart;
             for (int i = 0; i < BATCH; i++) {
                 byte[] original = payloads.get(i % SAMPLES);
-                if (!Arrays.equals(original, restored[i])) throw new IllegalStateException("Failed compression round trip");
+                if (!Arrays.equals(original, restored[i])) {
+                    throw new IllegalStateException("Failed compression round trip");
+                }
                 total += original.length;
                 packedBytes += packed[i].length;
             }
@@ -285,7 +309,9 @@ public final class SnapshotPayloadAudit {
     }
 
     private static long cpuTime() {
-        if (CPU.isThreadCpuTimeSupported() && CPU.isThreadCpuTimeEnabled()) return CPU.getCurrentThreadCpuTime();
+        if (CPU.isThreadCpuTimeSupported() && CPU.isThreadCpuTimeEnabled()) {
+            return CPU.getCurrentThreadCpuTime();
+        }
         return 0;
     }
 

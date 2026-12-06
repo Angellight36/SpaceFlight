@@ -130,7 +130,9 @@ class SnapshotGeneratorTest {
         EntitySnapshot player = f.publish(SnapshotVector.ZERO, 1);
         OrbitSnapshot orbit = null;
         for (OrbitSnapshot candidate : player.orbits()) {
-            if (candidate.reference().identity().id() == f.planet.getID()) orbit = candidate;
+            if (candidate.reference().identity().id() == f.planet.getID()) {
+                orbit = candidate;
+            }
         }
         assertNotNull(orbit);
         assertEquals(radius, orbit.prediction().relativePosition().x(), 1e-12);

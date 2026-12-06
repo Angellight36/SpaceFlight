@@ -53,8 +53,12 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
 
     /** Configures screen-space thrust distance and the pointer dead zone. */
     public PlayerControls(double thrustDistancePixels, double deadZonePixels, Camera camera) {
-        if (!Double.isFinite(thrustDistancePixels) || thrustDistancePixels <= 0) throw new IllegalArgumentException("Thrust distance must be positive and finite");
-        if (!Double.isFinite(deadZonePixels) || deadZonePixels < 0 || deadZonePixels >= thrustDistancePixels) throw new IllegalArgumentException("Dead zone must be finite, nonnegative, and smaller than the thrust distance");
+        if (!Double.isFinite(thrustDistancePixels) || thrustDistancePixels <= 0) {
+            throw new IllegalArgumentException("Thrust distance must be positive and finite");
+        }
+        if (!Double.isFinite(deadZonePixels) || deadZonePixels < 0 || deadZonePixels >= thrustDistancePixels) {
+            throw new IllegalArgumentException("Dead zone must be finite, nonnegative, and smaller than the thrust distance");
+        }
         this.thrustDistancePixels = thrustDistancePixels;
         this.deadZonePixels = deadZonePixels;
         this.camera = camera;
@@ -74,7 +78,9 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
 
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
-        if (capturedButton != null || !position.screenKnown()) return;
+        if (capturedButton != null || !position.screenKnown()) {
+            return;
+        }
         cursor = position;
         capturedButton = button;
         capturePosition = position;
@@ -84,14 +90,18 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
     /** {@inheritDoc} A missing cursor sample suspends output without changing the original capture point. */
     @Override
     public void mouseDragged(MouseButton button, MousePosition position) {
-        if (button != capturedButton) return;
+        if (button != capturedButton) {
+            return;
+        }
         cursor = position;
     }
 
     /** {@inheritDoc} Releasing the owning button clears the complete flight request. */
     @Override
     public void mouseReleased(MouseButton button) {
-        if (button != capturedButton) return;
+        if (button != capturedButton) {
+            return;
+        }
         capturedButton = null;
         capturePosition = null;
         captureCameraOrientation = 0;
@@ -100,12 +110,16 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
     /** {@inheritDoc} The ship view is deliberately not used to form the captured gesture. */
     @Override
     public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
-        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) return SpaceShipIntent.NONE;
+        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) {
+            return SpaceShipIntent.NONE;
+        }
 
         double screenX = cursor.screenX() - capturePosition.screenX();
         double screenYUp = capturePosition.screenY() - cursor.screenY();
         double distance = Math.hypot(screenX, screenYUp);
-        if (!Double.isFinite(distance) || distance <= deadZonePixels) return SpaceShipIntent.NONE;
+        if (!Double.isFinite(distance) || distance <= deadZonePixels) {
+            return SpaceShipIntent.NONE;
+        }
 
         double power = Math.min(1, distance / thrustDistancePixels);
         double cosine = Math.cos(captureCameraOrientation);
@@ -118,7 +132,9 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
     /** Draws a capped indicator whose direction and length match the requested heading and power. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) return;
+        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) {
+            return;
+        }
         double dx = cursor.screenX() - capturePosition.screenX();
         double dyUp = capturePosition.screenY() - cursor.screenY();
         double distance = Math.hypot(dx, dyUp);
@@ -130,7 +146,9 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
             drawing.setColor(INDICATOR_COLOR);
             drawing.setStroke(new BasicStroke(2));
             drawing.drawOval(startX - 4, startY - 4, 8, 8);
-            if (power == 0 || distance == 0) return;
+            if (power == 0 || distance == 0) {
+                return;
+            }
             double gestureHeading = Math.atan2(dyUp, dx) + captureCameraOrientation;
             double currentCameraOrientation = camera == null ? 0 : camera.getOrientationRadians();
             double screenHeading = gestureHeading - currentCameraOrientation;
@@ -160,8 +178,12 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
     public float collectTimeAcceleration(KeyboardState keyboard) {
         boolean increaseDown = keyboard.isDown(KeyboardKey.OPEN_BRACKET);
         boolean decreaseDown = keyboard.isDown(KeyboardKey.CLOSE_BRACKET);
-        if (increaseDown && !increaseTimeWasDown) timeAcceleration++;
-        if (decreaseDown && !decreaseTimeWasDown) timeAcceleration--;
+        if (increaseDown && !increaseTimeWasDown) {
+            timeAcceleration++;
+        }
+        if (decreaseDown && !decreaseTimeWasDown) {
+            timeAcceleration--;
+        }
         increaseTimeWasDown = increaseDown;
         decreaseTimeWasDown = decreaseDown;
         timeAcceleration = Math.max(0, timeAcceleration);

@@ -34,7 +34,9 @@ class OrbitGeometryTest {
                         double y = (line.start().y() + line.end().y()) / 2 - focus.y();
                         assertTrue(Math.abs(Math.hypot(x, y) - length) * scale <= 0.25, "Screen error at " + scale);
                     }
-                    if (scale >= 64) assertTrue(geometry.segments().size() < 30, "Only visible circumference should be generated");
+                    if (scale >= 64) {
+                        assertTrue(geometry.segments().size() < 30, "Only visible circumference should be generated");
+                    }
                 }
             }
         }

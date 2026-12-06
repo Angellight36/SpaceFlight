@@ -27,6 +27,7 @@ public final class GameSimulation {
         collisions.setFailureHandler(this::handleFailure);
     }
 
+    /** Converts a failed assigned spacecraft into an unbreakable physical wreck after its interval commits. */
     private void handleFailure(MaterialFailure failure) {
         for (SpaceShip ship : state.spacecraft) {
             if (ship.physicalBody.getID() == failure.bodyId()) {
@@ -69,11 +70,15 @@ public final class GameSimulation {
      * time. This is an observation boundary, not mandatory snapshot generation.
      */
     public void advance(double seconds, int physicsSteps, Map<Long, SpaceShipIntent> playerIntents, DoubleConsumer finalPreparedObserver) {
-        if (!Double.isFinite(seconds) || seconds <= 0 || physicsSteps < 1) throw new IllegalArgumentException("Duration must be positive and finite, with at least one physics step");
+        if (!Double.isFinite(seconds) || seconds <= 0 || physicsSteps < 1) {
+            throw new IllegalArgumentException("Duration must be positive and finite, with at least one physics step");
+        }
         double dt = seconds / physicsSteps;
         double start = state.getSimulationSeconds();
         double end = start + seconds;
-        if (dt <= 0 || !Double.isFinite(end) || end <= start) throw new IllegalArgumentException("Physics interval or resulting clock is not representable");
+        if (dt <= 0 || !Double.isFinite(end) || end <= start) {
+            throw new IllegalArgumentException("Physics interval or resulting clock is not representable");
+        }
         Map<Long, SpaceShipIntent> commands = Map.copyOf(Objects.requireNonNull(playerIntents, "playerIntents"));
         IdentityHashMap<SpaceShip, SpaceShipIntent> intents = new IdentityHashMap<>();
         for (var command : commands.entrySet()) intents.put(state.getPlayer(command.getKey()).spacecraft(), command.getValue());

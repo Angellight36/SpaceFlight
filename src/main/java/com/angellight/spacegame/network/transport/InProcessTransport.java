@@ -23,7 +23,9 @@ public final class InProcessTransport extends QueuedTransport {
     /** Attaches a new local client and queues a connected event on both endpoints. */
     public Transport connect() {
         synchronized (lock) {
-            if (!listening || closed) throw new IllegalStateException("In-process listener is unavailable");
+            if (!listening || closed) {
+                throw new IllegalStateException("In-process listener is unavailable");
+            }
             InProcessTransport client = new InProcessTransport(options, lock, false);
             long serverId = nextConnectionId();
             long clientId = client.nextConnectionId();
@@ -40,7 +42,9 @@ public final class InProcessTransport extends QueuedTransport {
         for (String message : messages) encoded.add(PacketFraming.encode(message, options.maxPayloadBytes()));
         synchronized (lock) {
             for (int index = 0; index < messages.size(); index++) {
-                if (!enqueue(connectionId, messages.get(index), encoded.get(index))) return false;
+                if (!enqueue(connectionId, messages.get(index), encoded.get(index))) {
+                    return false;
+                }
             }
             return true;
         }

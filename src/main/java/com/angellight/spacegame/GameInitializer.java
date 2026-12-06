@@ -34,6 +34,7 @@ public final class GameInitializer {
         return populateWorld(new GameState(environment));
     }
 
+    /** Generates environment entities and optional test targets inside the supplied state. */
     private static GameState populateWorld(GameState state) {
         UniverseGenerator.generate(state.identification, state.universe, state.physics, state.getEnvironment());
         if (state.getEnvironment() == SimulationEnvironment.COMBAT_TEST) {
@@ -44,6 +45,7 @@ public final class GameInitializer {
         return state;
     }
 
+    /** Registers one stationary combat-test target in both spacecraft and physics ownership. */
     private static void registerTestTarget(GameState state, double x, double y) {
         SpaceShip target = new SpaceShip(state.identification, state.physics);
         target.physicalBody.setPosition(x, y);
@@ -52,9 +54,13 @@ public final class GameInitializer {
 
     /** Adds a new player and spacecraft to an existing world without regenerating it. */
     public static GameState.Player spawnPlayer(GameState state, long controlKey) {
-        if (controlKey <= 0) throw new IllegalArgumentException("Player identity must be positive");
+        if (controlKey <= 0) {
+            throw new IllegalArgumentException("Player identity must be positive");
+        }
         for (GameState.Player player : state.players) {
-            if (player.id() == controlKey) throw new IllegalArgumentException("Player identity is already assigned");
+            if (player.id() == controlKey) {
+                throw new IllegalArgumentException("Player identity is already assigned");
+            }
         }
         SpaceShip ship = new SpaceShip(state.identification, state.physics);
         placePlayer(state, ship);
@@ -63,22 +69,31 @@ public final class GameInitializer {
 
     /** Creates a replacement for an existing player's wreck without removing it. */
     public static SpaceShip respawnPlayer(GameState state, GameState.Player player) {
-        if (state.getPlayer(player.id()) != player || !player.spacecraft().isWreck()) throw new IllegalStateException("Player is not awaiting respawn");
+        if (state.getPlayer(player.id()) != player || !player.spacecraft().isWreck()) {
+            throw new IllegalStateException("Player is not awaiting respawn");
+        }
         SpaceShip ship = new SpaceShip(state.identification, state.physics);
         placePlayer(state, ship);
         state.replacePlayerSpacecraft(player, ship);
         return ship;
     }
 
+    /** Finds the first planet in hierarchy order for the shared starter spawn policy. */
     private static CelestialBody starterPlanet(GameState state) {
         for (StarSystem system : state.universe.starSystems) {
             for (CelestialBody body : system.bodies) {
-                if (body.getKind() == CelestialBody.Kind.PLANET) return body;
+                if (body.getKind() == CelestialBody.Kind.PLANET) {
+                    return body;
+                }
             }
         }
         return null;
     }
 
+    /**
+     * Places a new ship using the current environment: clear test-space coordinates or a randomized
+     * planet-relative surface point with inherited translational and rotational surface velocity.
+     */
     private static void placePlayer(GameState state, SpaceShip ship) {
         if (state.getEnvironment() == SimulationEnvironment.COMBAT_TEST) {
             for (int attempt = 0; attempt < 1000; attempt++) {
@@ -86,7 +101,9 @@ public final class GameInitializer {
                 double distance = java.util.concurrent.ThreadLocalRandom.current().nextDouble(3, 8);
                 double x = Math.cos(angle) * distance;
                 double y = Math.sin(angle) * distance;
-                if (occupied(state, null, x, y, ship.physicalBody.getCollider().getRadius())) continue;
+                if (occupied(state, null, x, y, ship.physicalBody.getCollider().getRadius())) {
+                    continue;
+                }
                 ship.physicalBody.setPosition(x, y);
                 com.angellight.spacegame.math.Angle2D heading = new com.angellight.spacegame.math.Angle2D();
                 heading.setAngle(angle);
@@ -134,40 +151,56 @@ public final class GameInitializer {
         ship.physicalBody.setPosition(x, y);
     }
 
+    /** Checks registered physical bodies and spacecraft while optionally excluding the spawn planet. */
     private static boolean occupied(GameState state, CelestialBody planet, double x, double y, double shipRadius) {
         for (PhysicalBody body : state.physics.bodies) {
-            if ((planet == null || body != planet.physicalBody) && overlaps(body, x, y, shipRadius)) return true;
+            if ((planet == null || body != planet.physicalBody) && overlaps(body, x, y, shipRadius)) {
+                return true;
+            }
         }
-        for (SpaceShip ship : state.spacecraft) if (overlaps(ship.physicalBody, x, y, shipRadius)) return true;
+        for (SpaceShip ship : state.spacecraft) if (overlaps(ship.physicalBody, x, y, shipRadius)) {
+            return true;
+        }
         return false;
     }
 
+    /** Tests collider-radius overlap plus the configured spawn gap in world meters. */
     private static boolean overlaps(PhysicalBody body, double x, double y, double shipRadius) {
-        if (body.getCollider() == null || body.getCollider().isFailed()) return false;
+        if (body.getCollider() == null || body.getCollider().isFailed()) {
+            return false;
+        }
         Vec2 position = body.getPosition();
         return Math.hypot(x - position.x, y - position.y) < shipRadius + body.getCollider().getRadius() + SPAWN_GAP_METERS;
     }
 
+    /** Moves along the fallback spawn ray until the candidate clears all registered colliders. */
     private static double findSpawnX(GameState state, CelestialBody planet, double x, double y, double shipRadius) {
         double previous;
         do {
             previous = x;
             for (PhysicalBody body : state.physics.bodies) {
-                if (planet != null && body == planet.physicalBody) continue;
+                if (planet != null && body == planet.physicalBody) {
+                    continue;
+                }
                 x = movePastBody(body, x, y, shipRadius);
             }
             // A loaded craft can exist without being registered for integration.
             for (SpaceShip ship : state.spacecraft) x = movePastBody(ship.physicalBody, x, y, shipRadius);
         } while (x > previous);
-        if (!Double.isFinite(x)) throw new IllegalStateException("No finite spawn position on the starting ray");
+        if (!Double.isFinite(x)) {
+            throw new IllegalStateException("No finite spawn position on the starting ray");
+        }
         return x;
     }
 
+    /** Advances a candidate beyond one body's exclusion radius while preserving its y coordinate. */
     private static double movePastBody(PhysicalBody body, double x, double y, double shipRadius) {
         Vec2 position = body.getPosition();
         double occupiedRadius = body.getCollider() == null ? 0 : body.getCollider().getRadius();
         double separation = shipRadius + occupiedRadius + SPAWN_GAP_METERS;
-        if (Math.hypot(x - position.x, y - position.y) < separation) return Math.nextUp(position.x + separation);
+        if (Math.hypot(x - position.x, y - position.y) < separation) {
+            return Math.nextUp(position.x + separation);
+        }
         return x;
     }
 }

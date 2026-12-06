@@ -253,7 +253,9 @@ class GameSerializationTest {
             assertEquals(0, process.exitValue(), log);
             assertTrue(log.contains("RELOAD_OK"), log);
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
     }
 
@@ -383,12 +385,16 @@ class GameSerializationTest {
     }
 
     private static void add(PhysicalBody body, List<PhysicalBody> values, IdentityHashMap<PhysicalBody, Boolean> seen) {
-        if (seen.put(body, Boolean.TRUE) == null) values.add(body);
+        if (seen.put(body, Boolean.TRUE) == null) {
+            values.add(body);
+        }
     }
 
     private static String replaceOnce(String input, String expected, String replacement) {
         int at = input.indexOf(expected);
-        if (at < 0) throw new AssertionError("Missing " + expected);
+        if (at < 0) {
+            throw new AssertionError("Missing " + expected);
+        }
         return input.substring(0, at) + replacement + input.substring(at + expected.length());
     }
 
@@ -429,25 +435,41 @@ class GameSerializationTest {
                 assertSame(state.identification, body.getIdentification());
                 assertSame(state.identification, body.physicalBody.getIdentification());
                 assertSame(system, body.getStarSystem());
-                if (contains(state.physics.bodies, body.physicalBody)) assertSame(body.physicalBody, find(state.physics.bodies, body.physicalBody.getID()));
-                if (body.getKind() == CelestialBody.Kind.STAR) star = body;
-                if (body.getKind() == CelestialBody.Kind.PLANET) planet = body;
-                if (body.getKind() == CelestialBody.Kind.MOON) moon = body;
+                if (contains(state.physics.bodies, body.physicalBody)) {
+                    assertSame(body.physicalBody, find(state.physics.bodies, body.physicalBody.getID()));
+                }
+                if (body.getKind() == CelestialBody.Kind.STAR) {
+                    star = body;
+                }
+                if (body.getKind() == CelestialBody.Kind.PLANET) {
+                    planet = body;
+                }
+                if (body.getKind() == CelestialBody.Kind.MOON) {
+                    moon = body;
+                }
             }
-            if (star != null && planet != null) assertSame(star.physicalBody.getCoordinateFrame(), planet.physicalBody.getReferenceFrame());
-            if (planet != null && moon != null) assertSame(planet.physicalBody.getCoordinateFrame(), moon.physicalBody.getReferenceFrame());
+            if (star != null && planet != null) {
+                assertSame(star.physicalBody.getCoordinateFrame(), planet.physicalBody.getReferenceFrame());
+            }
+            if (planet != null && moon != null) {
+                assertSame(planet.physicalBody.getCoordinateFrame(), moon.physicalBody.getReferenceFrame());
+            }
         }
         for (SpaceShip ship : state.spacecraft) {
             assertSame(state.identification, ship.getIdentification());
             assertSame(state.identification, ship.physicalBody.getIdentification());
             assertSame(state.physics, ship.getPhysicsRegistry());
-            if (contains(state.physics.bodies, ship.physicalBody)) assertSame(ship.physicalBody, find(state.physics.bodies, ship.physicalBody.getID()));
+            if (contains(state.physics.bodies, ship.physicalBody)) {
+                assertSame(ship.physicalBody, find(state.physics.bodies, ship.physicalBody.getID()));
+            }
         }
         for (GameState.Player player : state.players) assertTrue(contains(state.spacecraft, player.spacecraft()));
     }
 
     private static PhysicalBody find(Registry<PhysicalBody> bodies, long id) {
-        for (PhysicalBody body : bodies) if (body.getID() == id) return body;
+        for (PhysicalBody body : bodies) if (body.getID() == id) {
+            return body;
+        }
         throw new AssertionError("Missing body " + id);
     }
 
@@ -458,12 +480,16 @@ class GameSerializationTest {
 
     private static SpaceShip thirdShip(GameState state) {
         int index = 0;
-        for (SpaceShip ship : state.spacecraft) if (++index == 3) return ship;
+        for (SpaceShip ship : state.spacecraft) if (++index == 3) {
+            return ship;
+        }
         throw new AssertionError("Missing third ship");
     }
 
     private static int count(Iterable<?> values) { int count = 0; for (@SuppressWarnings("unused") Object value : values) count++; return count; }
-    private static boolean contains(Iterable<?> values, Object wanted) { for (Object value : values) if (value == wanted) return true; return false; }
+    private static boolean contains(Iterable<?> values, Object wanted) { for (Object value : values) if (value == wanted) {
+        return true;
+    } return false; }
 
     private static final class CustomBody extends PhysicalBody { private CustomBody(IDGenerator identification) { super(identification, 1); } }
     private static final class CustomCodecBody extends PhysicalBody {

@@ -129,7 +129,9 @@ class InspectionPanelTest {
         private int indexOf(String kind) {
             int index = 0;
             for (var entity : inspection.getEntities()) {
-                if (entity.identity().name().startsWith(kind)) return index;
+                if (entity.identity().name().startsWith(kind)) {
+                    return index;
+                }
                 index++;
             }
             throw new AssertionError(kind);

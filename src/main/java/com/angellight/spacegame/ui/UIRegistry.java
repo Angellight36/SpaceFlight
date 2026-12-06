@@ -31,7 +31,9 @@ public final class UIRegistry {
      */
     public void register(UIComponent component) {
         Objects.requireNonNull(component, "component");
-        if (indexOf(component) < 0) components.add(component);
+        if (indexOf(component) < 0) {
+            components.add(component);
+        }
     }
 
     /**
@@ -42,7 +44,9 @@ public final class UIRegistry {
      */
     public void unregister(UIComponent component) {
         int index = indexOf(component);
-        if (index < 0) return;
+        if (index < 0) {
+            return;
+        }
         components.remove(index);
         if (hovered == component) {
             InteractiveUIComponent previous = hovered;
@@ -61,7 +65,9 @@ public final class UIRegistry {
 
     private int indexOf(UIComponent component) {
         for (int index = 0; index < components.size(); index++) {
-            if (components.get(index) == component) return index;
+            if (components.get(index) == component) {
+                return index;
+            }
         }
         return -1;
     }
@@ -82,7 +88,9 @@ public final class UIRegistry {
         for (MouseButton button : MouseButton.values()) endCapture(button);
         updateHover(null, null);
         for (UIComponent component : List.copyOf(components)) {
-            if (component instanceof InteractiveUIComponent interactive) interactive.cancelPointerInput();
+            if (component instanceof InteractiveUIComponent interactive) {
+                interactive.cancelPointerInput();
+            }
         }
     }
 
@@ -101,28 +109,40 @@ public final class UIRegistry {
                 endCapture(button);
                 continue;
             }
-            if (cancelledButtons.contains(button)) continue;
+            if (cancelledButtons.contains(button)) {
+                continue;
+            }
 
             Capture capture = captures.get(button);
             MouseInput.Press press = mouse.getPress(button);
             if (capture == null || (press != null && press != capture.press())) {
                 endCapture(button);
                 MousePosition start = position;
-                if (press != null) start = new MousePosition(true, press.getScreenX(), press.getScreenY(), true, press.getWorldX(), press.getWorldY());
+                if (press != null) {
+                    start = new MousePosition(true, press.getScreenX(), press.getScreenY(), true, press.getWorldX(), press.getWorldY());
+                }
                 InteractiveUIComponent target = findTarget(start, button, false);
                 captures.put(button, new Capture(target, press));
-                if (target != null) target.mousePressed(button, start);
+                if (target != null) {
+                    target.mousePressed(button, start);
+                }
             }
 
             capture = captures.get(button);
-            if (capture != null && capture.target() != null) capture.target().mouseDragged(button, position);
+            if (capture != null && capture.target() != null) {
+                capture.target().mouseDragged(button, position);
+            }
         }
 
         updateHover(mouse.getHeldButtons().isEmpty() ? findTarget(position, null, false) : null, position);
         double rotation = mouse.getWheelRotation();
-        if (rotation == 0) return 0;
+        if (rotation == 0) {
+            return 0;
+        }
         InteractiveUIComponent target = findTarget(position, null, true);
-        if (target == null) return rotation;
+        if (target == null) {
+            return rotation;
+        }
         target.mouseScrolled(position, rotation);
         return 0;
     }
@@ -138,13 +158,17 @@ public final class UIRegistry {
 
     private void endCapture(MouseButton button) {
         Capture capture = captures.remove(button);
-        if (capture != null && capture.target() != null) capture.target().mouseReleased(button);
+        if (capture != null && capture.target() != null) {
+            capture.target().mouseReleased(button);
+        }
     }
 
     private void updateHover(InteractiveUIComponent target, MousePosition position) {
         InteractiveUIComponent previous = hovered;
         hovered = target;
-        if (previous != null && previous != target) previous.mouseExited();
+        if (previous != null && previous != target) {
+            previous.mouseExited();
+        }
         if (target != null && hovered == target && (previous != target || !position.equals(previousPosition))) {
             target.mouseMoved(position);
         }
@@ -156,12 +180,24 @@ public final class UIRegistry {
         InteractiveUIComponent world = null;
         InteractiveUIComponent fallback = null;
         for (int index = components.size() - 1; index >= 0; index--) {
-            if (!(components.get(index) instanceof InteractiveUIComponent target)) continue;
-            if (button != null && !target.acceptsButton(button)) continue;
-            if (wheel && !target.acceptsWheel()) continue;
-            if (position.screenKnown() && target.hitScreen(position.screenX(), position.screenY())) return target;
-            if (world == null && position.worldKnown() && target.hitWorld(position.worldX(), position.worldY())) world = target;
-            if (fallback == null && position.screenKnown() && target.hitFallback(position.screenX(), position.screenY())) fallback = target;
+            if (!(components.get(index) instanceof InteractiveUIComponent target)) {
+                continue;
+            }
+            if (button != null && !target.acceptsButton(button)) {
+                continue;
+            }
+            if (wheel && !target.acceptsWheel()) {
+                continue;
+            }
+            if (position.screenKnown() && target.hitScreen(position.screenX(), position.screenY())) {
+                return target;
+            }
+            if (world == null && position.worldKnown() && target.hitWorld(position.worldX(), position.worldY())) {
+                world = target;
+            }
+            if (fallback == null && position.screenKnown() && target.hitFallback(position.screenX(), position.screenY())) {
+                fallback = target;
+            }
         }
         return world != null ? world : fallback;
     }

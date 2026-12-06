@@ -113,55 +113,84 @@ public final class SnapshotCodecs {
         return new EntitySnapshot(data.get("Identity").asObject(EntityIdentity.class), context, components, orbits);
     }
 
+    /** Writes a present component and omits absent optional components from the compact format. */
     private static <T> void putComponent(SerializationBuffer data, String name, Optional<T> value, SerializationCodec<T> codec) {
-        if (value.isPresent()) data.put(name, codec.serialize(value.orElseThrow()));
+        if (value.isPresent()) {
+            data.put(name, codec.serialize(value.orElseThrow()));
+        }
     }
 
+    /** Writes an optional object with an explicit null marker so round trips preserve absence. */
     private static <T> void putOptional(SerializationBuffer data, String name, Optional<T> value, SerializationCodec<T> codec) {
-        if (value.isPresent()) data.put(name, codec.serialize(value.orElseThrow()));
-        else data.putNull(name);
+        if (value.isPresent()) {
+            data.put(name, codec.serialize(value.orElseThrow()));
+        }
+        else {
+            data.putNull(name);
+        }
     }
 
+    /** Decodes an explicitly nullable subsection using its registered codec. */
     private static <T> Optional<T> optional(DataNode node, Class<T> type) {
         return node.isNull() ? Optional.empty() : Optional.of(node.asObject(type));
     }
 
+    /** Serializes an optional numeric value without inventing a sentinel number. */
     private static void putOptionalDouble(SerializationBuffer data, String name, OptionalDouble value) {
-        if (value.isPresent()) putNumber(data, name, value.getAsDouble());
-        else data.putNull(name);
+        if (value.isPresent()) {
+            putNumber(data, name, value.getAsDouble());
+        }
+        else {
+            data.putNull(name);
+        }
     }
 
+    /** Restores an optional number from its scalar or explicit null representation. */
     private static OptionalDouble optionalDouble(DataNode node) {
         return node.isNull() ? OptionalDouble.empty() : OptionalDouble.of(node.asDouble());
     }
 
+    /** Rejects non-finite values before they enter the human-readable snapshot format. */
     private static void putNumber(SerializationBuffer data, String name, double value) {
-        if (!Double.isFinite(value)) throw new IllegalArgumentException(name + " must be finite");
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(name + " must be finite");
+        }
         data.put(name, value);
     }
 
+    /** Decodes a finite nonnegative scalar used for lengths, energies, or magnitudes. */
     private static double nonnegative(DataNode node) {
         double value = node.asDouble();
-        if (value < 0) throw new IllegalArgumentException("Snapshot value must be nonnegative: " + value);
+        if (value < 0) {
+            throw new IllegalArgumentException("Snapshot value must be nonnegative: " + value);
+        }
         return value;
     }
 
+    /** Decodes a strictly positive scalar used for quantities that cannot be zero. */
     private static double positive(DataNode node) {
         double value = node.asDouble();
-        if (value <= 0) throw new IllegalArgumentException("Snapshot value must be positive: " + value);
+        if (value <= 0) {
+            throw new IllegalArgumentException("Snapshot value must be positive: " + value);
+        }
         return value;
     }
 
+    /** Decodes nonnegative persistent IDs and publication update numbers. */
     private static long nonnegativeLong(DataNode node) {
         long value = node.asLong();
-        if (value < 0) throw new IllegalArgumentException("Snapshot identity or update must be nonnegative: " + value);
+        if (value < 0) {
+            throw new IllegalArgumentException("Snapshot identity or update must be nonnegative: " + value);
+        }
         return value;
     }
 
+    /** Encodes a geometry point through the shared immutable vector codec. */
     private static SerializationBuffer point(Point point) {
         return VECTOR.serialize(new SnapshotVector(point.x(), point.y()));
     }
 
+    /** Restores geometry coordinates from the same vector representation used by snapshots. */
     private static Point readPoint(DataNode data) {
         SnapshotVector vector = data.asObject(SnapshotVector.class);
         return new Point(vector.x(), vector.y());
@@ -212,14 +241,19 @@ public final class SnapshotCodecs {
                 emitters.add(new VisualSnapshot.Emitter(readPoint(entry.get("Mount")), readPoint(entry.get("Direction")), entry.get("Throttle").asDouble()));
             }
             long color = data.get("ARGB").asLong();
-            if (color < Integer.MIN_VALUE || color > Integer.MAX_VALUE) throw new IllegalArgumentException("ARGB must be a signed 32-bit integer");
+            if (color < Integer.MIN_VALUE || color > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("ARGB must be a signed 32-bit integer");
+            }
             return new VisualSnapshot(data.get("Shape").asObject(Geometry.class), readPoint(data.get("CenterOfMass")), (int) color, data.get("MinimumPixels").asDouble(), data.get("Foreground").asBoolean(), emitters);
         }
     }
 
+    /** Validates the finite multiplier embedded in snapshot publication context. */
     private static float timeAcceleration(DataNode node) {
         float value = (float) nonnegative(node);
-        if (!Float.isFinite(value)) throw new IllegalArgumentException("Time acceleration exceeds float range");
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException("Time acceleration exceeds float range");
+        }
         return value;
     }
 
@@ -411,17 +445,24 @@ public final class SnapshotCodecs {
             }
             Optional<MaterialFailure> failure = Optional.empty();
             DataNode event = data.children().get("Failure");
-            if (event != null) failure = Optional.of(new MaterialFailure(nonnegativeLong(event.get("Body")), nonnegativeLong(event.get("OtherBody")), nonnegative(event.get("RequiredCompression")), nonnegative(event.get("AvailableCompression"))));
+            if (event != null) {
+                failure = Optional.of(new MaterialFailure(nonnegativeLong(event.get("Body")), nonnegativeLong(event.get("OtherBody")), nonnegative(event.get("RequiredCompression")), nonnegative(event.get("AvailableCompression"))));
+            }
             Optional<CollisionSnapshot.RigidTransfer> transfer = Optional.empty();
             DataNode last = data.children().get("LastRigidTransfer");
-            if (last != null) transfer = Optional.of(new CollisionSnapshot.RigidTransfer(nonnegativeLong(last.get("OtherBody")), last.get("Impulse").asObject(SnapshotVector.class), optionalEnergy(last.get("NormalLoss")), optionalEnergy(last.get("FrictionLoss"))));
+            if (last != null) {
+                transfer = Optional.of(new CollisionSnapshot.RigidTransfer(nonnegativeLong(last.get("OtherBody")), last.get("Impulse").asObject(SnapshotVector.class), optionalEnergy(last.get("NormalLoss")), optionalEnergy(last.get("FrictionLoss"))));
+            }
             double radius = positive(data.get("TrueRadius"));
             double maximum = nonnegative(data.get("MaximumCompression"));
-            if (maximum >= radius) throw new IllegalArgumentException("Snapshot compression must leave a positive core");
+            if (maximum >= radius) {
+                throw new IllegalArgumentException("Snapshot compression must leave a positive core");
+            }
             return new CollisionSnapshot(radius, maximum, data.get("Failed").asBoolean(), optionalEnergy(data.get("KineticEnergy")), optionalEnergy(data.get("ElasticEnergy")), contacts, failure, transfer);
         }
 
-        private static OptionalDouble optionalEnergy(DataNode node) {
+    /** Restores orbital energy while preserving absent values for degenerate predictions. */
+    private static OptionalDouble optionalEnergy(DataNode node) {
             return node.isNull() ? OptionalDouble.empty() : OptionalDouble.of(nonnegative(node));
         }
     }

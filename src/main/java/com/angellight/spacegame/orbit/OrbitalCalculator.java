@@ -50,11 +50,18 @@ public final class OrbitalCalculator {
         return new OrbitSnapshot(reference, separation, energy, prediction);
     }
 
+    /** Computes signed surface clearance from captured shapes, falling back to enclosing radii. */
     private static OptionalDouble surfaceSeparation(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference, SnapshotVector relative) {
         PhysicsSnapshot primary = reference.physics();
-        if (body.collisionRadius().isEmpty() || primary.collisionRadius().isEmpty()) return OptionalDouble.empty();
-        if (collider.isEmpty() && reference.colliderGeometry().isEmpty()) return finite(relative.length() - (body.collisionRadius().getAsDouble() + reference.surfaceRadius()));
-        if (!relative.isFinite()) return OptionalDouble.empty();
+        if (body.collisionRadius().isEmpty() || primary.collisionRadius().isEmpty()) {
+            return OptionalDouble.empty();
+        }
+        if (collider.isEmpty() && reference.colliderGeometry().isEmpty()) {
+            return finite(relative.length() - (body.collisionRadius().getAsDouble() + reference.surfaceRadius()));
+        }
+        if (!relative.isFinite()) {
+            return OptionalDouble.empty();
+        }
 
         ColliderGeometrySnapshot first = shape(body, collider);
         ColliderGeometrySnapshot second = shape(primary, reference.colliderGeometry());
@@ -63,8 +70,11 @@ public final class OrbitalCalculator {
         return finite(ConvexContact.separation(first.geometry(), body.heading(), relative.x() - firstOffset.x(), relative.y() - firstOffset.y(), second.geometry(), primary.heading(), -secondOffset.x(), -secondOffset.y()));
     }
 
+    /** Uses captured collider geometry or constructs a circle from the published collision radius. */
     private static ColliderGeometrySnapshot shape(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider) {
-        if (collider.isPresent()) return collider.orElseThrow();
+        if (collider.isPresent()) {
+            return collider.orElseThrow();
+        }
         return new ColliderGeometrySnapshot(new Circle(body.collisionRadius().orElseThrow()), Point.ORIGIN);
     }
 
@@ -152,10 +162,12 @@ public final class OrbitalCalculator {
         return new OrbitPrediction(type, disposition, position, velocity, OptionalDouble.of(mu), clearanceRadius, Optional.of(elements));
     }
 
+    /** Creates a prediction with preserved inputs but no derived elements for invalid or unsupported states. */
     private static OrbitPrediction unavailable(OrbitType type, TrajectoryClass classification, SnapshotVector position, SnapshotVector velocity, double mu, double radius) {
         return new OrbitPrediction(type, classification, position, velocity, finite(mu), Double.isFinite(radius) && radius >= 0 ? radius : 0, Optional.empty());
     }
 
+    /** Represents only finite derived quantities in the orbital snapshot. */
     private static OptionalDouble finite(double value) {
         return Double.isFinite(value) ? OptionalDouble.of(value) : OptionalDouble.empty();
     }

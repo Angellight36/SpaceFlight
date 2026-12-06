@@ -36,7 +36,9 @@ public final class SnapshotPresentation {
             VisualSnapshot shape = entity.component(VisualSnapshot.class).orElse(null);
             Visual visual = visuals.get(id);
             if (visual == null || !compatible(visual, shape, ship)) {
-                if (visual != null) registry.remove(visual.renderable());
+                if (visual != null) {
+                    registry.remove(visual.renderable());
+                }
                 visual = create(entity, shape, ship);
                 visuals.put(id, visual);
                 registry.add(visual.renderable());
@@ -66,11 +68,15 @@ public final class SnapshotPresentation {
         visuals.clear();
     }
 
+    /** Keeps a stable instance only while its rendering representation still matches snapshot data. */
     private static boolean compatible(Visual visual, VisualSnapshot shape, boolean ship) {
-        if (shape != null) return visual.renderable() instanceof GeometryRenderable;
+        if (shape != null) {
+            return visual.renderable() instanceof GeometryRenderable;
+        }
         return ship ? visual.renderable() instanceof ShipRenderable : visual.renderable() instanceof BodyRenderable;
     }
 
+    /** Creates one local renderable from immutable appearance data and snapshot world coordinates. */
     private static Visual create(EntitySnapshot entity, VisualSnapshot shape, boolean ship) {
         var position = entity.physics().position();
         Position anchor = new Position(position.x(), position.y());
@@ -87,6 +93,7 @@ public final class SnapshotPresentation {
         return new Visual(body, anchor, null);
     }
 
+    /** Updates the retained renderable in place so registries and camera targets keep stable identity. */
     private static void update(EntitySnapshot entity, Visual visual, VisualSnapshot shape) {
         var position = entity.physics().position();
         visual.position().setPos(position.x(), position.y());
@@ -102,13 +109,17 @@ public final class SnapshotPresentation {
         }
     }
 
+    /** Selects a celestial display radius or a bounded marker size for other entities. */
     private static double radius(EntitySnapshot entity) {
         var celestial = entity.component(CelestialSnapshot.class);
-        if (celestial.isPresent()) return celestial.orElseThrow().radius();
+        if (celestial.isPresent()) {
+            return celestial.orElseThrow().radius();
+        }
         double collisionRadius = entity.physics().collisionRadius().orElse(DEFAULT_MARKER_RADIUS);
         return collisionRadius > 0 ? collisionRadius : DEFAULT_MARKER_RADIUS;
     }
 
+    /** Uses snapshot classification colors without reconstructing client-side simulation entities. */
     private static Color color(EntitySnapshot entity) {
         var celestial = entity.component(CelestialSnapshot.class);
         return celestial.isPresent() ? BodyRenderable.defaultColor(celestial.orElseThrow().kind()) : Color.LIGHT_GRAY;

@@ -62,25 +62,39 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     /** Updates only when a publication or selection changes; no live state is read and no physics is advanced. */
     public void refresh() {
         List<EntitySnapshot> publication = Objects.requireNonNull(source.get(), "publication");
-        if (publication == entities && !dirty) return;
+        if (publication == entities && !dirty) {
+            return;
+        }
         if (!publication.isEmpty()) {
             for (EntitySnapshot entity : publication) {
-                if (!entity.context().equals(publication.get(0).context())) throw new IllegalArgumentException("Inspection requires one consistent snapshot publication");
+                if (!entity.context().equals(publication.get(0).context())) {
+                    throw new IllegalArgumentException("Inspection requires one consistent snapshot publication");
+                }
             }
         }
         entities = List.copyOf(publication);
         EntitySnapshot selected = find(observed);
         if (selected == null) {
             selected = find(defaultObserved);
-            if (selected == null && !entities.isEmpty()) selected = entities.get(0);
-            if (selected != null) observed = selected.identity().id();
+            if (selected == null && !entities.isEmpty()) {
+                selected = entities.get(0);
+            }
+            if (selected != null) {
+                observed = selected.identity().id();
+            }
         }
         EntitySnapshot relative = mode == ReferenceMode.BODY ? find(reference) : null;
-        if (mode == ReferenceMode.BODY && relative == null) mode = ReferenceMode.AUTOMATIC;
+        if (mode == ReferenceMode.BODY && relative == null) {
+            mode = ReferenceMode.AUTOMATIC;
+        }
         BodyReference target = null;
         if (selected != null) {
-            if (mode == ReferenceMode.BODY) target = BodyReference.from(relative);
-            else if (mode == ReferenceMode.AUTOMATIC && selected.nearestOrbit().isPresent()) target = selected.nearestOrbit().get().reference();
+            if (mode == ReferenceMode.BODY) {
+                target = BodyReference.from(relative);
+            }
+            else if (mode == ReferenceMode.AUTOMATIC && selected.nearestOrbit().isPresent()) {
+                target = selected.nearestOrbit().get().reference();
+            }
         }
         current = selected == null ? null : SnapshotGenerator.inspect(selected, target);
         dirty = false;
@@ -160,20 +174,28 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     /** Calculates navigation instrumentation from the current immutable publication. */
     public Optional<NavigationReadout> getNavigationReadout() {
         refresh();
-        if (current == null) return Optional.empty();
+        if (current == null) {
+            return Optional.empty();
+        }
         InspectionSnapshot inspected = current.component(InspectionSnapshot.class).orElse(null);
         Optional<BodyReference> target = inspected == null ? Optional.empty() : inspected.reference();
-        if (target.isPresent() && target.orElseThrow().identity().id() == current.identity().id()) target = Optional.empty();
+        if (target.isPresent() && target.orElseThrow().identity().id() == current.identity().id()) {
+            target = Optional.empty();
+        }
         return Optional.of(NavigationCalculator.calculate(current.identity().id(), current.physics(), current.component(ShipSnapshot.class), target, velocityRepresentation));
     }
 
     private void requireBody(long identity) {
         refresh();
-        if (find(identity) == null) throw new IllegalArgumentException("Body is not in the current publication: " + identity);
+        if (find(identity) == null) {
+            throw new IllegalArgumentException("Body is not in the current publication: " + identity);
+        }
     }
 
     private EntitySnapshot find(long identity) {
-        for (EntitySnapshot entity : entities) if (entity.identity().id() == identity) return entity;
+        for (EntitySnapshot entity : entities) if (entity.identity().id() == identity) {
+            return entity;
+        }
         return null;
     }
 

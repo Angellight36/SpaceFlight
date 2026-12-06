@@ -35,7 +35,9 @@ class ProjectileIntegrationTest {
             placeAtDeterministicStarterSurface(state, player.spacecraft().physicalBody);
 
             for (int shot = 1; shot <= 9; shot++) {
-                if (shot > 1) Thread.sleep(35);
+                if (shot > 1) {
+                    Thread.sleep(35);
+                }
                 assertTrue(client.send(peer, PacketSerializer.serialize(new FireProjectilePacket(assignment.spacecraftId(), shot))));
                 server.update(updateSeconds);
                 for (int tick = 1; tick <= 60; tick++) server.update(updateSeconds);
@@ -65,9 +67,13 @@ class ProjectileIntegrationTest {
                     break;
                 }
             }
-            if (planet != null) break;
+            if (planet != null) {
+                break;
+            }
         }
-        if (planet == null) throw new AssertionError("Solar-system environment has no starter planet");
+        if (planet == null) {
+            throw new AssertionError("Solar-system environment has no starter planet");
+        }
         ship.setHeading(new Angle2D(0));
         double roundingGap = 2 * Math.max(Math.ulp(planet.getPosition().x), Math.ulp(planet.getPosition().y));
         double radialDistance = planet.getCollider().getRadius() + ship.getCollider().getGeometry().support(-1, 0) + roundingGap;

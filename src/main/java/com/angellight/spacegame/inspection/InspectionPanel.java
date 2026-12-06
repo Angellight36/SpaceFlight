@@ -98,7 +98,9 @@ public final class InspectionPanel extends Panel {
         for (VelocityRepresentation representation : VelocityRepresentation.values()) {
             RepresentationChoice choice = new RepresentationChoice(representation);
             representations.add(choice);
-            if (representation == inspection.getVelocityRepresentation()) selectedRepresentation = choice;
+            if (representation == inspection.getVelocityRepresentation()) {
+                selectedRepresentation = choice;
+            }
         }
         velocityAxes.setChoices(representations, selectedRepresentation);
         details.setSelected(inspection.isDetailedForcesEnabled());
@@ -110,48 +112,69 @@ public final class InspectionPanel extends Panel {
         }
         ForceBreakdownSnapshot current = inspection.getForceBreakdown().orElse(null);
         NavigationReadout navigation = inspection.getNavigationReadout().orElse(null);
-        if (current == null) readout.setText("No observed body in the current publication.");
-        else if (current != displayed || !java.util.Objects.equals(navigation, displayedNavigation)) readout.setText(ForceBreakdownText.format(current) + ContactDiagnosticsText.format(inspection.get()) + (navigation == null ? "" : NavigationText.format(navigation)));
+        if (current == null) {
+            readout.setText("No observed body in the current publication.");
+        }
+        else if (current != displayed || !java.util.Objects.equals(navigation, displayedNavigation)) {
+            readout.setText(ForceBreakdownText.format(current) + ContactDiagnosticsText.format(inspection.get()) + (navigation == null ? "" : NavigationText.format(navigation)));
+        }
         displayed = current;
         displayedNavigation = navigation;
     }
 
+    /** Finds the current dropdown entry for a persistent entity identity. */
     private Choice bodyChoice(long id) {
         for (Choice choice : bodyChoices) {
-            if (choice.id() == id) return choice;
+            if (choice.id() == id) {
+                return choice;
+            }
         }
         return null;
     }
 
+    /** Prevents stale selections from changing inspection after a publication replaces the entity set. */
     private boolean hasBody(long id) {
         for (EntitySnapshot entity : inspection.getEntities()) {
-            if (entity.identity().id() == id) return true;
+            if (entity.identity().id() == id) {
+                return true;
+            }
         }
         return false;
     }
 
+    /** Applies an observed-body selection only while the identity remains in the latest publication. */
     private void selectObserved(Choice choice) {
-        if (hasBody(choice.id())) inspection.observe(choice.id());
+        if (hasBody(choice.id())) {
+            inspection.observe(choice.id());
+        }
     }
 
+    /** Applies automatic, universe, or explicit-body reference selection from the dropdown value. */
     private void selectReference(Choice choice) {
         switch (choice.mode()) {
             case AUTOMATIC -> inspection.relativeToNearest();
             case UNIVERSE -> inspection.relativeToUniverse();
             case BODY -> {
-                if (hasBody(choice.id())) inspection.relativeTo(choice.id());
+                if (hasBody(choice.id())) {
+                    inspection.relativeTo(choice.id());
+                }
             }
         }
     }
 
+    /** Closes the observed-body popup after a selection-dependent action. */
     private void closeObserved() { observed.close(); }
+    /** Closes the reference-body popup after a selection-dependent action. */
     private void closeReference() { reference.close(); }
+
+    /** Changes velocity axes and closes open menus so the readout reflects one stable selection. */
     private void selectVelocityRepresentation(RepresentationChoice choice) {
         inspection.setVelocityRepresentation(choice.representation());
         closeObserved();
         closeReference();
     }
 
+    /** Updates diagnostic detail visibility and recomputes the expanded panel layout. */
     private void setDetails(boolean enabled) {
         inspection.setDetailedForcesEnabled(enabled);
         closeObserved();
@@ -160,6 +183,7 @@ public final class InspectionPanel extends Panel {
         layout();
     }
 
+    /** Copies the current immutable readout when desktop clipboard access is available. */
     private void copyReadout() {
         try {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(readout.getText()), null);
@@ -198,6 +222,7 @@ public final class InspectionPanel extends Panel {
         }
     }
 
+    /** Places controls and readout rows for the compact or expanded panel state. */
     private void layout() {
         boolean expanded = details.isSelected();
         int preferredWidth = expanded ? Math.min(760, Math.max(280, viewportWidth - 370)) : 280;
@@ -225,6 +250,7 @@ public final class InspectionPanel extends Panel {
         readout.setBounds(x, 280, contentWidth, expanded ? Math.max(0, LEFT + height - INSET - 280) : 0);
     }
 
+    /** Clips one row to the visible panel bottom. */
     private double rowHeight(int top) {
         return Math.max(0, Math.min(24, y() + height() - top));
     }

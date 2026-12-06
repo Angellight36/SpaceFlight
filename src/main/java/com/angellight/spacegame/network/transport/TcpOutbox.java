@@ -13,7 +13,9 @@ final class TcpOutbox {
     TcpOutbox(int capacity) { this.capacity = capacity; }
 
     synchronized boolean offer(byte[] encoded, long now) {
-        if (closed || reliable.size() >= capacity) return false;
+        if (closed || reliable.size() >= capacity) {
+            return false;
+        }
         reliable.addLast(new Frame(encoded, now, false));
         noteOffer();
         return true;
@@ -21,7 +23,9 @@ final class TcpOutbox {
 
     /** Returns whether the new snapshot displaced one that the writer had not yet claimed. */
     synchronized boolean offerLatest(byte[] encoded, long now) {
-        if (closed) return false;
+        if (closed) {
+            return false;
+        }
         boolean superseded = latest != null;
         latest = new Frame(encoded, now, true);
         noteOffer();
@@ -36,8 +40,12 @@ final class TcpOutbox {
     /** Claims a frame for immediate writing. Accepted reliable frames retain FIFO order. */
     synchronized Frame take() throws InterruptedException {
         while (!closed && size() == 0) wait();
-        if (closed) return null;
-        if (!reliable.isEmpty()) return reliable.removeFirst();
+        if (closed) {
+            return null;
+        }
+        if (!reliable.isEmpty()) {
+            return reliable.removeFirst();
+        }
         Frame frame = latest;
         latest = null;
         return frame;

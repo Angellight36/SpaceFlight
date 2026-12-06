@@ -81,7 +81,9 @@ class GameLoopContactTest {
 
         private PhysicalBody findPlanet() {
             for (PhysicalBody body : physics.bodies) {
-                if (body.getMass() == 1e21) return body;
+                if (body.getMass() == 1e21) {
+                    return body;
+                }
             }
             throw new AssertionError("The starter planet must be registered");
         }

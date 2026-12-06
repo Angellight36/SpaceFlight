@@ -12,8 +12,12 @@ public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long 
 
     public SpaceShipIntentPacket {
         Objects.requireNonNull(intent, "intent");
-        if (sequence < 0) throw new IllegalArgumentException("Intent sequence must be nonnegative");
-        if (spacecraftId < -1) throw new IllegalArgumentException("Invalid spacecraft ID");
+        if (sequence < 0) {
+            throw new IllegalArgumentException("Intent sequence must be nonnegative");
+        }
+        if (spacecraftId < -1) {
+            throw new IllegalArgumentException("Invalid spacecraft ID");
+        }
     }
 
     public SpaceShipIntentPacket(SpaceShipIntent intent) {
@@ -32,8 +36,12 @@ public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long 
             data.put("Power", packet.intent().power());
             data.put("DesiredHeading", packet.intent().desiredHeadingRadians());
             data.put("HeadingReferenceAngularVelocity", packet.intent().headingReferenceAngularVelocity());
-            if (packet.sequence() != 0) data.put("Sequence", packet.sequence());
-            if (packet.spacecraftId() >= 0) data.put("SpacecraftID", packet.spacecraftId());
+            if (packet.sequence() != 0) {
+                data.put("Sequence", packet.sequence());
+            }
+            if (packet.spacecraftId() >= 0) {
+                data.put("SpacecraftID", packet.spacecraftId());
+            }
             return data;
         }
 
@@ -41,7 +49,9 @@ public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long 
         public SpaceShipIntentPacket deserialize(DataNode data) {
             DataNode sequence = data.children().get("Sequence");
             DataNode craft = data.children().get("SpacecraftID");
-            if (data.children().containsKey("Force") || data.children().containsKey("Offset")) throw new IllegalArgumentException("Ship intent cannot contain force or offset");
+            if (data.children().containsKey("Force") || data.children().containsKey("Offset")) {
+                throw new IllegalArgumentException("Ship intent cannot contain force or offset");
+            }
             return new SpaceShipIntentPacket(new SpaceShipIntent(data.get("Power").asDouble(), data.get("DesiredHeading").asDouble(), data.get("HeadingReferenceAngularVelocity").asDouble()), sequence == null ? 0 : sequence.asLong(), craft == null ? -1 : craft.asLong());
         }
     }

@@ -21,7 +21,9 @@ final class NavigationText {
         text.append("Target-surface intersection time s: ").append(number(value.timeToSurfaceIntersection())).append('\n');
         text.append("Ideal brake distance m: ").append(number(value.idealBrakingDistance())).append(" | time s: ").append(number(value.idealBrakingTime())).append('\n');
         text.append("Turn-and-brake estimate m: ").append(number(value.turnAndBrakeDistance())).append(" (no thrust while turning; gravity and target acceleration ignored)\n");
-        if (value.brakingWarning()) text.append("WARNING: predicted turn-and-brake distance reaches current surface clearance.\n");
+        if (value.brakingWarning()) {
+            text.append("WARNING: predicted turn-and-brake distance reaches current surface clearance.\n");
+        }
         return text.toString();
     }
 

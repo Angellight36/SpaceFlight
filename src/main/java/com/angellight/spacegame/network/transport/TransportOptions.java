@@ -5,7 +5,9 @@ public record TransportOptions(int maxPayloadBytes, boolean logPackets, boolean 
     public static final TransportOptions DEFAULT = new TransportOptions(1024 * 1024, false);
 
     public TransportOptions {
-        if (maxPayloadBytes < 1) throw new IllegalArgumentException("Maximum payload bytes must be positive");
+        if (maxPayloadBytes < 1) {
+            throw new IllegalArgumentException("Maximum payload bytes must be positive");
+        }
     }
 
     public TransportOptions(int maxPayloadBytes, boolean logPackets) {

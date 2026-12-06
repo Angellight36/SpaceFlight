@@ -16,10 +16,16 @@ public final class StarterMaterials {
     /** Applies the appropriate starter material to a newly generated celestial surface. */
     public static void configure(CelestialBody body) {
         Collider collider = body.physicalBody.getCollider();
-        if (collider == null) return;
+        if (collider == null) {
+            return;
+        }
         collider.setFriction(0.6, 0.4);
-        if (body.getKind() == CelestialBody.Kind.STAR) collider.setMaterial(CollisionMaterial.RIGID);
-        else collider.setMaterial(new CollisionMaterial(CELESTIAL_STIFFNESS, CELESTIAL_DAMPING, Math.min(collider.getRadius() * MAX_RADIUS_FRACTION, MAX_CELESTIAL_COMPRESSION), false, 0.2));
+        if (body.getKind() == CelestialBody.Kind.STAR) {
+            collider.setMaterial(CollisionMaterial.RIGID);
+        }
+        else {
+            collider.setMaterial(new CollisionMaterial(CELESTIAL_STIFFNESS, CELESTIAL_DAMPING, Math.min(collider.getRadius() * MAX_RADIUS_FRACTION, MAX_CELESTIAL_COMPRESSION), false, 0.2));
+        }
     }
 
     /** Gives celestial bodies disk inertia and starts planets and moons with one-day angular momentum. */

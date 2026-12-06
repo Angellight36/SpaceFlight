@@ -59,7 +59,9 @@ class PlanetTextureRendererTest {
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
                 int pixel = image.getRGB(x, y);
-                if (pixel != Color.BLACK.getRGB() && pixel != Color.BLUE.getRGB()) count++;
+                if (pixel != Color.BLACK.getRGB() && pixel != Color.BLUE.getRGB()) {
+                    count++;
+                }
             }
         }
         return count;

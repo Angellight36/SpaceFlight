@@ -58,6 +58,7 @@ final class CollisionDiagnostics {
         recordTransfer(pair.b(), pair.a(), x, y, normalLoss, frictionLoss);
     }
 
+    /** Merges the latest active and recently observed contacts into immutable per-body snapshots. */
     Map<Long, CollisionSnapshot> capture(PhysicsRegistry registry, List<Geometry> active) {
         Map<Long, List<CollisionSnapshot.Contact>> contacts = new HashMap<>();
         var activePairs = new HashSet<Pair>();
@@ -66,14 +67,20 @@ final class CollisionDiagnostics {
             add(contacts, geometry, samples.get(geometry.pair()), true);
         }
         for (Sample sample : samples.values()) {
-            if (!sample.hasMeasurement(forcePass)) continue;
-            if (!activePairs.contains(sample.geometry.pair())) add(contacts, sample.geometry, sample, false);
+            if (!sample.hasMeasurement(forcePass)) {
+                continue;
+            }
+            if (!activePairs.contains(sample.geometry.pair())) {
+                add(contacts, sample.geometry, sample, false);
+            }
         }
 
         Map<Long, CollisionSnapshot> results = new HashMap<>();
         for (PhysicalBody body : registry.bodies) {
             Collider collider = body.getCollider();
-            if (collider == null) continue;
+            if (collider == null) {
+                continue;
+            }
             long id = body.getID();
             List<CollisionSnapshot.Contact> bodyContacts = contacts.getOrDefault(id, List.of());
             double elastic = 0;
@@ -90,7 +97,9 @@ final class CollisionDiagnostics {
             Optional<MaterialFailure> failure = Optional.ofNullable(failures.get(id));
             Optional<CollisionSnapshot.RigidTransfer> lastTransfer = Optional.empty();
             Transfer transfer = transfers.get(id);
-            if (transfer != null) lastTransfer = Optional.of(transfer.snapshot());
+            if (transfer != null) {
+                lastTransfer = Optional.of(transfer.snapshot());
+            }
             results.put(id, new CollisionSnapshot(collider.getRadius(), collider.getMaterial().maxCompression(), collider.isFailed(), energy(kinetic), energy(elastic), bodyContacts, failure, lastTransfer));
         }
         failures.keySet().retainAll(results.keySet());
@@ -98,6 +107,7 @@ final class CollisionDiagnostics {
         return Map.copyOf(results);
     }
 
+    /** Retains the most recent rigid momentum transfer for one body until the next capture. */
     private void recordTransfer(long body, long other, double x, double y, double normalLoss, double frictionLoss) {
         Transfer last = transfers.get(body);
         if (last == null) {
@@ -111,6 +121,7 @@ final class CollisionDiagnostics {
         last.frictionLoss = frictionLoss;
     }
 
+    /** Returns or creates the mutable accumulator associated with one persistent body pair. */
     private Sample sample(Geometry geometry) {
         Pair pair = geometry.pair();
         Sample sample = samples.get(pair);
@@ -122,8 +133,11 @@ final class CollisionDiagnostics {
         return sample;
     }
 
+    /** Creates mirrored contact observations so each body's normal and force point outward from itself. */
     private void add(Map<Long, List<CollisionSnapshot.Contact>> contacts, Geometry geometry, Sample sample, boolean active) {
-        if (sample == null) sample = new Sample();
+        if (sample == null) {
+            sample = new Sample();
+        }
         double fx = sample.forcePass == forcePass ? sample.forceX : 0;
         double fy = sample.forcePass == forcePass ? sample.forceY : 0;
         double nx = geometry.nx();
@@ -134,6 +148,7 @@ final class CollisionDiagnostics {
         add(contacts, b, new CollisionSnapshot.Contact(a, active, new SnapshotVector(geometry.pointBX(), geometry.pointBY()), new SnapshotVector(-nx, -ny), geometry.compressionB(), geometry.compressionA(), new SnapshotVector(fx, fy), new SnapshotVector(sample.impulseX, sample.impulseY), energy(sample.dampingLoss), energy(sample.frictionLoss), energy(sample.normalLoss)));
     }
 
+    /** Appends one contact to the owning body's grouped diagnostic list. */
     private static void add(Map<Long, List<CollisionSnapshot.Contact>> contacts, long body, CollisionSnapshot.Contact contact) {
         List<CollisionSnapshot.Contact> list = contacts.get(body);
         if (list == null) {
@@ -143,6 +158,7 @@ final class CollisionDiagnostics {
         list.add(contact);
     }
 
+    /** Omits non-finite energies and prevents roundoff-sized negative losses from leaking into reports. */
     private static OptionalDouble energy(double value) {
         return Double.isFinite(value) ? OptionalDouble.of(Math.max(0, value)) : OptionalDouble.empty();
     }

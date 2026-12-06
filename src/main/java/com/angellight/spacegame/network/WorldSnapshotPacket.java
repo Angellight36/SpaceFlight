@@ -25,18 +25,26 @@ public record WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> 
         if (context.update() < 0 || !Double.isFinite(context.simulationSeconds()) || context.simulationSeconds() < 0) {
             throw new IllegalArgumentException("Snapshot update and simulation seconds must be finite and nonnegative");
         }
-        if (!Float.isFinite(context.timeAcceleration()) || context.timeAcceleration() < 0) throw new IllegalArgumentException("Snapshot time acceleration must be finite and nonnegative");
+        if (!Float.isFinite(context.timeAcceleration()) || context.timeAcceleration() < 0) {
+            throw new IllegalArgumentException("Snapshot time acceleration must be finite and nonnegative");
+        }
         Objects.requireNonNull(context.environment(), "environment");
         entities = List.copyOf(entities);
         Set<Long> ids = new HashSet<>();
         for (EntitySnapshot entity : entities) {
-            if (!context.equals(entity.context())) throw new IllegalArgumentException("Entity snapshot context does not match the world snapshot");
+            if (!context.equals(entity.context())) {
+                throw new IllegalArgumentException("Entity snapshot context does not match the world snapshot");
+            }
             long id = entity.identity().id();
-            if (id < 0 || !ids.add(id)) throw new IllegalArgumentException("Invalid or duplicate entity snapshot ID: " + id);
+            if (id < 0 || !ids.add(id)) {
+                throw new IllegalArgumentException("Invalid or duplicate entity snapshot ID: " + id);
+            }
         }
         appliedIntents = Map.copyOf(appliedIntents);
         for (var entry : appliedIntents.entrySet()) {
-            if (!ids.contains(entry.getKey()) || entry.getValue() < 1) throw new IllegalArgumentException("Invalid snapshot intent acknowledgement");
+            if (!ids.contains(entry.getKey()) || entry.getValue() < 1) {
+                throw new IllegalArgumentException("Invalid snapshot intent acknowledgement");
+            }
         }
     }
 
@@ -56,7 +64,9 @@ public record WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> 
         public SerializationBuffer serialize(WorldSnapshotPacket packet) {
             SerializationBuffer data = new SerializationBuffer();
             data.put("Context", SnapshotCodecs.CONTEXT.serialize(packet.context()));
-            if (packet.producedNanos() != null) data.put("ProducedNanos", packet.producedNanos());
+            if (packet.producedNanos() != null) {
+                data.put("ProducedNanos", packet.producedNanos());
+            }
             SerializationBuffer entities = new SerializationBuffer();
             for (int index = 0; index < packet.entities().size(); index++) {
                 entities.put("Entry" + index, SnapshotCodecs.serializeEntity(packet.entities().get(index)));

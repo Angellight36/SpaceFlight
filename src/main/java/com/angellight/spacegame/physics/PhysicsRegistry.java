@@ -51,11 +51,17 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
 
         /** Includes additional entity-owned bodies even if they are not currently registered. */
         public SerializationBuffer serialize(PhysicsRegistry registry, Iterable<PhysicalBody> definitions) {
-            if (registry.getClass() != PhysicsRegistry.class) throw new IllegalArgumentException("Unsupported PhysicsRegistry subtype: " + registry.getClass().getName());
+            if (registry.getClass() != PhysicsRegistry.class) {
+                throw new IllegalArgumentException("Unsupported PhysicsRegistry subtype: " + registry.getClass().getName());
+            }
             List<PhysicalBody> supported = new ArrayList<>();
             for (PhysicalBody body : definitions) {
-                if (body.getClass() != PhysicalBody.class) throw new IllegalArgumentException("Unsupported PhysicalBody subtype in a GameState: " + body.getClass().getName());
-                if (body.getIdentification() != registry.identification) throw new IllegalArgumentException("Physical body uses a different IDGenerator");
+                if (body.getClass() != PhysicalBody.class) {
+                    throw new IllegalArgumentException("Unsupported PhysicalBody subtype in a GameState: " + body.getClass().getName());
+                }
+                if (body.getIdentification() != registry.identification) {
+                    throw new IllegalArgumentException("Physical body uses a different IDGenerator");
+                }
                 supported.add(body);
             }
             SerializationBuffer data = new SerializationBuffer();
@@ -76,7 +82,9 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
             for (DataNode body : data.get("Bodies").entries()) body.asObject(PhysicalBody.class);
             for (DataNode member : data.get("Members").entries()) {
                 PhysicalBody body = data.context().require(member.asLong(), PhysicalBody.class);
-                if (!registry.bodies.add(body)) throw new IllegalArgumentException("Duplicate physical registry member: " + body.getID());
+                if (!registry.bodies.add(body)) {
+                    throw new IllegalArgumentException("Duplicate physical registry member: " + body.getID());
+                }
             }
             return registry;
         }
@@ -152,12 +160,14 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
         }
     }
 
+    /** Rejects intervals that could not advance finite state in the registry integrator. */
     private void requireValidTimestep(double secondsPerStep) {
         if (!Double.isFinite(secondsPerStep) || secondsPerStep <= 0) {
             throw new IllegalArgumentException("Timestep must be positive and finite");
         }
     }
 
+    /** Orders parent frames before children so captured inertial state is re-expressed consistently. */
     private static <T extends BodyUpdate> void sortByFrameDepth(List<T> updates) {
         for (int i = 1; i < updates.size(); i++) {
             T value = updates.get(i);

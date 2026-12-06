@@ -48,7 +48,9 @@ abstract class QueuedTransport implements Transport {
     // The caller holds the endpoint lock and has validated the payload.
     final boolean enqueue(long connectionId, String payload, byte[] encoded) {
         Link link = peers.get(connectionId);
-        if (link == null) return false;
+        if (link == null) {
+            return false;
+        }
         if (!link.enqueue(payload, encoded)) {
             rejectedSends++;
             return false;
@@ -80,8 +82,12 @@ abstract class QueuedTransport implements Transport {
         synchronized (lock) {
             for (long id : connectionIds) {
                 Link link = peers.get(id);
-                if (link == null) continue;
-                if (link.replaceLatest(payload, encoded)) snapshotsSuperseded.incrementAndGet();
+                if (link == null) {
+                    continue;
+                }
+                if (link.replaceLatest(payload, encoded)) {
+                    snapshotsSuperseded.incrementAndGet();
+                }
                 log("Offered latest snapshot", id, payload);
             }
         }
@@ -90,7 +96,9 @@ abstract class QueuedTransport implements Transport {
     final void receive(long id, String payload, int length) {
         long receivedNanos = System.nanoTime();
         synchronized (lock) {
-            if (!peers.containsKey(id)) return;
+            if (!peers.containsKey(id)) {
+                return;
+            }
             recordMessage(new TransportEvent.Message(id, payload, length, receivedNanos));
         }
     }
@@ -145,7 +153,9 @@ abstract class QueuedTransport implements Transport {
     final boolean disconnect(long id, String reason) {
         synchronized (lock) {
             Link link = peers.remove(id);
-            if (link == null) return false;
+            if (link == null) {
+                return false;
+            }
             link.close();
             addEvent(new TransportEvent.Disconnected(id, reason));
             return true;
@@ -155,7 +165,9 @@ abstract class QueuedTransport implements Transport {
     @Override
     public final void close() {
         synchronized (lock) {
-            if (closed) return;
+            if (closed) {
+                return;
+            }
             closed = true;
             closeListener();
             for (long id : new ArrayList<>(peers.keySet())) disconnect(id, "Transport closed");
@@ -165,7 +177,9 @@ abstract class QueuedTransport implements Transport {
     void closeListener() { }
 
     private void log(String direction, long id, String payload) {
-        if (options.logPackets()) LOGGER.log(System.Logger.Level.INFO, direction + " connection " + id + ": " + payload);
+        if (options.logPackets()) {
+            LOGGER.log(System.Logger.Level.INFO, direction + " connection " + id + ": " + payload);
+        }
     }
 
     interface Link {

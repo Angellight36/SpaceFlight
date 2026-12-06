@@ -49,7 +49,9 @@ public final class SaveStorage {
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(saveDirectory)) {
             for (Path entry : entries) {
                 String name = entry.getFileName().toString();
-                if (isValidFilename(name) && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) names.add(name);
+                if (isValidFilename(name) && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    names.add(name);
+                }
             }
         } catch (DirectoryIteratorException error) {
             throw error.getCause();
@@ -75,6 +77,7 @@ public final class SaveStorage {
         write(filename, state, false);
     }
 
+    /** Writes to a sibling temporary file and only then atomically replaces the requested save. */
     private void write(String filename, GameState state, boolean replace) throws IOException {
         Path destination = resolveFilename(filename);
         SerializationBuffer data = new SerializationBuffer();
@@ -93,8 +96,12 @@ public final class SaveStorage {
         Path temporary = Files.createTempFile(saveDirectory, ".spaceflight-write-", ".tmp");
         try {
             Files.writeString(temporary, text, StandardCharsets.UTF_8);
-            if (replace) Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            else Files.move(temporary, destination);
+            if (replace) {
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            }
+            else {
+                Files.move(temporary, destination);
+            }
         } catch (IOException | RuntimeException failure) {
             try {
                 Files.deleteIfExists(temporary);
@@ -127,26 +134,40 @@ public final class SaveStorage {
         }
     }
 
+    /** Resolves a validated single filename beneath the configured save directory. */
     private Path resolveFilename(String filename) {
-        if (!isValidFilename(filename)) throw new IllegalArgumentException("Invalid save filename: " + filename);
+        if (!isValidFilename(filename)) {
+            throw new IllegalArgumentException("Invalid save filename: " + filename);
+        }
         return saveDirectory.resolve(filename);
     }
 
+    /** Rejects blank, reserved, path-containing, or otherwise unsafe save names. */
     private static boolean isValidFilename(String filename) {
-        if (filename == null || !FILENAME.matcher(filename).matches()) return false;
-        if (filename.endsWith(".") || filename.endsWith(" ")) return false;
+        if (filename == null || !FILENAME.matcher(filename).matches()) {
+            return false;
+        }
+        if (filename.endsWith(".") || filename.endsWith(" ")) {
+            return false;
+        }
         int dot = filename.indexOf('.');
         String stem = dot < 0 ? filename : filename.substring(0, dot).stripTrailing();
         return !DEVICE_NAME.matcher(stem).matches();
     }
 
+    /** Creates the configured directory when absent and rejects a non-directory path. */
     private void requireDirectory() throws IOException {
         BasicFileAttributes attributes = Files.readAttributes(saveDirectory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!attributes.isDirectory()) throw new FileSystemException(saveDirectory.toString(), null, "Save path must be a directory");
+        if (!attributes.isDirectory()) {
+            throw new FileSystemException(saveDirectory.toString(), null, "Save path must be a directory");
+        }
     }
 
+    /** Rejects directories and other non-regular entries where a save file is expected. */
     private static void requireRegularFile(Path file) throws IOException {
         BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!attributes.isRegularFile()) throw new FileSystemException(file.toString(), null, "Save path must be a regular file");
+        if (!attributes.isRegularFile()) {
+            throw new FileSystemException(file.toString(), null, "Save path must be a regular file");
+        }
     }
 }

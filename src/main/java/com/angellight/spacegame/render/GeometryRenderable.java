@@ -44,7 +44,9 @@ public final class GeometryRenderable implements Renderable, CameraOrientationTa
             bounds.setWidth(size * 2);
             bounds.setHeight(size * 2);
         }
-        if (visual == null || visual.argb() != replacement.argb()) color = new Color(replacement.argb(), true);
+        if (visual == null || visual.argb() != replacement.argb()) {
+            color = new Color(replacement.argb(), true);
+        }
         visual = replacement;
     }
 
@@ -74,12 +76,16 @@ public final class GeometryRenderable implements Renderable, CameraOrientationTa
             GeometryPainter.fill(graphics, visual.geometry(), x - center.x() * cos + center.y() * sin, y - center.x() * sin - center.y() * cos, cos, sin);
         }
 
-        if (visual.emitters().isEmpty()) return;
+        if (visual.emitters().isEmpty()) {
+            return;
+        }
         graphics.setColor(Color.YELLOW);
         graphics.setStroke(new BasicStroke((float) (1.5 * pixel)));
         double mountScale = distant ? marker / (2 * radius) : 1;
         for (VisualSnapshot.Emitter emitter : visual.emitters()) {
-            if (emitter.throttle() == 0) continue;
+            if (emitter.throttle() == 0) {
+                continue;
+            }
             double mountX = mountScale * (emitter.mount().x() * cos - emitter.mount().y() * sin);
             double mountY = mountScale * (emitter.mount().x() * sin + emitter.mount().y() * cos);
             double directionX = emitter.direction().x() * cos - emitter.direction().y() * sin;

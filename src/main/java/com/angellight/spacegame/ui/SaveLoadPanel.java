@@ -49,12 +49,14 @@ public final class SaveLoadPanel extends Panel {
         refresh();
     }
 
+    /** Selects one save and clears any pending overwrite confirmation. */
     private void select(String filename) {
         selected = filename;
         cancelOverwrite();
         status.setText("Selected " + filename);
     }
 
+    /** Refreshes the visible save list and converts storage failures into panel status text. */
     private void refresh() {
         files.close();
         cancelOverwrite();
@@ -68,18 +70,23 @@ public final class SaveLoadPanel extends Panel {
         }
     }
 
+    /** Reloads filenames while retaining the selection only if that save still exists. */
     private List<String> refreshFiles() throws IOException {
         List<String> names = saves.listSaves();
-        if (selected != null && !names.contains(selected)) selected = null;
+        if (selected != null && !names.contains(selected)) {
+            selected = null;
+        }
         setFiles(names);
         return names;
     }
 
+    /** Updates the dropdown caption and its current filename selection. */
     private void setFiles(List<String> names) {
         files.setEmptyCaption(names.isEmpty() ? "No save files" : "Select a save");
         files.setChoices(names, selected);
     }
 
+    /** Creates a unique timestamped save name before starting an asynchronous save request. */
     private void saveNew() {
         cancelOverwrite();
         // The suffix also distinguishes saves made by different clients at the same time.
@@ -87,8 +94,11 @@ public final class SaveLoadPanel extends Panel {
         save(filename, false);
     }
 
+    /** Requires a second explicit activation before replacing the selected save. */
     private void overwriteSelected() {
-        if (pending != null) return;
+        if (pending != null) {
+            return;
+        }
         if (selected == null) {
             status.setText("Select a save to overwrite.");
             return;
@@ -103,13 +113,17 @@ public final class SaveLoadPanel extends Panel {
         save(selected, true);
     }
 
+    /** Starts one save request and disables further file operations until it completes. */
     private void save(String filename, boolean replace) {
-        if (pending != null) return;
+        if (pending != null) {
+            return;
+        }
         files.close();
         pending = new PendingOperation(filename, false, saves.save(filename, replace));
         status.setText("Saving " + filename);
     }
 
+    /** Publishes successful completion and refreshes the visible files without hiding refresh errors. */
     private void reportSaved(String filename) {
         selected = filename;
         status.setText("Saved " + filename);
@@ -120,8 +134,11 @@ public final class SaveLoadPanel extends Panel {
         }
     }
 
+    /** Starts a load request for the current filename; completion is reported from the UI update. */
     private void loadSelected() {
-        if (pending != null) return;
+        if (pending != null) {
+            return;
+        }
         files.close();
         cancelOverwrite();
         if (selected == null) {
@@ -134,13 +151,19 @@ public final class SaveLoadPanel extends Panel {
 
     @Override
     public void prepareFrame() {
-        if (pending == null || !pending.result().isDone()) return;
+        if (pending == null || !pending.result().isDone()) {
+            return;
+        }
         PendingOperation operation = pending;
         pending = null;
         try {
             operation.result().join();
-            if (operation.load()) status.setText("Loaded " + operation.filename());
-            else reportSaved(operation.filename());
+            if (operation.load()) {
+                status.setText("Loaded " + operation.filename());
+            }
+            else {
+                reportSaved(operation.filename());
+            }
         } catch (CompletionException failure) {
             reportFailure((operation.load() ? "Could not load " : "Could not save ") + operation.filename(), failure.getCause());
         }
@@ -157,16 +180,22 @@ public final class SaveLoadPanel extends Panel {
         cancelOverwrite();
     }
 
+    /** Clears the two-step overwrite state when selection or pointer interaction changes. */
     private void cancelOverwrite() {
-        if (confirmedFilename == null) return;
+        if (confirmedFilename == null) {
+            return;
+        }
         confirmedFilename = null;
         overwrite.setCaption("Overwrite");
         status.setText("Overwrite cancelled.");
     }
 
+    /** Shows an operation and its most useful available failure detail in the panel. */
     private void reportFailure(String operation, Throwable failure) {
         String cause = failure.getMessage();
-        if (cause == null || cause.isBlank()) cause = failure.getClass().getSimpleName();
+        if (cause == null || cause.isBlank()) {
+            cause = failure.getClass().getSimpleName();
+        }
         status.setText(operation + ". " + cause);
     }
 
@@ -183,6 +212,7 @@ public final class SaveLoadPanel extends Panel {
         Label.drawIn(graphics, "Save games", x() + INSET, y() + 4, width() - 2 * INSET, 20);
     }
 
+    /** Recomputes child bounds from the current viewport and clamps every row to panel height. */
     private void layout(int viewportWidth, int viewportHeight) {
         int width = Math.max(0, Math.min(346, (viewportWidth - 3 * MARGIN) / 2));
         setBounds(viewportWidth - width - MARGIN, MARGIN, width, Math.min(174, viewportHeight - 2 * MARGIN));
@@ -199,6 +229,7 @@ public final class SaveLoadPanel extends Panel {
         layoutButton(refresh, left + 3 * (buttonWidth + 4), buttonWidth);
     }
 
+    /** Applies the shared button row geometry and hides buttons with no available width. */
     private void layoutButton(ActionButton button, double left, double width) {
         double height = rowHeight(90, 24);
         button.setPosition(left, y() + 90);
@@ -206,6 +237,7 @@ public final class SaveLoadPanel extends Panel {
         button.setVisible(width > 0 && height > 0);
     }
 
+    /** Returns the portion of a fixed-height row that fits within the panel. */
     private double rowHeight(int offset, int height) {
         return Math.max(0, Math.min(height, height() - offset));
     }

@@ -21,10 +21,14 @@ public final class OrbitalTimestepBenchmark {
     public static void main(String[] args) {
         int seconds = args.length == 0 ? 1 : Integer.parseInt(args[0]);
         int maximum = args.length < 2 ? 1000 : Integer.parseInt(args[1]);
-        if (seconds < 1 || maximum < 1) throw new IllegalArgumentException("Duration and maximum subdivisions must be positive");
+        if (seconds < 1 || maximum < 1) {
+            throw new IllegalArgumentException("Duration and maximum subdivisions must be positive");
+        }
         int updates = Math.multiplyExact(seconds, OUTER_UPDATES);
         List<Result> results = new ArrayList<>();
-        for (int substeps : new int[] {1, 4, 10, 20, 100, 1000}) if (substeps <= maximum) results.add(run(substeps, updates));
+        for (int substeps : new int[] {1, 4, 10, 20, 100, 1000}) if (substeps <= maximum) {
+            results.add(run(substeps, updates));
+        }
         Result reference = results.get(results.size() - 1);
         System.out.println("substeps elapsed_ms updates_per_second max_position_error_m max_velocity_error_m relative_energy_drift relative_momentum_error");
         for (Result result : results) {

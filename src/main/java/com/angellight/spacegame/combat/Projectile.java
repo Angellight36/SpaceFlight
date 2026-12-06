@@ -31,8 +31,12 @@ public final class Projectile implements Identification, Storable<Projectile> {
     private Projectile(IDGenerator identification, PhysicsRegistry registry, long id, PhysicalBody physicalBody, double ageSeconds) {
         Objects.requireNonNull(identification, "identification");
         Objects.requireNonNull(registry, "registry");
-        if (registry.getIdentification() != identification || physicalBody.getIdentification() != identification) throw new IllegalArgumentException("Projectile, body and registry must share an IDGenerator");
-        if (!Double.isFinite(ageSeconds) || ageSeconds < 0) throw new IllegalArgumentException("Projectile age must be finite and nonnegative");
+        if (registry.getIdentification() != identification || physicalBody.getIdentification() != identification) {
+            throw new IllegalArgumentException("Projectile, body and registry must share an IDGenerator");
+        }
+        if (!Double.isFinite(ageSeconds) || ageSeconds < 0) {
+            throw new IllegalArgumentException("Projectile age must be finite and nonnegative");
+        }
         this.id = id;
         this.physicsRegistry = registry;
         this.physicalBody = Objects.requireNonNull(physicalBody, "physicalBody");
@@ -44,7 +48,9 @@ public final class Projectile implements Identification, Storable<Projectile> {
     public PhysicalBody getPhysicalBody() { return physicalBody; }
     public double getAgeSeconds() { return ageSeconds; }
     public void advanceAge(double seconds) {
-        if (!Double.isFinite(seconds) || seconds < 0) throw new IllegalArgumentException("Projectile age increment must be finite and nonnegative");
+        if (!Double.isFinite(seconds) || seconds < 0) {
+            throw new IllegalArgumentException("Projectile age increment must be finite and nonnegative");
+        }
         ageSeconds += seconds;
     }
     @Override public SerializationCodec<Projectile> getCodec() { return CODEC; }
@@ -67,7 +73,9 @@ public final class Projectile implements Identification, Storable<Projectile> {
             PhysicsRegistry registry = data.context().require(data.get("PhysicsRegistryID").asLong(), PhysicsRegistry.class);
             PhysicalBody body = data.context().require(bodyID, PhysicalBody.class);
             data.context().claimOwnership(bodyID);
-            if (body.getCollider() == null || !(body.getCollider().getGeometry() instanceof Circle)) throw new IllegalArgumentException("Projectile requires a circular collider");
+            if (body.getCollider() == null || !(body.getCollider().getGeometry() instanceof Circle)) {
+                throw new IllegalArgumentException("Projectile requires a circular collider");
+            }
             return data.context().define(id, new Projectile(identification, registry, identification.requireIssued(id), body, data.get("AgeSeconds").asDouble()));
         }
     }

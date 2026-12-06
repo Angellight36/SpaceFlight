@@ -38,7 +38,9 @@ public class UniverseGenerator {
 
         private static void generateContents(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
                 java.util.Objects.requireNonNull(environment, "environment");
-                if (universe.getIdentification() != identification || physicsRegistry.getIdentification() != identification) throw new IllegalArgumentException("Universe and physics registry must share the supplied IDGenerator");
+                if (universe.getIdentification() != identification || physicsRegistry.getIdentification() != identification) {
+                    throw new IllegalArgumentException("Universe and physics registry must share the supplied IDGenerator");
+                }
                 if (environment == SimulationEnvironment.EMPTY_SPACE || environment == SimulationEnvironment.COMBAT_TEST) {
                         return;
                 }

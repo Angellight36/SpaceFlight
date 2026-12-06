@@ -17,7 +17,9 @@ public final class HandshakeTestSupport {
     static long connected(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
-            if (event instanceof TransportEvent.Connected connected) return connected.connectionId();
+            if (event instanceof TransportEvent.Connected connected) {
+                return connected.connectionId();
+            }
         }
         throw new AssertionError("Missing connection event");
     }
@@ -27,7 +29,9 @@ public final class HandshakeTestSupport {
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
             if (event instanceof TransportEvent.Message message) {
                 Packet<?> packet = PacketSerializer.deserialize(message.payload());
-                if (packet instanceof HandshakeChallengePacket challenge) return challenge;
+                if (packet instanceof HandshakeChallengePacket challenge) {
+                    return challenge;
+                }
             }
         }
         throw new AssertionError("Missing handshake challenge");
@@ -59,7 +63,9 @@ public final class HandshakeTestSupport {
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
             if (event instanceof TransportEvent.Message message) {
                 Packet<?> packet = PacketSerializer.deserialize(message.payload());
-                if (packet instanceof PlayerAssignmentPacket assignment) return assignment;
+                if (packet instanceof PlayerAssignmentPacket assignment) {
+                    return assignment;
+                }
             }
         }
         throw new AssertionError("Missing player assignment");
@@ -68,7 +74,9 @@ public final class HandshakeTestSupport {
     static boolean disconnected(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
-            if (event instanceof TransportEvent.Disconnected) return true;
+            if (event instanceof TransportEvent.Disconnected) {
+                return true;
+            }
         }
         return false;
     }

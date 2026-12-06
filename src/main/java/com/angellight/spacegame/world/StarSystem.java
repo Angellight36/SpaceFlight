@@ -33,7 +33,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
     /** Uses only physical registration; a client can bind the existing visual views separately. */
     public StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry) {
         this.identification = Objects.requireNonNull(identification, "identification");
-        if (physicsRegistry.getIdentification() != identification) throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        if (physicsRegistry.getIdentification() != identification) {
+            throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        }
         id = identification.nextID();
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
         this.renderables = null;
@@ -52,7 +54,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
     /** Uses the existing shared registries for bodies spawned into this system. */
     public StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
         this.identification = Objects.requireNonNull(identification, "identification");
-        if (physicsRegistry.getIdentification() != identification) throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        if (physicsRegistry.getIdentification() != identification) {
+            throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        }
         id = identification.nextID();
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry cannot be null");
         this.renderables = Objects.requireNonNull(renderables, "renderables cannot be null");
@@ -60,7 +64,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
 
     private StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry, long id) {
         this.identification = Objects.requireNonNull(identification, "identification");
-        if (physicsRegistry.getIdentification() != identification) throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        if (physicsRegistry.getIdentification() != identification) {
+            throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
+        }
         this.id = identification.requireIssued(id);
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
         this.renderables = null;
@@ -76,7 +82,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
      */
     public CelestialBody spawn(CelestialBody body) {
         Objects.requireNonNull(body, "body cannot be null");
-        if (body.getIdentification() != identification) throw new IllegalArgumentException("Celestial body and system must share an IDGenerator");
+        if (body.getIdentification() != identification) {
+            throw new IllegalArgumentException("Celestial body and system must share an IDGenerator");
+        }
         body.claimSystem(this);
         registeredBodies.add(body);
         physicsRegistry.bodies.add(body.physicalBody);
@@ -106,7 +114,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
     public static final class Codec implements SerializationCodec<StarSystem> {
         @Override
         public SerializationBuffer serialize(StarSystem object) {
-            if (object.getClass() != StarSystem.class) throw new IllegalArgumentException("Unsupported StarSystem subtype: " + object.getClass().getName());
+            if (object.getClass() != StarSystem.class) {
+                throw new IllegalArgumentException("Unsupported StarSystem subtype: " + object.getClass().getName());
+            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", object.id);
             data.put("Bodies", object.registeredBodies);
@@ -123,8 +133,12 @@ public class StarSystem implements Identification, Storable<StarSystem> {
             data.context().define(id, system);
             for (DataNode entry : data.get("Bodies").entries()) {
                 CelestialBody body = entry.asObject(CelestialBody.class);
-                if (body.getStarSystem() != system) throw new IllegalArgumentException("Celestial body's system does not match containing system: " + body.getID());
-                if (!system.registeredBodies.add(body)) throw new IllegalArgumentException("Duplicate system body: " + body.getID());
+                if (body.getStarSystem() != system) {
+                    throw new IllegalArgumentException("Celestial body's system does not match containing system: " + body.getID());
+                }
+                if (!system.registeredBodies.add(body)) {
+                    throw new IllegalArgumentException("Duplicate system body: " + body.getID());
+                }
             }
             return system;
         }

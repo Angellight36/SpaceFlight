@@ -52,9 +52,15 @@ class SerializationParserTest {
     private record Convert(DataNode node, String field, int type) implements org.junit.jupiter.api.function.Executable {
         @Override public void execute() {
             DataNode value = node.get(field);
-            if (type == 1) value.asDouble();
-            if (type == 2) value.asBoolean();
-            if (type == 3) value.asString();
+            if (type == 1) {
+                value.asDouble();
+            }
+            if (type == 2) {
+                value.asBoolean();
+            }
+            if (type == 3) {
+                value.asString();
+            }
         }
     }
 }

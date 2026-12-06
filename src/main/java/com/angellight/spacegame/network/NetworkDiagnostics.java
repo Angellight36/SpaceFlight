@@ -83,7 +83,9 @@ final class NetworkDiagnostics implements UIComponent {
     }
 
     void probe(long connectionId, long now) {
-        if (!visible || (lastProbeAttempt != null && now - lastProbeAttempt < SECOND)) return;
+        if (!visible || (lastProbeAttempt != null && now - lastProbeAttempt < SECOND)) {
+            return;
+        }
         lastProbeAttempt = now;
         PingPacket ping = new PingPacket(probeSequence + 1);
         if (transport.send(connectionId, PacketSerializer.serialize(ping))) {
@@ -99,7 +101,9 @@ final class NetworkDiagnostics implements UIComponent {
 
     void receivedPong(PongPacket response, long receivedNanos) {
         Long sent = pendingProbes.remove(response.sequence());
-        if (sent == null || response.sequence() <= lastProbeAnswered) return;
+        if (sent == null || response.sequence() <= lastProbeAnswered) {
+            return;
+        }
         latestRtt = Math.max(0, receivedNanos - sent);
         lastProbeAnswered = response.sequence();
         if (response.serverNanos() != null && (clockSample == null || latestRtt <= clockSample.roundTrip() || receivedNanos - clockSample.received() > 60 * SECOND)) {
@@ -131,11 +135,15 @@ final class NetworkDiagnostics implements UIComponent {
     }
 
     void acknowledge(long sequence, long receivedNanos) {
-        if (sequence <= latestAck) return;
+        if (sequence <= latestAck) {
+            return;
+        }
         latestAck = sequence;
         acknowledgedInput = pending.get(sequence);
         pending.keySet().removeIf(new OlderIntent(sequence));
-        if (acknowledgedInput != null) latestAuthoritative = Math.max(0, receivedNanos - acknowledgedInput);
+        if (acknowledgedInput != null) {
+            latestAuthoritative = Math.max(0, receivedNanos - acknowledgedInput);
+        }
     }
 
     void skippedSnapshots(int count) { coalesced += count; }
@@ -145,7 +153,9 @@ final class NetworkDiagnostics implements UIComponent {
         producedNanos = produced;
         appliedReceipt = received;
         applyNanos += completed - start;
-        if (sequence <= appliedAck) return;
+        if (sequence <= appliedAck) {
+            return;
+        }
         appliedAck = sequence;
         paintInput = sequence == latestAck ? acknowledgedInput : null;
         latestAppliedAt = completed;
@@ -153,7 +163,9 @@ final class NetworkDiagnostics implements UIComponent {
 
     void updateRates(long now) {
         long nanos = now - window;
-        if (nanos < SECOND) return;
+        if (nanos < SECOND) {
+            return;
+        }
         double seconds = nanos / 1e9;
         Transport.Statistics current = transport.statistics();
         sentPerSecond = (current.sentBytes() - local.sentBytes()) / seconds;
@@ -190,7 +202,9 @@ final class NetworkDiagnostics implements UIComponent {
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         recordPaint(System.nanoTime());
-        if (!visible) return;
+        if (!visible) {
+            return;
+        }
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             drawing.translate(Math.max(0, (width - 500) / 2), 10);
@@ -208,7 +222,9 @@ final class NetworkDiagnostics implements UIComponent {
             line(drawing, 134, "Client %s", socket(local));
             line(drawing, 150, "Snapshot age ~%s | local since receipt %s", ms(snapshotAge(paintedAt)), ms(receiptAge(paintedAt)));
             line(drawing, 166, "Apply %.1f/s | intents %.1f/s / %.2f KiB/s", rates.applied(), rates.intents(), rates.intentBytesPerSecond() / 1024);
-            if (pong != null) drawServer(drawing, System.nanoTime());
+            if (pong != null) {
+                drawServer(drawing, System.nanoTime());
+            }
         } finally {
             drawing.dispose();
         }
@@ -217,13 +233,16 @@ final class NetworkDiagnostics implements UIComponent {
     void recordPaint(long now) {
         frames++;
         paintedAt = now;
-        if (paintInput == null) return;
+        if (paintInput == null) {
+            return;
+        }
         latestPresentation = Math.max(0, now - paintInput);
         latestPaintDelay = Math.max(0, now - latestAppliedAt);
         lastPaintedSequence = appliedAck;
         paintInput = null;
     }
 
+    /** Renders the latest authoritative telemetry and transport measurements in the HUD panel. */
     private void drawServer(Graphics2D drawing, long now) {
         ServerTelemetry t = pong.telemetry();
         Transport.Statistics s = pong.transport();
@@ -236,25 +255,34 @@ final class NetworkDiagnostics implements UIComponent {
         line(drawing, 278, "Ping dispatch wait %s | last pong %.1f s ago", ms(pong.serverQueueNanos()), (now - latestProbeReceived) / 1e9);
     }
 
+    /** Returns time since the latest snapshot was produced according to the server clock estimate. */
     private long snapshotAge(long now) {
-        if (clockSample == null || producedNanos == null) return -1;
+        if (clockSample == null || producedNanos == null) {
+            return -1;
+        }
         long age = (now - clockSample.localMidpoint()) - (producedNanos - clockSample.server());
         return Math.max(receiptAge(now), age);
     }
 
+    /** Returns time since this client received the newest complete publication. */
     private long receiptAge(long now) {
         return appliedReceipt == null ? -1 : Math.max(0, now - appliedReceipt);
     }
 
+    /** Formats socket buffers and outgoing queue timings for the diagnostics display. */
     private static String socket(Transport.Statistics s) {
-        if (s.sendBufferBytes() == 0) return "in-process or disconnected";
+        if (s.sendBufferBytes() == 0) {
+            return "in-process or disconnected";
+        }
         return String.format(Locale.ROOT, "TCP_NODELAY %s | socket send/receive %d/%d KiB", s.tcpNoDelay(), s.sendBufferBytes() / 1024, s.receiveBufferBytes() / 1024);
     }
 
+    /** Formats a nanosecond measurement as milliseconds with fixed display precision. */
     private static String ms(long nanos) {
         return nanos < 0 ? "--" : String.format(Locale.ROOT, "%.2f ms", nanos / 1e6);
     }
 
+    /** Draws one monospaced diagnostics line at the panel's fixed vertical spacing. */
     private static void line(Graphics2D drawing, int y, String format, Object... args) {
         drawing.drawString(String.format(Locale.ROOT, format, args), 9, y);
     }

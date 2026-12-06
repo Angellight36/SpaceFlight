@@ -134,7 +134,9 @@ class PlayerControlsTest {
             graphics.dispose();
         }
         int coloredPixels = 0;
-        for (int x = 16; x < 130; x++) if ((image.getRGB(x, 20) >>> 24) != 0) coloredPixels++;
+        for (int x = 16; x < 130; x++) if ((image.getRGB(x, 20) >>> 24) != 0) {
+            coloredPixels++;
+        }
         assertTrue(coloredPixels > 70);
         assertEquals(0, image.getRGB(140, 20) >>> 24);
     }
@@ -156,7 +158,9 @@ class PlayerControlsTest {
                         ship.physicalBody.setAngularVelocity(0.75);
                         Camera camera = new Camera(visuals, new WorldScale(scale));
                         camera.setOrientationRadians(orientation);
-                        if (locked) camera.lockOrientationTo(ship.renderable);
+                        if (locked) {
+                            camera.lockOrientationTo(ship.renderable);
+                        }
                         WorldView view = new WorldView(new Frame(visuals, new UIRegistry(), camera));
                         view.setSize(800, 600);
                         Position press = view.screenToWorld(410, 310);

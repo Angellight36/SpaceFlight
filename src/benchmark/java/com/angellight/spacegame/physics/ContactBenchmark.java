@@ -21,11 +21,15 @@ public final class ContactBenchmark {
         for (int i = 0; i < 6; i++) run("elastic", 0.001);
         System.out.println("case dt elapsed_ms_per_sim_s thread_cpu_ms_per_sim_s momentum_error energy_residual_J speedOrTransfer compression_m failures checks events analytical numerical rejected");
         for (String scenario : new String[] {"sparse", "rigid-rest", "elastic", "damped", "graze", "rest", "limit", "failure", "opposing", "triple", "rotation-only", "compliant-box", "starter-rest"}) {
-            if (args.length > 1 && !scenario.equals(args[1])) continue;
+            if (args.length > 1 && !scenario.equals(args[1])) {
+                continue;
+            }
             boolean desktop = scenario.equals("sparse") || scenario.equals("rigid-rest") || scenario.equals("starter-rest");
             double[] steps = desktop ? new double[] {1.0 / 240000, 0.0002, 0.001, 0.008} : new double[] {0.0002, 0.001, 0.008, 0.06};
             for (double dt : steps) {
-                if (scenario.equals("sparse") && dt == 0.06) continue;
+                if (scenario.equals("sparse") && dt == 0.06) {
+                    continue;
+                }
                 run(scenario, dt);
                 Sample sample = null;
                 long wall = 0;
@@ -47,8 +51,12 @@ public final class ContactBenchmark {
         boolean sparse = scenario.equals("sparse");
         boolean starter = scenario.equals("starter-rest");
         GameState state;
-        if (starter) state = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
-        else state = GameInitializer.createWorld(sparse ? SimulationEnvironment.SOLAR_SYSTEM : SimulationEnvironment.EMPTY_SPACE);
+        if (starter) {
+            state = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
+        }
+        else {
+            state = GameInitializer.createWorld(sparse ? SimulationEnvironment.SOLAR_SYSTEM : SimulationEnvironment.EMPTY_SPACE);
+        }
         PhysicalBody first = null;
         PhysicalBody second = null;
         double duration = 0.24;
@@ -118,7 +126,9 @@ public final class ContactBenchmark {
             }
         }
         GameSimulation simulation = new GameSimulation(state);
-        if (!sparse) simulation.enableCollisionDiagnostics();
+        if (!sparse) {
+            simulation.enableCollisionDiagnostics();
+        }
         double px = momentum(state, true);
         double py = momentum(state, false);
         double initial = energy(state, simulation);
@@ -148,11 +158,19 @@ public final class ContactBenchmark {
                 var b = second.getPosition();
                 speed = Math.hypot(secondVelocity.x - firstVelocity.x + first.getAngularVelocity() * (b.y - a.y), secondVelocity.y - firstVelocity.y - first.getAngularVelocity() * (b.x - a.x));
             }
-            if (scenario.equals("graze")) speed = Math.hypot(secondVelocity.x, secondVelocity.y);
-            if (scenario.equals("opposing") || scenario.equals("triple")) speed = Math.hypot(firstVelocity.x, firstVelocity.y);
+            if (scenario.equals("graze")) {
+                speed = Math.hypot(secondVelocity.x, secondVelocity.y);
+            }
+            if (scenario.equals("opposing") || scenario.equals("triple")) {
+                speed = Math.hypot(firstVelocity.x, firstVelocity.y);
+            }
             var collision = diagnostics.get(first.getID());
-            if (collision != null) for (var contact : collision.contacts()) {
-                if (contact.active() && contact.otherBodyId() == second.getID()) compression = contact.compression() + contact.otherCompression();
+            if (collision != null) {
+                for (var contact : collision.contacts()) {
+                if (contact.active() && contact.otherBodyId() == second.getID()) {
+                    compression = contact.compression() + contact.otherCompression();
+                }
+            }
             }
         }
         double residual = energy(state, simulation) + lost - initial;
@@ -216,7 +234,9 @@ public final class ContactBenchmark {
                 var pa = a.getPosition();
                 var pb = b.getPosition();
                 double distance = Math.hypot(pa.x - pb.x, pa.y - pb.y);
-                if (distance != 0) sum -= Constants.GravitationalConstant * a.getGravitationalMass() * b.getGravitationalMass() / distance;
+                if (distance != 0) {
+                    sum -= Constants.GravitationalConstant * a.getGravitationalMass() * b.getGravitationalMass() / distance;
+                }
             }
         }
         for (var snapshot : simulation.collisionDiagnostics().values()) sum += snapshot.elasticEnergy().orElse(0);

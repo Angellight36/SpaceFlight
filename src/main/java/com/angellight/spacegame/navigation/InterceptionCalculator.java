@@ -15,16 +15,22 @@ public final class InterceptionCalculator {
      * compares the summed ideal delta-v magnitude with thrust acceleration time; it ignores gravity and turn limits.
      */
     public static Optional<InterceptionSolution> calculate(SnapshotVector shipPosition, SnapshotVector shipVelocity, SnapshotVector targetPosition, SnapshotVector targetVelocity, double seconds, double maximumAcceleration, boolean rendezvous) {
-        if (!valid(shipPosition) || !valid(shipVelocity) || !valid(targetPosition) || !valid(targetVelocity) || !Double.isFinite(seconds) || seconds <= 0 || !Double.isFinite(maximumAcceleration) || maximumAcceleration < 0) return Optional.empty();
+        if (!valid(shipPosition) || !valid(shipVelocity) || !valid(targetPosition) || !valid(targetVelocity) || !Double.isFinite(seconds) || seconds <= 0 || !Double.isFinite(maximumAcceleration) || maximumAcceleration < 0) {
+            return Optional.empty();
+        }
         SnapshotVector predicted = new SnapshotVector(targetPosition.x() + targetVelocity.x() * seconds, targetPosition.y() + targetVelocity.y() * seconds);
         SnapshotVector requiredVelocity = new SnapshotVector((predicted.x() - shipPosition.x()) / seconds, (predicted.y() - shipPosition.y()) / seconds);
         SnapshotVector departureDelta = new SnapshotVector(requiredVelocity.x() - shipVelocity.x(), requiredVelocity.y() - shipVelocity.y());
         SnapshotVector arrivalDelta = rendezvous ? new SnapshotVector(targetVelocity.x() - requiredVelocity.x(), targetVelocity.y() - requiredVelocity.y()) : new SnapshotVector(0, 0);
-        if (!valid(predicted) || !valid(requiredVelocity) || !valid(departureDelta) || !valid(arrivalDelta)) return Optional.empty();
+        if (!valid(predicted) || !valid(requiredVelocity) || !valid(departureDelta) || !valid(arrivalDelta)) {
+            return Optional.empty();
+        }
         double initialMagnitude = Math.hypot(departureDelta.x(), departureDelta.y());
         double arrivalMagnitude = Math.hypot(arrivalDelta.x(), arrivalDelta.y());
         double totalDelta = rendezvous ? initialMagnitude + arrivalMagnitude : initialMagnitude;
-        if (!Double.isFinite(totalDelta)) return Optional.empty();
+        if (!Double.isFinite(totalDelta)) {
+            return Optional.empty();
+        }
         double thrustTime = maximumAcceleration > 0 ? totalDelta / maximumAcceleration : totalDelta == 0 ? 0 : Double.POSITIVE_INFINITY;
         OptionalDouble estimate = Double.isFinite(thrustTime) ? OptionalDouble.of(thrustTime) : OptionalDouble.empty();
         SnapshotVector direction = initialMagnitude > 0 ? new SnapshotVector(departureDelta.x() / initialMagnitude, departureDelta.y() / initialMagnitude) : new SnapshotVector(0, 0);

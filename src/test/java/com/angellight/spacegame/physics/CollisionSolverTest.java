@@ -155,7 +155,9 @@ class CollisionSolverTest {
                     scene.physics.updateVelocities(0.1);
                     scene.collisions.resolve();
                     double slip = direction * (ship.getVelocity().y - planet.getVelocity().y);
-                    if (step == 0) assertEquals(0.596, slip, 1e-11);
+                    if (step == 0) {
+                        assertEquals(0.596, slip, 1e-11);
+                    }
                     assertTrue(slip >= -1e-11);
                     assertTrue(slip <= previousSlip + 1e-11);
                     previousSlip = slip;

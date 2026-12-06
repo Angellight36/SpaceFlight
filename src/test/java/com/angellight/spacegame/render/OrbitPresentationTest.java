@@ -140,7 +140,9 @@ class OrbitPresentationTest {
             int colored = 0;
             for (int rgb : image.getRGB(0, 0, 800, 600, null, 0, 800)) {
                 Color color = new Color(rgb);
-                if (speedSquaredFactor < 1 ? color.getRed() > 1.5 * color.getGreen() : color.getGreen() > 1.5 * color.getRed()) colored++;
+                if (speedSquaredFactor < 1 ? color.getRed() > 1.5 * color.getGreen() : color.getGreen() > 1.5 * color.getRed()) {
+                    colored++;
+                }
             }
             assertTrue(colored > 200, "Orbit path must distinguish collision prediction from bound clearance");
         }
@@ -179,7 +181,9 @@ class OrbitPresentationTest {
 
     private static int nonBlack(BufferedImage image, int x, int y, int width, int height) {
         int count = 0;
-        for (int color : image.getRGB(x, y, width, height, null, 0, width)) if (color != Color.BLACK.getRGB()) count++;
+        for (int color : image.getRGB(x, y, width, height, null, 0, width)) if (color != Color.BLACK.getRGB()) {
+            count++;
+        }
         return count;
     }
 

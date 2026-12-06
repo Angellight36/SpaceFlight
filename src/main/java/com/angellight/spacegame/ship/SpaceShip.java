@@ -63,7 +63,9 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         this.id = id;
         this.physicsRegistry = java.util.Objects.requireNonNull(physicsRegistry, "physicsRegistry");
-        if (physicsRegistry.getIdentification() != identification || physicalBody.getIdentification() != identification) throw new IllegalArgumentException("Spacecraft, body and registry must share an IDGenerator");
+        if (physicsRegistry.getIdentification() != identification || physicalBody.getIdentification() != identification) {
+            throw new IllegalArgumentException("Spacecraft, body and registry must share an IDGenerator");
+        }
         this.renderables = renderables;
         this.physicalBody = java.util.Objects.requireNonNull(physicalBody, "physicalBody");
         flightController = new FlightController(controllerConfiguration);
@@ -78,8 +80,9 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** Registers physics and any legacy visual sink. GameState owns authoritative spacecraft membership. */
     public SpaceShip spawn() {
         physicsRegistry.bodies.add(physicalBody);
-        if (renderables != null)
+        if (renderables != null) {
             renderables.add(renderable, true);
+        }
         return this;
     }
 
@@ -163,7 +166,9 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
 
     /** Keeps the failed surface collidable with its current compliance as interim wreckage. */
     public void becomeWreck() {
-        if (wreck) return;
+        if (wreck) {
+            return;
+        }
         physicalBody.getCollider().restoreAsWreck();
         wreck = true;
         clearThrust();
@@ -178,7 +183,9 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     public static final class Codec implements SerializationCodec<SpaceShip> {
         @Override
         public SerializationBuffer serialize(SpaceShip object) {
-            if (object.getClass() != SpaceShip.class) throw new IllegalArgumentException("Unsupported SpaceShip subtype: " + object.getClass().getName());
+            if (object.getClass() != SpaceShip.class) {
+                throw new IllegalArgumentException("Unsupported SpaceShip subtype: " + object.getClass().getName());
+            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", object.id);
             data.put("PhysicsRegistryID", object.physicsRegistry.getID());
@@ -197,12 +204,22 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
             data.context().claimOwnership(body.getID());
             IDGenerator identification = data.context().requireService(IDGenerator.class);
             FlightController.Configuration configuration = FlightController.Configuration.STARTER;
-            if (data.children().containsKey("FlightControllerProportionalGain") != data.children().containsKey("FlightControllerDerivativeGain")) throw new IllegalArgumentException("Both flight controller gains are required when either is stored");
-            if (data.children().containsKey("FlightControllerProportionalGain")) configuration = new FlightController.Configuration(data.get("FlightControllerProportionalGain").asDouble(), data.get("FlightControllerDerivativeGain").asDouble());
+            if (data.children().containsKey("FlightControllerProportionalGain") != data.children().containsKey("FlightControllerDerivativeGain")) {
+                throw new IllegalArgumentException("Both flight controller gains are required when either is stored");
+            }
+            if (data.children().containsKey("FlightControllerProportionalGain")) {
+                configuration = new FlightController.Configuration(data.get("FlightControllerProportionalGain").asDouble(), data.get("FlightControllerDerivativeGain").asDouble());
+            }
             SpaceShip ship = new SpaceShip(identification, registry, null, identification.requireIssued(id), body, false, configuration);
-            if (data.children().containsKey("Wreck")) ship.wreck = data.get("Wreck").asBoolean();
-            else if (body.getCollider() != null && body.getCollider().isFailed()) ship.becomeWreck();
-            if (ship.wreck && (body.getCollider() == null || body.getCollider().isFailed() || body.getCollider().getMaterial().breakable())) throw new IllegalArgumentException("Wreck must have an active unbreakable collider");
+            if (data.children().containsKey("Wreck")) {
+                ship.wreck = data.get("Wreck").asBoolean();
+            }
+            else if (body.getCollider() != null && body.getCollider().isFailed()) {
+                ship.becomeWreck();
+            }
+            if (ship.wreck && (body.getCollider() == null || body.getCollider().isFailed() || body.getCollider().getMaterial().breakable())) {
+                throw new IllegalArgumentException("Wreck must have an active unbreakable collider");
+            }
             return data.context().define(id, ship);
         }
     }

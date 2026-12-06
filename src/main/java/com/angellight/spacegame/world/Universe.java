@@ -71,7 +71,9 @@ public class Universe implements Identification, Storable<Universe> {
     public static final class Codec implements SerializationCodec<Universe> {
         @Override
         public SerializationBuffer serialize(Universe object) {
-            if (object.getClass() != Universe.class) throw new IllegalArgumentException("Unsupported Universe subtype: " + object.getClass().getName());
+            if (object.getClass() != Universe.class) {
+                throw new IllegalArgumentException("Unsupported Universe subtype: " + object.getClass().getName());
+            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", object.id);
             data.put("StarSystems", object.starSystems);

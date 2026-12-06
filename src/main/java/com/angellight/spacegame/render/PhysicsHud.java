@@ -47,7 +47,9 @@ public final class PhysicsHud implements UIComponent {
 
     /** Draws the supplied update without reading or calculating live physical state. */
     private void draw(Graphics2D graphics, int width, int height, EntitySnapshot entity) {
-        if (entity == null || width <= 24 || height <= 24) return;
+        if (entity == null || width <= 24 || height <= 24) {
+            return;
+        }
         PhysicsSnapshot body = entity.physics();
         OrbitSnapshot orbit = entity.inspectedOrbit().orElse(null);
         InspectionSnapshot inspection = entity.component(InspectionSnapshot.class).orElse(null);

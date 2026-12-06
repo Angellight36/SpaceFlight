@@ -191,9 +191,15 @@ class IdentificationTest {
         @Override public List<Identification> call() {
             List<Identification> result = new ArrayList<>();
             for (int index = 0; index < count; index++) {
-                if (kind % 3 == 0) result.add(new PhysicalBody(TEST_IDS, 1));
-                else if (kind % 3 == 1) result.add(new Universe(TEST_IDS));
-                else result.add(new PhysicsRegistry(TEST_IDS));
+                if (kind % 3 == 0) {
+                    result.add(new PhysicalBody(TEST_IDS, 1));
+                }
+                else if (kind % 3 == 1) {
+                    result.add(new Universe(TEST_IDS));
+                }
+                else {
+                    result.add(new PhysicsRegistry(TEST_IDS));
+                }
             }
             return result;
         }

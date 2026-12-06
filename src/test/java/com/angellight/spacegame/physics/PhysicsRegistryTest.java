@@ -90,9 +90,15 @@ class PhysicsRegistryTest {
     private static void assertInvalidTimestep(PhysicsRegistry physics, double timestep) {
         for (int phase = 0; phase < 3; phase++) {
             try {
-                if (phase == 0) physics.update(timestep);
-                if (phase == 1) physics.updateVelocities(timestep);
-                if (phase == 2) physics.updatePositions(timestep);
+                if (phase == 0) {
+                    physics.update(timestep);
+                }
+                if (phase == 1) {
+                    physics.updateVelocities(timestep);
+                }
+                if (phase == 2) {
+                    physics.updatePositions(timestep);
+                }
                 fail("Accepted invalid timestep: " + timestep);
             } catch (IllegalArgumentException expected) {
                 // Invalid time must be rejected before integration or force clearing.

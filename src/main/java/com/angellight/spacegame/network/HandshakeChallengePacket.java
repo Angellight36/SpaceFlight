@@ -13,7 +13,9 @@ public record HandshakeChallengePacket(String challenge, int protocolVersion) im
 
     public HandshakeChallengePacket {
         validateChallenge(challenge);
-        if (protocolVersion < 1) throw new IllegalArgumentException("Protocol version must be positive");
+        if (protocolVersion < 1) {
+            throw new IllegalArgumentException("Protocol version must be positive");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.HANDSHAKE_CHALLENGE; }
@@ -21,7 +23,9 @@ public record HandshakeChallengePacket(String challenge, int protocolVersion) im
 
     static void validateChallenge(String challenge) {
         Objects.requireNonNull(challenge, "challenge");
-        if (!challenge.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Handshake challenge must be 32-byte lowercase hexadecimal");
+        if (!challenge.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Handshake challenge must be 32-byte lowercase hexadecimal");
+        }
     }
 
     private static final class Codec implements SerializationCodec<HandshakeChallengePacket> {
@@ -36,7 +40,9 @@ public record HandshakeChallengePacket(String challenge, int protocolVersion) im
         @Override
         public HandshakeChallengePacket deserialize(DataNode data) {
             long version = data.get("ProtocolVersion").asLong();
-            if (version < 1 || version > Integer.MAX_VALUE) throw new IllegalArgumentException("Protocol version is outside the supported integer range");
+            if (version < 1 || version > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("Protocol version is outside the supported integer range");
+            }
             return new HandshakeChallengePacket(data.get("Challenge").asString(), (int) version);
         }
     }

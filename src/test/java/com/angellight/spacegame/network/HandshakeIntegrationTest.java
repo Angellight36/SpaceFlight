@@ -110,7 +110,9 @@ class HandshakeIntegrationTest {
             while (challenge == null && System.nanoTime() < deadline) {
                 server.update(0.001);
                 TransportEvent event = rawClient.pollEvent(20, TimeUnit.MILLISECONDS);
-                if (event instanceof TransportEvent.Message message) challenge = assertInstanceOf(HandshakeChallengePacket.class, PacketSerializer.deserialize(message.payload()));
+                if (event instanceof TransportEvent.Message message) {
+                    challenge = assertInstanceOf(HandshakeChallengePacket.class, PacketSerializer.deserialize(message.payload()));
+                }
             }
             assertTrue(challenge != null, "TCP listener should issue a challenge to an ordinary connection");
             assertFalse(tcpState.players.iterator().hasNext());
@@ -159,8 +161,12 @@ class HandshakeIntegrationTest {
             server.update(0.001);
             HandshakeChallengePacket challenge = HandshakeTestSupport.challenge(client);
             String payload = supplied;
-            if (kind == 2) payload = PacketSerializer.serialize(new HandshakeResponsePacket("0".repeat(64), HandshakeChallengePacket.PROTOCOL_VERSION));
-            if (kind == 3) payload = PacketSerializer.serialize(new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION + 1));
+            if (kind == 2) {
+                payload = PacketSerializer.serialize(new HandshakeResponsePacket("0".repeat(64), HandshakeChallengePacket.PROTOCOL_VERSION));
+            }
+            if (kind == 3) {
+                payload = PacketSerializer.serialize(new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION + 1));
+            }
             assertTrue(client.send(peer, payload));
             server.update(0.001);
             assertTrue(HandshakeTestSupport.disconnected(client));

@@ -19,11 +19,15 @@ public final class ProjectileLoadBenchmark {
         String[] counts = args.length > 0 ? args[0].split(",") : new String[] {"16", "64", "128"};
         int updates = args.length > 1 ? Integer.parseInt(args[1]) : 240;
         int repeats = args.length > 2 ? Integer.parseInt(args[2]) : 5;
-        if (updates < 1 || repeats < 1) throw new IllegalArgumentException("update and repeat counts must be positive");
+        if (updates < 1 || repeats < 1) {
+            throw new IllegalArgumentException("update and repeat counts must be positive");
+        }
         System.out.println("projectiles repeats updates subdivisions median_wall_ns_per_update median_cpu_ns_per_update cpu_ms_per_simulated_second");
         for (String text : counts) {
             int count = Integer.parseInt(text);
-            if (count < 1 || count > 256) throw new IllegalArgumentException("benchmark count must be between 1 and 256");
+            if (count < 1 || count > 256) {
+                throw new IllegalArgumentException("benchmark count must be between 1 and 256");
+            }
             long[] wall = new long[repeats];
             long[] cpu = new long[repeats];
             for (int repeat = 0; repeat < repeats; repeat++) {

@@ -23,9 +23,15 @@ public final class ConvexContact {
         Axis best = new Axis(a, b);
         best.edges(a);
         best.edges(b);
-        if (a.vertices == null) best.vertex(a, b);
-        if (b.vertices == null) best.vertex(b, a);
-        if (a.vertices == null && b.vertices == null) best.test(xB - xA, yB - yA);
+        if (a.vertices == null) {
+            best.vertex(a, b);
+        }
+        if (b.vertices == null) {
+            best.vertex(b, a);
+        }
+        if (a.vertices == null && b.vertices == null) {
+            best.test(xB - xA, yB - yA);
+        }
 
         double tx = -best.ny;
         double ty = best.nx;
@@ -37,8 +43,12 @@ public final class ConvexContact {
         if (overlapStart > overlapEnd) {
             // The normal rotates with the reference face. Use the opposing support
             // feature to project the contact onto that face in an existing overlap.
-            if (best.reference == a) tangent = -0.5 * (secondFace.min + secondFace.max);
-            else if (best.reference == b) tangent = 0.5 * (firstFace.min + firstFace.max);
+            if (best.reference == a) {
+                tangent = -0.5 * (secondFace.min + secondFace.max);
+            }
+            else if (best.reference == b) {
+                tangent = 0.5 * (firstFace.min + firstFace.max);
+            }
         }
         return new Hit(best.depth, best.nx, best.ny, best.planeA, best.planeB, tangent * tx, tangent * ty);
     }
@@ -64,7 +74,9 @@ public final class ConvexContact {
         }
 
         void edges(Shape shape) {
-            if (shape.vertices == null) return;
+            if (shape.vertices == null) {
+                return;
+            }
             double[] points = shape.vertices;
             for (int i = 0; i < points.length; i += 2) {
                 int next = (i + 2) % points.length;
@@ -73,7 +85,9 @@ public final class ConvexContact {
         }
 
         void vertex(Shape circle, Shape polygon) {
-            if (polygon.vertices == null) return;
+            if (polygon.vertices == null) {
+                return;
+            }
             double best = Double.POSITIVE_INFINITY;
             double x = 0;
             double y = 0;
@@ -87,7 +101,9 @@ public final class ConvexContact {
                     y = dy;
                 }
             }
-            if (best > 0) test(x, y, null);
+            if (best > 0) {
+                test(x, y, null);
+            }
         }
 
         void test(double x, double y) {
@@ -103,7 +119,9 @@ public final class ConvexContact {
             double positive = ra.max - rb.min;
             double negative = rb.max - ra.min;
             double overlap = Math.min(positive, negative);
-            if (overlap >= depth) return;
+            if (overlap >= depth) {
+                return;
+            }
             depth = overlap;
             this.reference = reference;
             if (positive <= negative) {
@@ -135,9 +153,15 @@ public final class ConvexContact {
                 return;
             }
             List<Point> points;
-            if (geometry instanceof ConvexPolygon polygon) points = polygon.vertices();
-            else if (geometry instanceof OrientedBox box) points = box.vertices();
-            else throw new IllegalArgumentException("Collision requires a convex proxy");
+            if (geometry instanceof ConvexPolygon polygon) {
+                points = polygon.vertices();
+            }
+            else if (geometry instanceof OrientedBox box) {
+                points = box.vertices();
+            }
+            else {
+                throw new IllegalArgumentException("Collision requires a convex proxy");
+            }
             radius = geometry.boundingRadius();
             vertices = new double[points.size() * 2];
             double c = Math.cos(angle);
@@ -166,12 +190,16 @@ public final class ConvexContact {
 
         Range face(double nx, double ny, double support) {
             double center = -ny * x + nx * y;
-            if (vertices == null) return new Range(center, center);
+            if (vertices == null) {
+                return new Range(center, center);
+            }
             double min = Double.POSITIVE_INFINITY;
             double max = Double.NEGATIVE_INFINITY;
             double tolerance = Math.max(16 * Math.ulp(support), 1e-8 * radius);
             for (int i = 0; i < vertices.length; i += 2) {
-                if (nx * vertices[i] + ny * vertices[i + 1] < support - tolerance) continue;
+                if (nx * vertices[i] + ny * vertices[i + 1] < support - tolerance) {
+                    continue;
+                }
                 double tangent = -ny * vertices[i] + nx * vertices[i + 1];
                 min = Math.min(min, tangent);
                 max = Math.max(max, tangent);

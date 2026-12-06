@@ -21,7 +21,9 @@ public final class ScrollableText extends Panel {
 
     /** Replaces content while keeping the current scroll offset if it still fits. */
     public void setText(String text) {
-        if (this.text.equals(text)) return;
+        if (this.text.equals(text)) {
+            return;
+        }
         this.text = text;
         columns = 0;
     }
@@ -45,20 +47,28 @@ public final class ScrollableText extends Panel {
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
         dragging = button == MouseButton.PRIMARY && position.screenX() >= x() + width() - BAR_WIDTH;
-        if (dragging) mouseDragged(button, position);
+        if (dragging) {
+            mouseDragged(button, position);
+        }
     }
 
     @Override
     public void mouseDragged(MouseButton button, MousePosition position) {
-        if (!dragging || button != MouseButton.PRIMARY || !position.screenKnown() || height() <= 0) return;
+        if (!dragging || button != MouseButton.PRIMARY || !position.screenKnown() || height() <= 0) {
+            return;
+        }
         double travel = height() - thumbHeight();
-        if (travel <= 0) return;
+        if (travel <= 0) {
+            return;
+        }
         scroll = maximumScroll() * (position.screenY() - y() - thumbHeight() / 2) / travel;
         clampScroll();
     }
 
     @Override public void mouseReleased(MouseButton button) {
-        if (button == MouseButton.PRIMARY) dragging = false;
+        if (button == MouseButton.PRIMARY) {
+            dragging = false;
+        }
     }
 
     private double thumbHeight() {
@@ -68,13 +78,17 @@ public final class ScrollableText extends Panel {
 
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (width() <= BAR_WIDTH || height() <= 0) return;
+        if (width() <= BAR_WIDTH || height() <= 0) {
+            return;
+        }
         super.drawScreen(graphics, width, height);
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
             drawing.setFont(FONT);
             int count = Math.max(1, (int) (width() - BAR_WIDTH - 12) / drawing.getFontMetrics().charWidth('M'));
-            if (columns != count) wrap(count);
+            if (columns != count) {
+                wrap(count);
+            }
             clampScroll();
             drawing.clip(new Rectangle2D.Double(x() + 1, y() + 1, width() - BAR_WIDTH - 2, height() - 2));
             drawing.setColor(new Color(215, 235, 245));
@@ -97,7 +111,9 @@ public final class ScrollableText extends Panel {
         for (String line : text.split("\n", -1)) {
             while (line.length() > count) {
                 int split = line.lastIndexOf(' ', count);
-                if (split <= 0) split = count;
+                if (split <= 0) {
+                    split = count;
+                }
                 wrapped.add(line.substring(0, split));
                 line = line.substring(split).stripLeading();
             }

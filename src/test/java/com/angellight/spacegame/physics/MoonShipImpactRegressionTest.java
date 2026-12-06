@@ -131,7 +131,9 @@ class MoonShipImpactRegressionTest {
         CelestialBody moon = null;
         for (StarSystem system : state.universe.starSystems) {
             for (CelestialBody body : system.bodies) {
-                if (body.getKind() == CelestialBody.Kind.MOON) moon = body;
+                if (body.getKind() == CelestialBody.Kind.MOON) {
+                    moon = body;
+                }
             }
         }
         assertNotNull(moon);
@@ -172,14 +174,20 @@ class MoonShipImpactRegressionTest {
         for (int iteration = 0; iteration < 80; iteration++) {
             double middle = (low + high) * 0.5;
             double separation = ConvexContact.separation(moon, 0, 0, 0, ship, heading, middle * nx, middle * ny);
-            if (separation < -depth) low = middle;
-            else high = middle;
+            if (separation < -depth) {
+                low = middle;
+            }
+            else {
+                high = middle;
+            }
         }
         return (low + high) * 0.5;
     }
 
     private static CollisionDiagnostics.Geometry contactGeometry(PhysicalBody a, PhysicalBody b) {
-        if (a.getID() < b.getID()) return ContactInterval.currentGeometry(a, b);
+        if (a.getID() < b.getID()) {
+            return ContactInterval.currentGeometry(a, b);
+        }
         return ContactInterval.currentGeometry(b, a);
     }
 
@@ -187,7 +195,9 @@ class MoonShipImpactRegressionTest {
         double loss = 0;
         for (var snapshot : simulation.collisionDiagnostics().values()) {
             for (var contact : snapshot.contacts()) {
-                if (contact.frictionLoss().isPresent()) loss += contact.frictionLoss().getAsDouble();
+                if (contact.frictionLoss().isPresent()) {
+                    loss += contact.frictionLoss().getAsDouble();
+                }
             }
         }
         return loss;

@@ -28,7 +28,9 @@ public final class TestWorlds {
             return state;
         }
         for (var system : state.universe.starSystems) for (CelestialBody body : system.bodies) {
-            if (body.getKind() != CelestialBody.Kind.PLANET) continue;
+            if (body.getKind() != CelestialBody.Kind.PLANET) {
+                continue;
+            }
             var ship = state.getFirstPlayer().spacecraft().physicalBody;
             double separation = body.physicalBody.getCollider().getRadius() + ship.getCollider().getGeometry().support(-1, 0);
             ship.setPosition(body.physicalBody.getPosition().x + separation, body.physicalBody.getPosition().y);

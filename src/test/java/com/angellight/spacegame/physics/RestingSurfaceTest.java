@@ -92,7 +92,9 @@ class RestingSurfaceTest {
                 child.setPosition(2, 0);
                 child.setVelocity(0, 0);
                 new CollisionSolver(registry).advance(0.1);
-            } else registry.update(0.1);
+            } else {
+                registry.update(0.1);
+            }
             assertEquals(contact ? 2 : 100, child.getPosition().x, 1e-12);
             assertEquals(0, child.getPosition().y, 1e-12);
             assertEquals(0, child.getVelocity().x, 1e-12);
@@ -104,7 +106,9 @@ class RestingSurfaceTest {
         GameState state = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
         PhysicalBody planet = state.physics.bodies.get(0);
         PhysicalBody ship = state.getFirstPlayer().spacecraft().physicalBody;
-        if (!parented) ship.setReferenceFrame(ReferenceFrame.universe());
+        if (!parented) {
+            ship.setReferenceFrame(ReferenceFrame.universe());
+        }
         double radius = planet.getCollider().getRadius() + ship.getCollider().getGeometry().support(-1, 0) + ship.getCenterOfMass().x();
         ship.setHeading(new Angle2D());
         ship.setPosition(radius, 0);

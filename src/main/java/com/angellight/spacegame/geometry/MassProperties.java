@@ -12,6 +12,8 @@ public record MassProperties(double area, Point centerOfMass, double momentOfIne
     }
 
     static void validateMass(double mass) {
-        if (!(mass > 0) || !Double.isFinite(mass)) throw new IllegalArgumentException("Mass must be positive and finite");
+        if (!(mass > 0) || !Double.isFinite(mass)) {
+            throw new IllegalArgumentException("Mass must be positive and finite");
+        }
     }
 }

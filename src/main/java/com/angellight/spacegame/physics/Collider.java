@@ -45,7 +45,9 @@ public class Collider implements Storable<Collider> {
         Objects.requireNonNull(shape, "geometry");
         Geometry proxy = shape instanceof CompoundGeometry compound ? compound.boundingBox() : shape;
         double bound = proxy.boundingRadius();
-        if (!(bound > 0) || !Double.isFinite(bound)) throw new IllegalArgumentException("Collider bounding radius must be positive and finite");
+        if (!(bound > 0) || !Double.isFinite(bound)) {
+            throw new IllegalArgumentException("Collider bounding radius must be positive and finite");
+        }
         requireCore(proxy, material);
         geometry = proxy;
         radius = bound;
@@ -57,7 +59,9 @@ public class Collider implements Storable<Collider> {
 
     /** Replaces a circular collider's geometry; other shapes use setGeometry. */
     public final void setRadius(double radius) {
-        if (!(geometry instanceof Circle)) throw new IllegalStateException("Only a circle has a configurable radius");
+        if (!(geometry instanceof Circle)) {
+            throw new IllegalStateException("Only a circle has a configurable radius");
+        }
         setGeometry(new Circle(radius));
     }
 
@@ -73,7 +77,9 @@ public class Collider implements Storable<Collider> {
     }
 
     private static void requireCore(Geometry geometry, CollisionMaterial material) {
-        if (material.maxCompression() == 0) return;
+        if (material.maxCompression() == 0) {
+            return;
+        }
         double clearance;
         if (geometry instanceof Circle circle) {
             clearance = circle.radius();
@@ -93,7 +99,9 @@ public class Collider implements Storable<Collider> {
                 clearance = Math.min(clearance, inwardDistance);
             }
         }
-        if (material.maxCompression() >= clearance) throw new IllegalArgumentException("Maximum compression must leave a positive core");
+        if (material.maxCompression() >= clearance) {
+            throw new IllegalArgumentException("Maximum compression must leave a positive core");
+        }
     }
 
     /** Reports a failed surface, which no longer participates in collision. */
@@ -115,7 +123,9 @@ public class Collider implements Storable<Collider> {
     void addContactPlane(ContactPlane plane) { contactPlanes.add(plane); }
 
     void attach(PhysicalBody body) {
-        if (owner != null && owner != body) throw new IllegalArgumentException("A collision surface can belong to only one physical body");
+        if (owner != null && owner != body) {
+            throw new IllegalArgumentException("A collision surface can belong to only one physical body");
+        }
         owner = body;
     }
 
@@ -131,7 +141,9 @@ public class Collider implements Storable<Collider> {
 
     /** Keeps the same compliant geometry and makes a failed interim wreck unbreakable. */
     public final void restoreAsWreck() {
-        if (!failed) throw new IllegalStateException("Only a failed collider can become wreckage");
+        if (!failed) {
+            throw new IllegalStateException("Only a failed collider can become wreckage");
+        }
         setMaterial(new CollisionMaterial(material.stiffness(), material.damping(), material.maxCompression(), false, material.restitution()));
         failed = false;
     }
@@ -154,11 +166,17 @@ public class Collider implements Storable<Collider> {
         public boolean contains(double x, double y) { return contains(geometry, contactPlanes, failed, x, y); }
 
         private static boolean contains(Geometry geometry, List<ContactPlane> cuts, boolean failed, double x, double y) {
-            if (failed || !geometry.contains(x, y)) return false;
+            if (failed || !geometry.contains(x, y)) {
+                return false;
+            }
             for (ContactPlane plane : cuts) {
                 double original = plane.supportDistance();
-                if (Double.isNaN(original)) original = geometry.support(plane.normalX(), plane.normalY());
-                if (x * plane.normalX() + y * plane.normalY() > original - plane.compression()) return false;
+                if (Double.isNaN(original)) {
+                    original = geometry.support(plane.normalX(), plane.normalY());
+                }
+                if (x * plane.normalX() + y * plane.normalY() > original - plane.compression()) {
+                    return false;
+                }
             }
             return true;
         }
@@ -185,8 +203,12 @@ public class Collider implements Storable<Collider> {
         @Override
         public SerializationBuffer serialize(Collider object) {
             SerializationBuffer data = new SerializationBuffer();
-            if (object.geometry instanceof Circle circle) data.put("radius", circle.radius());
-            else data.put("Geometry", GeometryCodec.INSTANCE.serialize(object.geometry));
+            if (object.geometry instanceof Circle circle) {
+                data.put("radius", circle.radius());
+            }
+            else {
+                data.put("Geometry", GeometryCodec.INSTANCE.serialize(object.geometry));
+            }
             data.put("StaticFriction", object.staticFriction);
             data.put("KineticFriction", object.kineticFriction);
             if (!object.material.equals(CollisionMaterial.RIGID) || object.failed) {
@@ -215,7 +237,9 @@ public class Collider implements Storable<Collider> {
             DataNode material = data.children().get("Material");
             if (material != null) {
                 collider.setMaterial(new CollisionMaterial(material.get("Stiffness").asDouble(), material.get("Damping").asDouble(), material.get("MaxCompression").asDouble(), material.get("Breakable").asBoolean(), material.get("Restitution").asDouble()));
-                if (material.get("Failed").asBoolean()) collider.fail();
+                if (material.get("Failed").asBoolean()) {
+                    collider.fail();
+                }
             }
             return collider;
         }

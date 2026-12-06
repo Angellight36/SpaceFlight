@@ -17,13 +17,17 @@ public final class FlightController {
     public double requestTorque(PhysicalBody body, SpaceShipIntent intent) {
         Objects.requireNonNull(body, "body");
         Objects.requireNonNull(intent, "intent");
-        if (intent.power() == 0) return 0;
+        if (intent.power() == 0) {
+            return 0;
+        }
         double error = intent.desiredHeadingRadians() - body.getHeading().getTheta();
         error = Math.atan2(Math.sin(error), Math.cos(error));
         double relativeAngularVelocity = body.getAngularVelocity() - intent.headingReferenceAngularVelocity();
         double angularAcceleration = configuration.proportionalGain() * error - configuration.derivativeGain() * relativeAngularVelocity;
         double torque = body.getMomentOfInertia() * angularAcceleration;
-        if (!Double.isFinite(torque)) return Math.copySign(Double.MAX_VALUE, angularAcceleration);
+        if (!Double.isFinite(torque)) {
+            return Math.copySign(Double.MAX_VALUE, angularAcceleration);
+        }
         return torque;
     }
 
@@ -36,8 +40,12 @@ public final class FlightController {
         public static final Configuration STARTER = new Configuration(9, 6);
 
         public Configuration {
-            if (!Double.isFinite(proportionalGain) || proportionalGain <= 0) throw new IllegalArgumentException("Proportional gain must be positive and finite");
-            if (!Double.isFinite(derivativeGain) || derivativeGain < 0) throw new IllegalArgumentException("Derivative gain must be nonnegative and finite");
+            if (!Double.isFinite(proportionalGain) || proportionalGain <= 0) {
+                throw new IllegalArgumentException("Proportional gain must be positive and finite");
+            }
+            if (!Double.isFinite(derivativeGain) || derivativeGain < 0) {
+                throw new IllegalArgumentException("Derivative gain must be nonnegative and finite");
+            }
         }
     }
 }

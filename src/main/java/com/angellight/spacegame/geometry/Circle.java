@@ -3,7 +3,9 @@ package com.angellight.spacegame.geometry;
 /** An exact disk centered on its local origin. */
 public record Circle(double radius) implements Geometry {
     public Circle {
-        if (!(radius > 0) || !Double.isFinite(radius)) throw new IllegalArgumentException("Circle radius must be positive and finite");
+        if (!(radius > 0) || !Double.isFinite(radius)) {
+            throw new IllegalArgumentException("Circle radius must be positive and finite");
+        }
     }
 
     @Override public double boundingRadius() { return radius; }

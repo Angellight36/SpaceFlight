@@ -95,8 +95,12 @@ public final class Camera {
     /** Locks camera orientation to a registered oriented renderable without changing its position target. */
     public void lockOrientationTo(Renderable target) {
         Objects.requireNonNull(target, "target");
-        if (!renderables.contains(target)) throw new IllegalArgumentException("Register the visual before locking camera orientation");
-        if (!(target instanceof CameraOrientationTarget)) throw new IllegalArgumentException("The selected visual does not provide orientation");
+        if (!renderables.contains(target)) {
+            throw new IllegalArgumentException("Register the visual before locking camera orientation");
+        }
+        if (!(target instanceof CameraOrientationTarget)) {
+            throw new IllegalArgumentException("The selected visual does not provide orientation");
+        }
         double currentOrientation = getOrientationRadians();
         orientationTarget = target;
         orientationOffset = currentOrientation - ((CameraOrientationTarget) target).getCameraOrientationRadians();
@@ -112,9 +116,15 @@ public final class Camera {
     /** Toggles orientation tracking of the current position target without changing camera position tracking. */
     public void toggleOrientationLockToFollowTarget() {
         Renderable target = getFollowTarget();
-        if (target == null) return;
-        if (getOrientationTarget() == target) unlockOrientation();
-        else lockOrientationTo(target);
+        if (target == null) {
+            return;
+        }
+        if (getOrientationTarget() == target) {
+            unlockOrientation();
+        }
+        else {
+            lockOrientationTo(target);
+        }
     }
 
     /** Selects the next registered oriented visual without changing position tracking. */
@@ -125,7 +135,9 @@ public final class Camera {
 
     /** Sets a free camera orientation and releases any orientation target. */
     public void setOrientationRadians(double orientation) {
-        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Camera orientation must be finite");
+        if (!Double.isFinite(orientation)) {
+            throw new IllegalArgumentException("Camera orientation must be finite");
+        }
         orientationTarget = null;
         freeOrientation = orientation;
         orientationOffset = 0;
@@ -133,10 +145,16 @@ public final class Camera {
 
     /** Sets the visible orientation while retaining the current orientation target when locked. */
     public void setDisplayedOrientationRadians(double orientation) {
-        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Camera orientation must be finite");
+        if (!Double.isFinite(orientation)) {
+            throw new IllegalArgumentException("Camera orientation must be finite");
+        }
         updateOrientationTarget();
-        if (orientationTarget == null) freeOrientation = orientation;
-        else orientationOffset = orientation - ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians();
+        if (orientationTarget == null) {
+            freeOrientation = orientation;
+        }
+        else {
+            orientationOffset = orientation - ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians();
+        }
     }
 
     /** Rotates a screen displacement into world axes using the current camera orientation and scale. */
@@ -156,8 +174,9 @@ public final class Camera {
 
     /** Converts viewport pixels to a world position using the rotated camera view. */
     public Vec2 screenToWorld(double screenX, double screenY, double width, double height) {
-        if (!Double.isFinite(screenX) || !Double.isFinite(screenY) || !Double.isFinite(width) || !Double.isFinite(height))
+        if (!Double.isFinite(screenX) || !Double.isFinite(screenY) || !Double.isFinite(width) || !Double.isFinite(height)) {
             throw new IllegalArgumentException("Screen coordinates and dimensions must be finite");
+        }
         Vec2 offset = screenVectorToWorld(screenX - width / 2, screenY - height / 2);
         return new Vec2(getX() + offset.x, getY() + offset.y);
     }
@@ -229,6 +248,7 @@ public final class Camera {
         }
     }
 
+    /** Moves the follow selection through registered renderables while preserving wraparound order. */
     private void cycleTarget(int direction) {
         updateTracking();
         List<Renderable> targets = new ArrayList<>();
@@ -246,20 +266,28 @@ public final class Camera {
         follow(targets.get(next));
     }
 
+    /** Cycles the independent orientation source without changing the positional follow target. */
     private void cycleOrientationTarget(int direction) {
         updateOrientationTarget();
         List<Renderable> targets = new ArrayList<>();
         int current = -1;
         for (Renderable renderable : renderables) {
-            if (!(renderable instanceof CameraOrientationTarget)) continue;
-            if (renderable == orientationTarget) current = targets.size();
+            if (!(renderable instanceof CameraOrientationTarget)) {
+                continue;
+            }
+            if (renderable == orientationTarget) {
+                current = targets.size();
+            }
             targets.add(renderable);
         }
-        if (targets.isEmpty()) return;
+        if (targets.isEmpty()) {
+            return;
+        }
         int next = current < 0 ? (direction > 0 ? 0 : targets.size() - 1) : Math.floorMod(current + direction, targets.size());
         lockOrientationTo(targets.get(next));
     }
 
+    /** Resolves the explicitly selected renderable, falling back to the current registry target. */
     private Renderable preferredTarget() {
         Renderable marked = renderables.getFollowTarget();
         if (marked != null) {
@@ -271,6 +299,7 @@ public final class Camera {
         return null;
     }
 
+    /** Recomputes camera position from the active follow target or current free-camera location. */
     private void updateTracking() {
         updateOrientationTarget();
         if (selectedTarget != null && !renderables.contains(selectedTarget)) {
@@ -284,6 +313,7 @@ public final class Camera {
         }
     }
 
+    /** Updates the target heading used by camera-relative presentation transforms. */
     private void updateOrientationTarget() {
         if (orientationTarget != null && !renderables.contains(orientationTarget)) {
             freeOrientation = ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians() + orientationOffset;

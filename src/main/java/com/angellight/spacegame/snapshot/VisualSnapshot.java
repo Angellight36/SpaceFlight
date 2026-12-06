@@ -11,7 +11,9 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
     public VisualSnapshot {
         Objects.requireNonNull(geometry, "geometry");
         Objects.requireNonNull(centerOfMass, "centerOfMass");
-        if (!Double.isFinite(minimumPixels) || minimumPixels < 0) throw new IllegalArgumentException("Minimum visual size must be finite and nonnegative");
+        if (!Double.isFinite(minimumPixels) || minimumPixels < 0) {
+            throw new IllegalArgumentException("Minimum visual size must be finite and nonnegative");
+        }
         emitters = List.copyOf(emitters);
     }
 
@@ -21,8 +23,12 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
             Objects.requireNonNull(mount, "mount");
             Objects.requireNonNull(direction, "direction");
             double length = Math.hypot(direction.x(), direction.y());
-            if (Math.abs(1 - length) > 1e-9) throw new IllegalArgumentException("Emitter direction must be a unit vector");
-            if (!Double.isFinite(throttle) || throttle < 0 || throttle > 1) throw new IllegalArgumentException("Emitter throttle must be between zero and one");
+            if (Math.abs(1 - length) > 1e-9) {
+                throw new IllegalArgumentException("Emitter direction must be a unit vector");
+            }
+            if (!Double.isFinite(throttle) || throttle < 0 || throttle > 1) {
+                throw new IllegalArgumentException("Emitter throttle must be between zero and one");
+            }
         }
     }
 }

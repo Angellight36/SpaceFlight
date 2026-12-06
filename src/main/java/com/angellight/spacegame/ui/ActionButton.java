@@ -64,7 +64,9 @@ public class ActionButton extends Button {
     public void update() {
         boolean pressed = pendingPress;
         pendingPress = false;
-        if (visible && pressed && buttonIsActive()) activate();
+        if (visible && pressed && buttonIsActive()) {
+            activate();
+        }
     }
 
     @Override
@@ -77,14 +79,18 @@ public class ActionButton extends Button {
 
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (!visible || !screenSpace) return;
+        if (!visible || !screenSpace) {
+            return;
+        }
         super.drawScreen(graphics, width, height);
         Label.drawIn(graphics, caption, x, y, this.width, this.height);
     }
 
     @Override
     public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
-        if (!visible || screenSpace) return;
+        if (!visible || screenSpace) {
+            return;
+        }
         super.drawWorld(graphics, cameraX, cameraY, scale);
         Graphics2D text = (Graphics2D) graphics.create();
         try {

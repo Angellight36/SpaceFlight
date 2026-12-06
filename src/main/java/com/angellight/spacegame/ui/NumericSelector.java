@@ -27,9 +27,15 @@ public final class NumericSelector extends Panel {
 
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
-        if (button != MouseButton.PRIMARY) return;
-        if (position.screenX() < x() + 24) delta -= 0.1;
-        else if (position.screenX() >= x() + width() - 24) delta += 0.1;
+        if (button != MouseButton.PRIMARY) {
+            return;
+        }
+        if (position.screenX() < x() + 24) {
+            delta -= 0.1;
+        }
+        else if (position.screenX() >= x() + width() - 24) {
+            delta += 0.1;
+        }
     }
 
     @Override
@@ -37,11 +43,15 @@ public final class NumericSelector extends Panel {
 
     @Override
     public void update() {
-        if (delta == 0) return;
+        if (delta == 0) {
+            return;
+        }
         double before = value;
         setValue(Math.round((value + delta) * 10) / 10d);
         delta = 0;
-        if (value != before) changed.accept(value);
+        if (value != before) {
+            changed.accept(value);
+        }
     }
 
     @Override
@@ -52,7 +62,9 @@ public final class NumericSelector extends Panel {
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         paintBox(graphics, x(), y(), width(), height(), new Color(38, 47, 63));
-        if (width() < 48) return;
+        if (width() < 48) {
+            return;
+        }
         Label.drawIn(graphics, "-", x(), y(), 24, height());
         Label.drawIn(graphics, String.format(Locale.ROOT, "%.1f Hz", value), x() + 24, y(), width() - 48, height());
         Label.drawIn(graphics, "+", x() + width() - 24, y(), 24, height());

@@ -94,9 +94,13 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     public void setReferenceFrame(ReferenceFrame nextFrame) {
         java.util.Objects.requireNonNull(nextFrame, "nextFrame");
         ReferenceFrame next = nextFrame.canonicalFrame();
-        if (next == ReferenceFrame.universe()) next = ReferenceFrame.universe();
+        if (next == ReferenceFrame.universe()) {
+            next = ReferenceFrame.universe();
+        }
         for (ReferenceFrame cursor = next; cursor != null; cursor = cursor.getParent()) {
-            if (cursor.getOwner() == this) throw new IllegalArgumentException("A body cannot be assigned to its own reference-frame subtree");
+            if (cursor.getOwner() == this) {
+                throw new IllegalArgumentException("A body cannot be assigned to its own reference-frame subtree");
+            }
             PhysicalBody parentBody = cursor.getOwner();
             if (parentBody != null && parentBody.getIdentification() != identification) {
                 throw new IllegalArgumentException("Reference frames must belong to the same GameState");
@@ -133,14 +137,24 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     public static void resolveReferenceFrames(Iterable<PhysicalBody> bodies) {
         java.util.Map<Long, PhysicalBody> byID = new java.util.HashMap<>();
         for (PhysicalBody body : bodies) {
-            if (byID.put(body.getID(), body) != null) throw new IllegalArgumentException("Duplicate physical body ID " + body.getID());
+            if (byID.put(body.getID(), body) != null) {
+                throw new IllegalArgumentException("Duplicate physical body ID " + body.getID());
+            }
         }
         for (PhysicalBody body : bodies) {
-            if (body.pendingReferenceFrameID < 0) continue;
+            if (body.pendingReferenceFrameID < 0) {
+                continue;
+            }
             PhysicalBody parent = byID.get(body.pendingReferenceFrameID);
-            if (parent == null) throw new IllegalArgumentException("Missing reference-frame owner " + body.pendingReferenceFrameID + " for body " + body.getID());
-            if (parent == body) throw new IllegalArgumentException("A body cannot reference its own coordinate frame");
-            if (parent.getIdentification() != body.getIdentification()) throw new IllegalArgumentException("Reference frames cannot cross GameState identity allocators");
+            if (parent == null) {
+                throw new IllegalArgumentException("Missing reference-frame owner " + body.pendingReferenceFrameID + " for body " + body.getID());
+            }
+            if (parent == body) {
+                throw new IllegalArgumentException("A body cannot reference its own coordinate frame");
+            }
+            if (parent.getIdentification() != body.getIdentification()) {
+                throw new IllegalArgumentException("Reference frames cannot cross GameState identity allocators");
+            }
             body.restoreReferenceFrame(parent.coordinateFrame);
         }
         for (PhysicalBody body : bodies) body.coordinateFrame.validateHierarchy();
@@ -167,9 +181,15 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
      * and rendering are unchanged.
      */
     public void setCollider(final Collider collider) {
-        if (collider == this.collider) return;
-        if (collider != null) collider.attach(this);
-        if (this.collider != null) this.collider.detach();
+        if (collider == this.collider) {
+            return;
+        }
+        if (collider != null) {
+            collider.attach(this);
+        }
+        if (this.collider != null) {
+            this.collider.detach();
+        }
         this.collider = collider;
     }
 
@@ -178,7 +198,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
      * radians.
      */
     public Angle2D getHeading() {
-        if (referenceFrame == ReferenceFrame.universe()) return new Angle2D(heading.getCos(), heading.getSin());
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return new Angle2D(heading.getCos(), heading.getSin());
+        }
         Angle2D worldHeading = new Angle2D();
         worldHeading.setAngle(referenceFrame.getUniverseOrientation() + heading.getTheta());
         return worldHeading;
@@ -250,12 +272,16 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         if (mass <= 0) {
             throw new IllegalArgumentException("mass must be positive.");
         }
-        if (massGeometry != null) setMomentOfInertia((momentOfInertia / this.mass) * mass);
+        if (massGeometry != null) {
+            setMomentOfInertia((momentOfInertia / this.mass) * mass);
+        }
         this.mass = mass;
     }
 
     public double getAngularVelocity() {
-        if (referenceFrame == ReferenceFrame.universe()) return angularVelocity;
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return angularVelocity;
+        }
         return referenceFrame.getUniverseAngularVelocity() + angularVelocity;
     }
 
@@ -274,7 +300,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     public void setLocalAngularVelocity(double angularVelocity) { this.angularVelocity = angularVelocity; }
 
     public double getAngularAcceleration() {
-        if (referenceFrame == ReferenceFrame.universe()) return angularAcceleration;
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return angularAcceleration;
+        }
         return referenceFrame.getUniverseAngularAcceleration() + angularAcceleration;
     }
 
@@ -315,7 +343,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /** Returns an independent snapshot of the position in meters. */
     @Override
     public Vec2 getPosition() {
-        if (referenceFrame == ReferenceFrame.universe()) return new Vec2(position.x, position.y);
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return new Vec2(position.x, position.y);
+        }
         return referenceFrame.toWorld(position);
     }
 
@@ -351,7 +381,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /** Returns an independent velocity snapshot in meters per second. */
     @Override
     public Vec2 getVelocity() {
-        if (referenceFrame == ReferenceFrame.universe()) return new Vec2(velocity.x, velocity.y);
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return new Vec2(velocity.x, velocity.y);
+        }
         return referenceFrame.transformVelocityTo(ReferenceFrame.universe(), position, velocity);
     }
 
@@ -387,7 +419,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
      * per second squared.
      */
     public Vec2 getAcceleration() {
-        if (referenceFrame == ReferenceFrame.universe()) return new Vec2(acceleration.x, acceleration.y);
+        if (referenceFrame == ReferenceFrame.universe()) {
+            return new Vec2(acceleration.x, acceleration.y);
+        }
         return referenceFrame.transformAccelerationTo(ReferenceFrame.universe(), position, velocity, acceleration);
     }
 
@@ -448,7 +482,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     public void applyImpulse(Vec2 impulse, Vec2 offset) {
         java.util.Objects.requireNonNull(impulse, "impulse");
         java.util.Objects.requireNonNull(offset, "offset");
-        if (!Double.isFinite(impulse.x) || !Double.isFinite(impulse.y) || !Double.isFinite(offset.x) || !Double.isFinite(offset.y)) throw new IllegalArgumentException("Impulse and offset must be finite");
+        if (!Double.isFinite(impulse.x) || !Double.isFinite(impulse.y) || !Double.isFinite(offset.x) || !Double.isFinite(offset.y)) {
+            throw new IllegalArgumentException("Impulse and offset must be finite");
+        }
         Vec2 nextVelocity = getVelocity();
         nextVelocity.x += impulse.x / mass;
         nextVelocity.y += impulse.y / mass;
@@ -592,7 +628,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             data.put("Acceleration", object.acceleration);
             data.put("AccumulatedForce", object.accumulatedForce);
             data.put("MomentOfInertia", object.momentOfInertia);
-            if (object.massGeometry != null) data.put("MassGeometry", GeometryCodec.INSTANCE.serialize(object.massGeometry));
+            if (object.massGeometry != null) {
+                data.put("MassGeometry", GeometryCodec.INSTANCE.serialize(object.massGeometry));
+            }
             data.put("AngularVelocity", object.angularVelocity);
             data.put("AngularAcceleration", object.angularAcceleration);
             data.put("AccumulatedTorque", object.accumulatedTorque);
@@ -613,11 +651,15 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             body.setPosition(data.get("Position").asObject(Vec2.class));
             body.setVelocity(data.get("Velocity").asObject(Vec2.class));
             body.setAcceleration(data.get("Acceleration").asObject(Vec2.class));
-            if (data.children().containsKey("ReferenceFrameID")) body.pendingReferenceFrameID = data.get("ReferenceFrameID").asLong();
+            if (data.children().containsKey("ReferenceFrameID")) {
+                body.pendingReferenceFrameID = data.get("ReferenceFrameID").asLong();
+            }
             Vec2 force = data.get("AccumulatedForce").asObject(Vec2.class);
             body.accumulatedForce.x = force.x;
             body.accumulatedForce.y = force.y;
-            if (data.children().containsKey("MassGeometry")) body.setMassGeometry(data.get("MassGeometry").asObject(Geometry.class));
+            if (data.children().containsKey("MassGeometry")) {
+                body.setMassGeometry(data.get("MassGeometry").asObject(Geometry.class));
+            }
             body.setMomentOfInertia(data.get("MomentOfInertia").asDouble());
             body.angularVelocity = data.get("AngularVelocity").asDouble();
             body.angularAcceleration = data.get("AngularAcceleration").asDouble();

@@ -9,7 +9,9 @@ public record TimeAccelerationPacket(float multiplier) implements Packet<TimeAcc
     static final SerializationCodec<TimeAccelerationPacket> CODEC = new Codec();
 
     public TimeAccelerationPacket {
-        if (!Float.isFinite(multiplier) || multiplier < 0) throw new IllegalArgumentException("Time multiplier must be finite and nonnegative");
+        if (!Float.isFinite(multiplier) || multiplier < 0) {
+            throw new IllegalArgumentException("Time multiplier must be finite and nonnegative");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.TIME_ACCELERATION; }
@@ -26,7 +28,9 @@ public record TimeAccelerationPacket(float multiplier) implements Packet<TimeAcc
         @Override
         public TimeAccelerationPacket deserialize(DataNode data) {
             double value = data.get("Multiplier").asDouble();
-            if (value < 0 || value > Float.MAX_VALUE) throw new IllegalArgumentException("Time multiplier is outside the nonnegative float range");
+            if (value < 0 || value > Float.MAX_VALUE) {
+                throw new IllegalArgumentException("Time multiplier is outside the nonnegative float range");
+            }
             return new TimeAccelerationPacket((float) value);
         }
     }

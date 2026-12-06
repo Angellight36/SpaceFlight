@@ -33,20 +33,34 @@ public final class ForceDiagnostics {
         int observedIndex = find(publication, inspected.identity().id());
         InspectionSnapshot selection = inspected.component(InspectionSnapshot.class).orElse(null);
         BodyReference reference = null;
-        if (selection != null) reference = selection.reference().orElse(null);
-        else if (inspected.nearestOrbit().isPresent()) reference = inspected.nearestOrbit().orElseThrow().reference();
+        if (selection != null) {
+            reference = selection.reference().orElse(null);
+        }
+        else if (inspected.nearestOrbit().isPresent()) {
+            reference = inspected.nearestOrbit().orElseThrow().reference();
+        }
         int referenceIndex = reference == null ? -1 : find(publication, reference.identity().id());
         boolean prepared = true;
         double sampleSeconds = 0;
         for (int index = 0; index < publication.size(); index++) {
             EntitySnapshot entity = publication.get(index);
-            if (!entity.context().equals(inspected.context())) throw new IllegalArgumentException("Diagnostics require one consistent publication");
+            if (!entity.context().equals(inspected.context())) {
+                throw new IllegalArgumentException("Diagnostics require one consistent publication");
+            }
             ForceSampleSnapshot sample = entity.component(ForceSampleSnapshot.class).orElse(null);
-            if (sample == null) prepared = false;
-            else if (index == 0) sampleSeconds = sample.simulationSeconds();
-            else if (sample.simulationSeconds() != sampleSeconds) prepared = false;
+            if (sample == null) {
+                prepared = false;
+            }
+            else if (index == 0) {
+                sampleSeconds = sample.simulationSeconds();
+            }
+            else if (sample.simulationSeconds() != sampleSeconds) {
+                prepared = false;
+            }
         }
-        if (!prepared) sampleSeconds = inspected.context().simulationSeconds();
+        if (!prepared) {
+            sampleSeconds = inspected.context().simulationSeconds();
+        }
         List<ForceSampleSnapshot> states = new ArrayList<>();
         for (EntitySnapshot entity : publication) {
             PhysicsSnapshot physics = entity.physics();
@@ -65,11 +79,17 @@ public final class ForceDiagnostics {
         Vec2 scratch = new Vec2(0, 0);
         int evaluations = 0;
         for (int index = 0; index < publication.size(); index++) {
-            if (index == observedIndex && referenceIndex < 0) continue; // no self-gravity in a universe frame
+            if (index == observedIndex && referenceIndex < 0) {
+                continue;
+            } // no self-gravity in a universe frame
             SnapshotVector onObserved = force(states, observedIndex, index, scratch);
             SnapshotVector onReference = referenceIndex < 0 ? SnapshotVector.ZERO : referenceIndex == observedIndex ? onObserved : force(states, referenceIndex, index, scratch);
-            if (index != observedIndex) evaluations++;
-            if (referenceIndex >= 0 && referenceIndex != observedIndex && index != referenceIndex) evaluations++;
+            if (index != observedIndex) {
+                evaluations++;
+            }
+            if (referenceIndex >= 0 && referenceIndex != observedIndex && index != referenceIndex) {
+                evaluations++;
+            }
             Kind kind = index == referenceIndex ? Kind.REFERENCE_GRAVITY : referenceIndex >= 0 && index == observedIndex ? Kind.OBSERVED_BACKREACTION : Kind.EXTERNAL_GRAVITY;
             EntitySnapshot source = publication.get(index);
             rows.add(contribution(source.identity().name(), Optional.of(source.identity()), kind, Origin.RECONSTRUCTED, onObserved, onReference, observed, relative, basis));
@@ -105,13 +125,19 @@ public final class ForceDiagnostics {
         return new ForceBreakdownSnapshot(inspected.context(), inspected.identity(), Optional.ofNullable(reference == null ? null : reference.identity()), sampleSeconds, prepared, rows, totalGravity, central, external, noncentral, recorded, evaluations);
     }
 
+    /** Resolves a persistent entity ID within the one-publication input list. */
     private static int find(List<EntitySnapshot> entities, long identity) {
-        for (int index = 0; index < entities.size(); index++) if (entities.get(index).identity().id() == identity) return index;
+        for (int index = 0; index < entities.size(); index++) if (entities.get(index).identity().id() == identity) {
+            return index;
+        }
         throw new IllegalArgumentException("Selected body is not in the publication: " + identity);
     }
 
+    /** Reconstructs one equal-and-opposite gravitational pair using registry-compatible pair order. */
     private static SnapshotVector force(List<ForceSampleSnapshot> states, int targetIndex, int sourceIndex, Vec2 scratch) {
-        if (targetIndex == sourceIndex) return SnapshotVector.ZERO;
+        if (targetIndex == sourceIndex) {
+            return SnapshotVector.ZERO;
+        }
         // Preserve registry pair order, including floating-point mass multiplication order.
         int a = Math.min(targetIndex, sourceIndex);
         int b = Math.max(targetIndex, sourceIndex);
@@ -122,6 +148,7 @@ public final class ForceDiagnostics {
         return new SnapshotVector(sign * scratch.x, sign * scratch.y);
     }
 
+    /** Converts force contributions to inertial acceleration and projects them into the selected axes. */
     private static Contribution contribution(String label, Optional<EntityIdentity> source, Kind kind, Origin origin, SnapshotVector forceObserved, SnapshotVector forceReference, ForceSampleSnapshot observed, ForceSampleSnapshot reference, Basis basis) {
         SnapshotVector accelerationObserved = divide(forceObserved, observed.mass());
         SnapshotVector accelerationReference = reference == null ? SnapshotVector.ZERO : divide(forceReference, reference.mass());
@@ -129,14 +156,17 @@ public final class ForceDiagnostics {
         return new Contribution(label, source, kind, origin, forceObserved, forceReference, accelerationObserved, accelerationReference, difference, basis.project(difference));
     }
 
+    /** Adds immutable diagnostic vectors without borrowing a live simulation vector. */
     private static SnapshotVector add(SnapshotVector a, SnapshotVector b) {
         return new SnapshotVector(a.x() + b.x(), a.y() + b.y());
     }
 
+    /** Subtracts immutable diagnostic vectors component by component. */
     private static SnapshotVector subtract(SnapshotVector a, SnapshotVector b) {
         return new SnapshotVector(a.x() - b.x(), a.y() - b.y());
     }
 
+    /** Converts force to acceleration using inertial mass. */
     private static SnapshotVector divide(SnapshotVector vector, double mass) {
         return new SnapshotVector(vector.x() / mass, vector.y() / mass);
     }
@@ -145,12 +175,14 @@ public final class ForceDiagnostics {
         private final SnapshotVector radial;
         private final SnapshotVector velocity;
 
+        /** Captures radial and velocity axes from the same prepared-force sample. */
         private Basis(ForceSampleSnapshot observed, ForceSampleSnapshot reference, boolean orbitalReference) {
             SnapshotVector position = reference == null ? observed.position() : subtract(observed.position(), reference.position());
             radial = orbitalReference ? unit(position) : null;
             velocity = unit(reference == null ? observed.velocity() : subtract(observed.velocity(), reference.velocity()));
         }
 
+        /** Projects acceleration onto radial, tangential, and along-velocity directions when defined. */
         private Projections project(SnapshotVector acceleration) {
             OptionalDouble radialValue = radial == null ? OptionalDouble.empty() : finite(Math.fma(acceleration.x(), radial.x(), acceleration.y() * radial.y()));
             OptionalDouble tangent = radial == null ? OptionalDouble.empty() : finite(Math.fma(-acceleration.x(), radial.y(), acceleration.y() * radial.x()));
@@ -158,11 +190,13 @@ public final class ForceDiagnostics {
             return new Projections(radialValue, tangent, along);
         }
 
+        /** Returns a normalized finite direction or null for a degenerate vector. */
         private static SnapshotVector unit(SnapshotVector value) {
             double length = value.length();
             return length > 0 && Double.isFinite(length) ? divide(value, length) : null;
         }
 
+        /** Omits non-finite projection values from the immutable diagnostic result. */
         private static OptionalDouble finite(double value) {
             return Double.isFinite(value) ? OptionalDouble.of(value) : OptionalDouble.empty();
         }

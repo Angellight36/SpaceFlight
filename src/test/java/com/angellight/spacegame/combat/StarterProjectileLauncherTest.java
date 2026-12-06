@@ -131,7 +131,9 @@ class StarterProjectileLauncherTest {
     }
 
     private static boolean hasBody(GameState state, com.angellight.spacegame.physics.PhysicalBody expected) {
-        for (var body : state.physics.bodies) if (body == expected) return true;
+        for (var body : state.physics.bodies) if (body == expected) {
+            return true;
+        }
         return false;
     }
 

@@ -35,6 +35,8 @@ public final class WorldPresentation {
     }
 
     private void attach(Renderable visual, boolean follow) {
-        if (attached.put(visual, Boolean.TRUE) == null) visuals.add(visual, follow);
+        if (attached.put(visual, Boolean.TRUE) == null) {
+            visuals.add(visual, follow);
+        }
     }
 }

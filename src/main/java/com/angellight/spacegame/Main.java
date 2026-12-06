@@ -67,7 +67,9 @@ public final class Main {
 
     private static Path saveDirectory() {
         String override = System.getProperty("spaceflight.saveDirectory");
-        if (override != null) return Path.of(override);
+        if (override != null) {
+            return Path.of(override);
+        }
         return Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
     }
 }

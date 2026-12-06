@@ -73,7 +73,9 @@ class MultiplayerIntegrationTest {
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 do {
                     EventQueue.invokeAndWait(windows::sample);
-                    if (windows.ready) break;
+                    if (windows.ready) {
+                        break;
+                    }
                     Thread.sleep(20);
                 } while (System.nanoTime() < deadline);
                 assertTrue(windows.ready, "Both native TCP clients should paint their HUD and tracked ship");
@@ -157,7 +159,9 @@ class MultiplayerIntegrationTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
             EventQueue.invokeAndWait(first::tick);
-            if (second != null) EventQueue.invokeAndWait(second::tick);
+            if (second != null) {
+                EventQueue.invokeAndWait(second::tick);
+            }
             WorldSnapshotPacket snapshot = first.loop.getLatestSnapshot().orElse(null);
             if (snapshot != null && matches.test(snapshot) && (second == null || snapshot.equals(second.loop.getLatestSnapshot().orElse(null)))) {
                 return snapshot;
@@ -178,7 +182,9 @@ class MultiplayerIntegrationTest {
     }
 
     private static EntitySnapshot entity(WorldSnapshotPacket snapshot, long id) {
-        for (var entity : snapshot.entities()) if (entity.identity().id() == id) return entity;
+        for (var entity : snapshot.entities()) if (entity.identity().id() == id) {
+            return entity;
+        }
         throw new AssertionError("Missing entity " + id);
     }
 
@@ -188,7 +194,9 @@ class MultiplayerIntegrationTest {
 
     private static int countProjectiles(WorldSnapshotPacket snapshot) {
         int count = 0;
-        for (EntitySnapshot entity : snapshot.entities()) if (entity.identity().name().startsWith("PROJECTILE #")) count++;
+        for (EntitySnapshot entity : snapshot.entities()) if (entity.identity().name().startsWith("PROJECTILE #")) {
+            count++;
+        }
         return count;
     }
 
@@ -199,7 +207,9 @@ class MultiplayerIntegrationTest {
     private static boolean containsColorNear(BufferedImage image, Color color, int centerX, int centerY, int radius) {
         for (int y = Math.max(0, centerY - radius); y <= Math.min(image.getHeight() - 1, centerY + radius); y++) {
             for (int x = Math.max(0, centerX - radius); x <= Math.min(image.getWidth() - 1, centerX + radius); x++) {
-                if (image.getRGB(x, y) == color.getRGB()) return true;
+                if (image.getRGB(x, y) == color.getRGB()) {
+                    return true;
+                }
             }
         }
         return false;
@@ -295,7 +305,9 @@ class MultiplayerIntegrationTest {
         private long findCelestial(CelestialBody.Kind kind) {
             for (var entity : loop.getEntitySnapshots()) {
                 var celestial = entity.component(CelestialSnapshot.class);
-                if (celestial.isPresent() && celestial.orElseThrow().kind() == kind) return entity.identity().id();
+                if (celestial.isPresent() && celestial.orElseThrow().kind() == kind) {
+                    return entity.identity().id();
+                }
             }
             throw new AssertionError("Missing " + kind);
         }
@@ -332,7 +344,9 @@ class MultiplayerIntegrationTest {
                 throw new AssertionError(failure);
             } finally {
                 for (Window window : Window.getWindows()) {
-                    if (window instanceof JFrame frame && frame.isShowing() && frame.getTitle().equals("SpaceFlight Client")) windows.add(frame);
+                    if (window instanceof JFrame frame && frame.isShowing() && frame.getTitle().equals("SpaceFlight Client")) {
+                        windows.add(frame);
+                    }
                 }
             }
             assertEquals(2, windows.size());
@@ -349,7 +363,9 @@ class MultiplayerIntegrationTest {
         }
 
         private void closeAll() {
-            for (JFrame window : windows) if (window.isDisplayable()) close(window);
+            for (JFrame window : windows) if (window.isDisplayable()) {
+                close(window);
+            }
         }
 
         private static void close(JFrame window) {

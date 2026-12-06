@@ -41,9 +41,15 @@ public final class ForceDiagnosticsBenchmark {
     public static void main(String[] arguments) {
         int frames = arguments.length > 0 ? Integer.parseInt(arguments[0]) : 2400;
         int repeats = arguments.length > 1 ? Integer.parseInt(arguments[1]) : 5;
-        if (frames < 1 || repeats < 1) throw new IllegalArgumentException("Frame and repeat counts must be positive");
-        if (!CPU.isCurrentThreadCpuTimeSupported()) throw new IllegalStateException("Current-thread CPU timing unavailable on this JVM");
-        if (!CPU.isThreadCpuTimeEnabled()) CPU.setThreadCpuTimeEnabled(true);
+        if (frames < 1 || repeats < 1) {
+            throw new IllegalArgumentException("Frame and repeat counts must be positive");
+        }
+        if (!CPU.isCurrentThreadCpuTimeSupported()) {
+            throw new IllegalStateException("Current-thread CPU timing unavailable on this JVM");
+        }
+        if (!CPU.isThreadCpuTimeEnabled()) {
+            CPU.setThreadCpuTimeEnabled(true);
+        }
         System.out.printf(Locale.ROOT, "JVM %s; %s; %d substeps; %d updates/trial at nominal 240 Hz; diagnostics 10 Hz%n", System.getProperty("java.version"), System.getProperty("os.arch"), SUBSTEPS, frames);
         for (int mode = 0; mode < 3; mode++) pipeline(mode, 480);
         double[][] cpu = new double[3][repeats];
@@ -86,8 +92,12 @@ public final class ForceDiagnosticsBenchmark {
             clock.nanos = Math.round((frame + 1) * 1e9 / 240);
             sink = inspection.get();
             ForceBreakdownSnapshot result = inspection.getForceBreakdown().orElse(null);
-            if (mode == 2 && result != previous) sink = ForceBreakdownText.format(result);
-            else sink = result;
+            if (mode == 2 && result != previous) {
+                sink = ForceBreakdownText.format(result);
+            }
+            else {
+                sink = result;
+            }
             previous = result;
         }
         return new Measurement(CPU.getCurrentThreadCpuTime() - cpu, System.nanoTime() - wall, inspection.getDiagnosticCalculationCount());

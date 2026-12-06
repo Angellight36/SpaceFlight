@@ -31,7 +31,9 @@ record ServerTelemetry(double ticksPerSecond, double substepsPerSecond, double s
                 serialization += serializationNanos;
             }
             long elapsed = now - start;
-            if (elapsed < 1_000_000_000L) return;
+            if (elapsed < 1_000_000_000L) {
+                return;
+            }
             double seconds = elapsed / 1e9;
             latest = new ServerTelemetry(ticks / seconds, steps / seconds, snapshots / seconds, average(physics, ticks), average(generation, snapshots), average(serialization, snapshots), configuredSubsteps);
             start = now;

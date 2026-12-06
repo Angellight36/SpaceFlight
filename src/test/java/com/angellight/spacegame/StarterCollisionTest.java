@@ -163,7 +163,9 @@ class StarterCollisionTest {
             assertEquals(y / distance, ship.getHeadingRef().getSin(), 1e-12);
             assertTrue(VectorMath.length(planet.getCoordinateFrame().getVel(ship)) < 1e-8);
             for (PhysicalBody other : state.physics.bodies) {
-                if (other == ship || other == planet) continue;
+                if (other == ship || other == planet) {
+                    continue;
+                }
                 assertTrue(Math.hypot(other.getPosition().x - ship.getPosition().x, other.getPosition().y - ship.getPosition().y) >= 1);
             }
             positive |= y > 0;

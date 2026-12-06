@@ -31,7 +31,9 @@ public final class Dropdown<T> extends Panel {
     public void setChoices(List<T> choices, T selected) {
         this.choices = List.copyOf(choices);
         this.selected = selected;
-        if (choices.isEmpty()) close();
+        if (choices.isEmpty()) {
+            close();
+        }
         clampScroll();
     }
 
@@ -73,7 +75,9 @@ public final class Dropdown<T> extends Panel {
 
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
-        if (button != MouseButton.PRIMARY) return;
+        if (button != MouseButton.PRIMARY) {
+            return;
+        }
         if (hitPopup(position.screenX(), position.screenY())) {
             pending = choices.get((int) scroll + (int) ((position.screenY() - popupY) / ROW_HEIGHT));
         } else {
@@ -83,7 +87,9 @@ public final class Dropdown<T> extends Panel {
 
     @Override
     public void mouseScrolled(MousePosition position, double rotation) {
-        if (!open) return;
+        if (!open) {
+            return;
+        }
         scroll += rotation;
         clampScroll();
     }
@@ -92,7 +98,9 @@ public final class Dropdown<T> extends Panel {
     public void update() {
         if (togglePending) {
             togglePending = false;
-            if (open) close();
+            if (open) {
+                close();
+            }
             else if (rows() > 0) {
                 open = true;
                 opened.run();
@@ -111,7 +119,9 @@ public final class Dropdown<T> extends Panel {
         paintBox(graphics, x(), y(), width(), height(), new Color(38, 47, 63));
         Label.drawIn(graphics, selected == null ? emptyCaption : selected.toString(), x(), y(), width() - 24, height());
         Label.drawIn(graphics, open ? "^" : "v", x() + width() - 22, y(), 22, height());
-        if (!open) return;
+        if (!open) {
+            return;
+        }
         for (int i = 0; i < rows(); i++) {
             T item = choices.get((int) scroll + i);
             double top = popupY + i * ROW_HEIGHT;

@@ -7,7 +7,9 @@ import java.util.Objects;
 public record CompoundGeometry(List<Part> parts) implements Geometry {
     public CompoundGeometry {
         parts = List.copyOf(parts);
-        if (parts.isEmpty()) throw new IllegalArgumentException("A compound needs at least one part");
+        if (parts.isEmpty()) {
+            throw new IllegalArgumentException("A compound needs at least one part");
+        }
     }
 
     @Override
@@ -33,7 +35,9 @@ public record CompoundGeometry(List<Part> parts) implements Geometry {
         for (Part part : parts) {
             double cos = Math.cos(part.angle);
             double sin = Math.sin(part.angle);
-            if (part.geometry.contains(cos * (x - part.x) + sin * (y - part.y), -sin * (x - part.x) + cos * (y - part.y))) return true;
+            if (part.geometry.contains(cos * (x - part.x) + sin * (y - part.y), -sin * (x - part.x) + cos * (y - part.y))) {
+                return true;
+            }
         }
         return false;
     }
@@ -51,7 +55,9 @@ public record CompoundGeometry(List<Part> parts) implements Geometry {
     public record Part(Geometry geometry, double x, double y, double angle) {
         public Part {
             Objects.requireNonNull(geometry, "geometry");
-            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(angle)) throw new IllegalArgumentException("Geometry pose must be finite");
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(angle)) {
+                throw new IllegalArgumentException("Geometry pose must be finite");
+            }
         }
 
         /** Converts a child point to the enclosing local frame. */

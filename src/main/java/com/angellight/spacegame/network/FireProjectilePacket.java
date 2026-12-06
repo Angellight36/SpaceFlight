@@ -9,7 +9,9 @@ public record FireProjectilePacket(long spacecraftId, long sequence) implements 
     static final SerializationCodec<FireProjectilePacket> CODEC = new Codec();
 
     public FireProjectilePacket {
-        if (spacecraftId < 0 || sequence <= 0) throw new IllegalArgumentException("Projectile fire requires a nonnegative spacecraft ID and positive sequence");
+        if (spacecraftId < 0 || sequence <= 0) {
+            throw new IllegalArgumentException("Projectile fire requires a nonnegative spacecraft ID and positive sequence");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.FIRE_PROJECTILE; }
@@ -24,7 +26,9 @@ public record FireProjectilePacket(long spacecraftId, long sequence) implements 
         }
 
         @Override public FireProjectilePacket deserialize(DataNode data) {
-            if (data.children().size() != 2) throw new IllegalArgumentException("Projectile fire packet contains unsupported fields");
+            if (data.children().size() != 2) {
+                throw new IllegalArgumentException("Projectile fire packet contains unsupported fields");
+            }
             return new FireProjectilePacket(data.get("SpacecraftID").asLong(), data.get("Sequence").asLong());
         }
     }

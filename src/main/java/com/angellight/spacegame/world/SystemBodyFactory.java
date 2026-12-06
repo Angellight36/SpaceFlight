@@ -11,7 +11,9 @@ public final class SystemBodyFactory {
     SystemBodyFactory(IDGenerator identification, StarSystem starSystem) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.starSystem = Objects.requireNonNull(starSystem, "starSystem cannot be null");
-        if (starSystem.getIdentification() != identification) throw new IllegalArgumentException("Factory and system must share an IDGenerator");
+        if (starSystem.getIdentification() != identification) {
+            throw new IllegalArgumentException("Factory and system must share an IDGenerator");
+        }
     }
 
     public BodyFactory star() {

@@ -48,15 +48,21 @@ public final class CameraControls implements InteractiveUIComponent {
     @Override public boolean acceptsButton(MouseButton button) { return button == MouseButton.PRIMARY && rotationModifier; }
 
     @Override public void mousePressed(MouseButton button, MousePosition position) {
-        if (!position.screenKnown()) return;
+        if (!position.screenKnown()) {
+            return;
+        }
         rotationStart = position;
         rotationStartRadians = camera.getOrientationRadians();
     }
 
     @Override public void mouseDragged(MouseButton button, MousePosition position) {
-        if (rotationStart == null || !position.screenKnown()) return;
+        if (rotationStart == null || !position.screenKnown()) {
+            return;
+        }
         double delta = (position.screenX() - rotationStart.screenX()) * ROTATION_RADIANS_PER_PIXEL;
-        if (snapModifier) delta = Math.rint(delta / SNAP_RADIANS) * SNAP_RADIANS;
+        if (snapModifier) {
+            delta = Math.rint(delta / SNAP_RADIANS) * SNAP_RADIANS;
+        }
         camera.setDisplayedOrientationRadians(rotationStartRadians + delta);
     }
 
@@ -89,21 +95,35 @@ public final class CameraControls implements InteractiveUIComponent {
         nextWasDown = nextDown;
         previousWasDown = previousDown;
         boolean orientationDown = keyboard.isDown(KeyboardKey.R);
-        if (orientationDown && !orientationWasDown) camera.toggleOrientationLockToFollowTarget();
+        if (orientationDown && !orientationWasDown) {
+            camera.toggleOrientationLockToFollowTarget();
+        }
         orientationWasDown = orientationDown;
         boolean nextOrientationDown = keyboard.isDown(KeyboardKey.T);
         boolean previousOrientationDown = keyboard.isDown(KeyboardKey.Y);
-        if (nextOrientationDown && !nextOrientationWasDown) camera.nextOrientationTarget();
-        else if (previousOrientationDown && !previousOrientationWasDown) camera.previousOrientationTarget();
+        if (nextOrientationDown && !nextOrientationWasDown) {
+            camera.nextOrientationTarget();
+        }
+        else if (previousOrientationDown && !previousOrientationWasDown) {
+            camera.previousOrientationTarget();
+        }
         nextOrientationWasDown = nextOrientationDown;
         previousOrientationWasDown = previousOrientationDown;
 
         double horizontal = 0;
         double vertical = 0;
-        if (keyboard.isDown(KeyboardKey.LEFT)) horizontal--;
-        if (keyboard.isDown(KeyboardKey.RIGHT)) horizontal++;
-        if (keyboard.isDown(KeyboardKey.DOWN)) vertical--;
-        if (keyboard.isDown(KeyboardKey.UP)) vertical++;
+        if (keyboard.isDown(KeyboardKey.LEFT)) {
+            horizontal--;
+        }
+        if (keyboard.isDown(KeyboardKey.RIGHT)) {
+            horizontal++;
+        }
+        if (keyboard.isDown(KeyboardKey.DOWN)) {
+            vertical--;
+        }
+        if (keyboard.isDown(KeyboardKey.UP)) {
+            vertical++;
+        }
         double length = Math.hypot(horizontal, vertical);
         if (length > 0) {
             double distance = PAN_PIXELS_PER_SECOND * secondsPerStep / length;

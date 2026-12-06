@@ -183,8 +183,12 @@ class Angle2DTest {
 
     private static void assertInvalidAngle(Angle2D angle, double radians, boolean add) {
         try {
-            if (add) angle.addAngle(radians);
-            else angle.setAngle(radians);
+            if (add) {
+                angle.addAngle(radians);
+            }
+            else {
+                angle.setAngle(radians);
+            }
             fail("Accepted non-finite angle: " + radians);
         } catch (IllegalArgumentException expected) {
             // Rejected input must leave the existing orientation intact.
@@ -193,8 +197,12 @@ class Angle2DTest {
 
     private static void assertInvalidHeading(Angle2D angle, double cos, double sin, boolean add) {
         try {
-            if (add) angle.addHeading(cos, sin);
-            else angle.setHeading(cos, sin);
+            if (add) {
+                angle.addHeading(cos, sin);
+            }
+            else {
+                angle.setHeading(cos, sin);
+            }
             fail("Accepted invalid heading: " + cos + ", " + sin);
         } catch (IllegalArgumentException expected) {
             // Rejected input must leave the existing orientation intact.

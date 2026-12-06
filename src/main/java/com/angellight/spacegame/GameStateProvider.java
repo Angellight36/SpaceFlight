@@ -23,7 +23,9 @@ public final class GameStateProvider {
 
     /** Installs a validated state at its owner's replacement boundary. */
     void setCurrentGameState(GameState state) {
-        if (state == currentGameState) return;
+        if (state == currentGameState) {
+            return;
+        }
         currentGameState = Objects.requireNonNull(state, "state");
         revision++;
     }

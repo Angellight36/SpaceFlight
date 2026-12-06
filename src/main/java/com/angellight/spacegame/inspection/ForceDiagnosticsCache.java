@@ -31,7 +31,9 @@ final class ForceDiagnosticsCache {
     }
 
     void setEnabled(boolean enabled) {
-        if (this.enabled != enabled) invalidate();
+        if (this.enabled != enabled) {
+            invalidate();
+        }
         this.enabled = enabled;
     }
 
@@ -41,18 +43,24 @@ final class ForceDiagnosticsCache {
     long getLastCalculationNanos() { return lastCalculationNanos; }
 
     void setRefreshHz(double hz) {
-        if (!Double.isFinite(hz) || hz < 0.1 || hz > 60) throw new IllegalArgumentException("Diagnostic refresh must be between 0.1 and 60 Hz");
+        if (!Double.isFinite(hz) || hz < 0.1 || hz > 60) {
+            throw new IllegalArgumentException("Diagnostic refresh must be between 0.1 and 60 Hz");
+        }
         refreshHz = hz;
         periodNanos = Math.round(1e9 / hz);
         invalidate();
     }
 
     Optional<ForceBreakdownSnapshot> get(List<EntitySnapshot> publication, EntitySnapshot selected) {
-        if (!enabled || selected == null) return Optional.empty();
+        if (!enabled || selected == null) {
+            return Optional.empty();
+        }
         Optional<EntityIdentity> reference = selected.component(InspectionSnapshot.class).orElseThrow().reference().map(BodyReference::identity);
         boolean sameSelection = cached != null && cached.observed().id() == selected.identity().id() && cached.reference().equals(reference);
         long now = clock.getAsLong();
-        if (sameSelection && (publication == computedPublication || now - computedAt < periodNanos)) return Optional.of(cached);
+        if (sameSelection && (publication == computedPublication || now - computedAt < periodNanos)) {
+            return Optional.of(cached);
+        }
         long start = System.nanoTime();
         cached = ForceDiagnostics.calculate(publication, selected);
         lastCalculationNanos = System.nanoTime() - start;

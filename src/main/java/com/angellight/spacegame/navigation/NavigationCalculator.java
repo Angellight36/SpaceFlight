@@ -53,7 +53,9 @@ public final class NavigationCalculator {
                 radial = finite(radialVelocity);
                 tangential = finite(tangentialVelocity);
                 closing = finite(-radialVelocity);
-                if (representation == VelocityRepresentation.TARGET_RADIAL_TANGENTIAL || representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) displayVelocity = new SnapshotVector(radialVelocity, tangentialVelocity);
+                if (representation == VelocityRepresentation.TARGET_RADIAL_TANGENTIAL || representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) {
+                    displayVelocity = new SnapshotVector(radialVelocity, tangentialVelocity);
+                }
             }
             double radius = target.orElseThrow().surfaceRadius() + observed.collisionRadius().orElse(0);
             if (radius > 0 && Double.isFinite(radius)) {
@@ -93,22 +95,32 @@ public final class NavigationCalculator {
         return new NavigationReadout(shownPosition, displayVelocity, range, clearance, speed, radial, closing, tangential, timeToClosest, closestDistance, surfaceTime, idealDistance, idealTime, turnDistance, warning);
     }
 
+    /** Estimates a rest-to-rest turn using the available angular acceleration and signed heading error. */
     private static double estimateTurnTime(double signedRequestedAngle, double angularVelocity, double angularAcceleration) {
-        if (!(angularAcceleration > 0) || !Double.isFinite(angularAcceleration)) return Double.POSITIVE_INFINITY;
+        if (!(angularAcceleration > 0) || !Double.isFinite(angularAcceleration)) {
+            return Double.POSITIVE_INFINITY;
+        }
         double stoppingTime = Math.abs(angularVelocity) / angularAcceleration;
         double stoppingDrift = angularVelocity * Math.abs(angularVelocity) / (2 * angularAcceleration);
         double residualAngle = Math.abs(Math.atan2(Math.sin(signedRequestedAngle - stoppingDrift), Math.cos(signedRequestedAngle - stoppingDrift)));
         return stoppingTime + 2 * Math.sqrt(residualAngle / angularAcceleration);
     }
 
+    /** Solves the linear radial crossing estimate for a requested circular-distance threshold. */
     private static OptionalDouble timeToCircle(SnapshotVector position, SnapshotVector velocity, double radius) {
         double a = velocity.x() * velocity.x() + velocity.y() * velocity.y();
-        if (a == 0) return OptionalDouble.empty();
+        if (a == 0) {
+            return OptionalDouble.empty();
+        }
         double b = 2 * (position.x() * velocity.x() + position.y() * velocity.y());
         double c = position.x() * position.x() + position.y() * position.y() - radius * radius;
-        if (c <= 0) return OptionalDouble.of(0);
+        if (c <= 0) {
+            return OptionalDouble.of(0);
+        }
         double discriminant = b * b - 4 * a * c;
-        if (discriminant < 0 || !Double.isFinite(discriminant)) return OptionalDouble.empty();
+        if (discriminant < 0 || !Double.isFinite(discriminant)) {
+            return OptionalDouble.empty();
+        }
         double root = Math.sqrt(discriminant);
         double first = (-b - root) / (2 * a);
         double second = (-b + root) / (2 * a);
@@ -116,23 +128,28 @@ public final class NavigationCalculator {
         return finite(time);
     }
 
+    /** Returns the relative snapshot vector used by the navigation estimates. */
     private static SnapshotVector subtract(SnapshotVector a, SnapshotVector b) { return new SnapshotVector(a.x() - b.x(), a.y() - b.y()); }
 
+    /** Resolves velocity along the radial direction, returning zero for a degenerate position. */
     private static double radial(SnapshotVector position, SnapshotVector velocity) {
         double distance = Math.hypot(position.x(), position.y());
         return distance == 0 ? Double.NaN : (position.x() * velocity.x() + position.y() * velocity.y()) / distance;
     }
 
+    /** Resolves signed planar tangential velocity relative to the supplied position. */
     private static double tangential(SnapshotVector position, SnapshotVector velocity) {
         double distance = Math.hypot(position.x(), position.y());
         return distance == 0 ? Double.NaN : (position.x() * velocity.y() - position.y() * velocity.x()) / distance;
     }
 
+    /** Rotates a navigation vector while keeping calculations in double precision. */
     private static SnapshotVector rotate(SnapshotVector vector, double angle) {
         double cosine = Math.cos(angle);
         double sine = Math.sin(angle);
         return new SnapshotVector(vector.x() * cosine - vector.y() * sine, vector.x() * sine + vector.y() * cosine);
     }
 
+    /** Converts only finite estimates into present values for the readout. */
     private static OptionalDouble finite(double value) { return Double.isFinite(value) ? OptionalDouble.of(value) : OptionalDouble.empty(); }
 }

@@ -144,7 +144,9 @@ class SimulationEnvironmentTest {
             ship = loop.getPlayer().physicalBody;
         }
         private PhysicalBody planet() {
-            for (PhysicalBody body : physics.bodies) if (body != ship && body.getMass() == UniverseGenerator.STARTER_PLANET_MASS) return body;
+            for (PhysicalBody body : physics.bodies) if (body != ship && body.getMass() == UniverseGenerator.STARTER_PLANET_MASS) {
+                return body;
+            }
             throw new AssertionError("Missing starter planet");
         }
         private void step(MouseInput mouse) {

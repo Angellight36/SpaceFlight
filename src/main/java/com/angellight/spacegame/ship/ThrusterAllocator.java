@@ -26,7 +26,9 @@ public final class ThrusterAllocator {
     /** Creates an allocator with an explicit preference for steering authority. */
     public ThrusterAllocator(List<Thruster> thrusters, double steeringPriority) {
         this.thrusters = List.copyOf(Objects.requireNonNull(thrusters, "thrusters"));
-        if (!Double.isFinite(steeringPriority) || steeringPriority <= 0) throw new IllegalArgumentException("Steering priority must be positive and finite");
+        if (!Double.isFinite(steeringPriority) || steeringPriority <= 0) {
+            throw new IllegalArgumentException("Steering priority must be positive and finite");
+        }
         this.steeringPriority = steeringPriority;
         forceX = new double[this.thrusters.size()];
         forceY = new double[this.thrusters.size()];
@@ -39,8 +41,12 @@ public final class ThrusterAllocator {
             total += thruster.maximumThrust();
             double momentArm = thruster.mount().x() * thruster.direction().y() - thruster.mount().y() * thruster.direction().x();
             double availableTorque = thruster.maximumThrust() * momentArm;
-            if (availableTorque > 0) positiveRotation += availableTorque;
-            else negativeRotation -= availableTorque;
+            if (availableTorque > 0) {
+                positiveRotation += availableTorque;
+            }
+            else {
+                negativeRotation -= availableTorque;
+            }
         }
         totalCapacity = total;
         torqueCapacity = Math.max(positiveRotation, negativeRotation);
@@ -57,8 +63,12 @@ public final class ThrusterAllocator {
 
     /** Fits a feasible set of individual thrusts without exceeding any engine rating. */
     public void allocate(double requestedForwardForce, double requestedTorque) {
-        if (!Double.isFinite(requestedForwardForce) || requestedForwardForce < 0) throw new IllegalArgumentException("Requested forward force must be finite and nonnegative");
-        if (!Double.isFinite(requestedTorque)) throw new IllegalArgumentException("Requested torque must be finite");
+        if (!Double.isFinite(requestedForwardForce) || requestedForwardForce < 0) {
+            throw new IllegalArgumentException("Requested forward force must be finite and nonnegative");
+        }
+        if (!Double.isFinite(requestedTorque)) {
+            throw new IllegalArgumentException("Requested torque must be finite");
+        }
         if (totalCapacity == 0) {
             for (int index = 0; index < allocatedForces.length; index++) allocatedForces[index] = 0;
             allocatedTorque = 0;
@@ -83,7 +93,9 @@ public final class ThrusterAllocator {
             double largestChange = 0;
             for (int index = 0; index < thrusters.size(); index++) {
                 double denominator = forceX[index] * forceX[index] + forceY[index] * forceY[index] + steeringPriority * torque[index] * torque[index];
-                if (denominator == 0) continue;
+                if (denominator == 0) {
+                    continue;
+                }
                 double correction = (forceX[index] * remainingX + forceY[index] * remainingY + steeringPriority * torque[index] * remainingTorque) / denominator;
                 Thruster thruster = thrusters.get(index);
                 double nextForce = clamp(allocatedForces[index] + correction, 0, thruster.maximumThrust());
@@ -94,7 +106,9 @@ public final class ThrusterAllocator {
                 remainingTorque -= torque[index] * change;
                 largestChange = Math.max(largestChange, Math.abs(change));
             }
-            if (largestChange <= Math.max(1, totalCapacity) * 1e-12) break;
+            if (largestChange <= Math.max(1, totalCapacity) * 1e-12) {
+                break;
+            }
         }
 
         double totalUsedThrust = 0;

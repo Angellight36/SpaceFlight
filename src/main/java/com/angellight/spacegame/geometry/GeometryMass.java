@@ -12,6 +12,10 @@ final class GeometryMass {
 
     private GeometryMass() { }
 
+    /**
+     * Integrates area, centroid and unit polar inertia over the union boundary, then scales
+     * the inertia to the supplied mass. All dimensions are expressed in geometry units.
+     */
     static MassProperties measure(Geometry geometry, double mass) {
         MassProperties.validateMass(mass);
         // Center the integration coordinates near the occupied region.
@@ -26,14 +30,20 @@ final class GeometryMass {
                 cuts.add(0d);
                 cuts.add(1d);
                 for (int j = 0; j < regions.size(); j++) {
-                    if (i == j) continue;
+                    if (i == j) {
+                        continue;
+                    }
                     for (Boundary other : regions.get(j).boundary()) boundary.intersect(other, cuts);
                 }
                 cuts.sort(null);
                 double start = 0;
                 for (double end : cuts) {
-                    if (end - start <= 8 * Math.ulp(1d)) continue;
-                    if (exposed(boundary, (start + end) * 0.5, regions, i)) integrate(boundary, start, end, sum);
+                    if (end - start <= 8 * Math.ulp(1d)) {
+                        continue;
+                    }
+                    if (exposed(boundary, (start + end) * 0.5, regions, i)) {
+                        integrate(boundary, start, end, sum);
+                    }
                     start = end;
                 }
             }
@@ -44,6 +54,7 @@ final class GeometryMass {
         return new MassProperties(sum.area, new Point(x + cx, y + cy), mass * unitInertia);
     }
 
+    /** Converts supported compound shapes into transformed disk or polygon regions. */
     private static void flatten(Geometry geometry, double x, double y, double angle, List<Region> result) {
         if (geometry instanceof Circle circle) {
             result.add(new Disk(new Arc(x, y, circle.radius())));
@@ -65,31 +76,45 @@ final class GeometryMass {
         }
     }
 
+    /** Applies a local rotation and translation while flattening compound geometry. */
     private static Point place(Point point, double x, double y, double angle) {
         double cos = Math.cos(angle);
         double sin = Math.sin(angle);
         return new Point(x + cos * point.x() - sin * point.y(), y + sin * point.x() + cos * point.y());
     }
 
+    /**
+     * Tests whether a boundary sample belongs to the exterior of the union rather than an
+     * overlapped interior or a duplicate coincident edge.
+     */
     private static boolean exposed(Boundary boundary, double t, List<Region> regions, int source) {
         Sample sample = boundary.sample(t);
         double length = Math.hypot(sample.dx, sample.dy);
         double nx = sample.dy / length;
         double ny = -sample.dx / length;
         for (int j = 0; j < regions.size(); j++) {
-            if (j == source) continue;
+            if (j == source) {
+                continue;
+            }
             Region other = regions.get(j);
             double tolerance = 32 * Math.ulp(Math.max(other.scale(), Math.max(Math.abs(sample.x), Math.abs(sample.y))));
             Side side = other.side(sample.x, sample.y);
-            if (side.depth > tolerance) return false;
-            if (side.depth < -tolerance) continue;
+            if (side.depth > tolerance) {
+                return false;
+            }
+            if (side.depth < -tolerance) {
+                continue;
+            }
             double alignment = nx * side.nx + ny * side.ny;
             // Opposite faces partition interior. Identical exterior faces count once.
-            if (alignment < -0.5 || (alignment > 0.5 && j < source)) return false;
+            if (alignment < -0.5 || (alignment > 0.5 && j < source)) {
+                return false;
+            }
         }
         return true;
     }
 
+    /** Adds Green-theorem area moments over one exposed boundary interval by Gaussian quadrature. */
     private static void integrate(Boundary boundary, double start, double end, Integral sum) {
         // Line integrands are polynomials. Short arc segments maintain precision
         // when integrating the cubic coordinate terms over circular boundaries.
@@ -104,24 +129,32 @@ final class GeometryMass {
         }
     }
 
+    /** Returns the signed 2D cross product used by boundary moment integration. */
     private static double cross(double ax, double ay, double bx, double by) {
         return ax * by - ay * bx;
     }
 
+    /** Adds only interior boundary parameters, leaving the segment endpoints unique. */
     private static void cut(List<Double> cuts, double fraction) {
-        if (fraction > 0 && fraction < 1) cuts.add(fraction);
+        if (fraction > 0 && fraction < 1) {
+            cuts.add(fraction);
+        }
     }
 
+    /** Boundary position and derivative used by the Green-theorem integrands. */
     private record Sample(double x, double y, double dx, double dy) { }
 
+    /** Signed interior depth and outward normal for one region at a sampled point. */
     private record Side(double depth, double nx, double ny) { }
 
+    /** Common boundary and signed-side operations for a disk or convex polygon region. */
     private interface Region {
         List<? extends Boundary> boundary();
         Side side(double x, double y);
         double scale();
     }
 
+    /** A circular region represented by its analytic arc boundary. */
     private record Disk(Arc arc) implements Region {
         @Override public List<Arc> boundary() { return List.of(arc); }
 
@@ -130,13 +163,16 @@ final class GeometryMass {
             double dx = x - arc.x;
             double dy = y - arc.y;
             double distance = Math.hypot(dx, dy);
-            if (distance == 0) return new Side(arc.radius, 1, 0);
+            if (distance == 0) {
+                return new Side(arc.radius, 1, 0);
+            }
             return new Side(arc.radius - distance, dx / distance, dy / distance);
         }
 
         @Override public double scale() { return arc.radius; }
     }
 
+    /** A convex polygon region whose signed depth is the minimum oriented edge distance. */
     private record Polygon(List<Edge> boundary) implements Region {
         @Override
         public Side side(double x, double y) {
@@ -146,7 +182,9 @@ final class GeometryMass {
             for (Edge edge : boundary) {
                 double length = edge.length();
                 double candidate = cross(edge.dx, edge.dy, x - edge.a.x(), y - edge.a.y()) / length;
-                if (candidate >= depth) continue;
+                if (candidate >= depth) {
+                    continue;
+                }
                 depth = candidate;
                 nx = edge.dy / length;
                 ny = -edge.dx / length;
@@ -162,11 +200,13 @@ final class GeometryMass {
         }
     }
 
+    /** Parameterized line or arc boundary used to split the exterior union into integrable spans. */
     private interface Boundary {
         Sample sample(double t);
         void intersect(Boundary other, List<Double> cuts);
     }
 
+    /** Finite oriented line segment in the translated integration plane. */
     private record Edge(Point a, double dx, double dy) implements Boundary {
         @Override public Sample sample(double t) { return new Sample(a.x() + t * dx, a.y() + t * dy, dx, dy); }
 
@@ -181,13 +221,17 @@ final class GeometryMass {
                 double threshold = 16 * Math.ulp(length() * edge.length());
                 if (Math.abs(determinant) <= threshold) {
                     double offset = cross(x, y, dx, dy);
-                    if (Math.abs(offset) > 16 * Math.ulp(Math.hypot(x, y) * length())) return;
+                    if (Math.abs(offset) > 16 * Math.ulp(Math.hypot(x, y) * length())) {
+                        return;
+                    }
                     double squared = dx * dx + dy * dy;
                     cut(cuts, (dx * x + dy * y) / squared);
                     cut(cuts, (dx * (x + edge.dx) + dy * (y + edge.dy)) / squared);
                 } else {
                     double u = cross(x, y, dx, dy) / determinant;
-                    if (u >= 0 && u <= 1) cut(cuts, cross(x, y, edge.dx, edge.dy) / determinant);
+                    if (u >= 0 && u <= 1) {
+                        cut(cuts, cross(x, y, edge.dx, edge.dy) / determinant);
+                    }
                 }
             } else {
                 for (double t : circleHits((Arc) other)) cut(cuts, t);
@@ -201,13 +245,16 @@ final class GeometryMass {
             double x = arc.x - a.x();
             double y = arc.y - a.y();
             double perpendicular = Math.abs(cross(ux, uy, x, y));
-            if (perpendicular > arc.radius) return new double[0];
+            if (perpendicular > arc.radius) {
+                return new double[0];
+            }
             double center = ux * x + uy * y;
             double half = Math.sqrt((arc.radius - perpendicular) * (arc.radius + perpendicular));
             return new double[] {(center - half) / length, (center + half) / length};
         }
     }
 
+    /** Full circle boundary parameterized over one turn for intersection and integration. */
     private record Arc(double x, double y, double radius) implements Boundary {
         @Override
         public Sample sample(double t) {
@@ -220,7 +267,9 @@ final class GeometryMass {
         public void intersect(Boundary other, List<Double> cuts) {
             if (other instanceof Edge edge) {
                 for (double t : edge.circleHits(this)) {
-                    if (t < 0 || t > 1) continue;
+                    if (t < 0 || t > 1) {
+                        continue;
+                    }
                     Sample hit = edge.sample(t);
                     atAngle(cuts, Math.atan2(hit.y - y, hit.x - x));
                 }
@@ -230,7 +279,9 @@ final class GeometryMass {
             double dx = arc.x - x;
             double dy = arc.y - y;
             double distance = Math.hypot(dx, dy);
-            if (distance == 0 || distance > radius + arc.radius || distance < Math.abs(radius - arc.radius)) return;
+            if (distance == 0 || distance > radius + arc.radius || distance < Math.abs(radius - arc.radius)) {
+                return;
+            }
             double cosine = (distance + (radius - arc.radius) / distance * (radius + arc.radius)) / (2 * radius);
             double half = Math.acos(Math.max(-1, Math.min(1, cosine)));
             double center = Math.atan2(dy, dx);
@@ -238,7 +289,8 @@ final class GeometryMass {
             atAngle(cuts, center + half);
         }
 
-        private static void atAngle(List<Double> cuts, double angle) {
+    /** Adds a circle parameter for an intersection angle when it lies on the arc domain. */
+    private static void atAngle(List<Double> cuts, double angle) {
             double fraction = angle / TURN;
             cut(cuts, fraction - Math.floor(fraction));
         }

@@ -29,6 +29,7 @@ public final class ReferenceFrame {
         owner = Objects.requireNonNull(reference, "reference");
     }
 
+    /** Creates the singleton stationary universe frame. */
     private ReferenceFrame() {
         owner = null;
     }
@@ -45,7 +46,9 @@ public final class ReferenceFrame {
 
     /** Returns the frame in which this frame's owner stores its local state. */
     public ReferenceFrame getParent() {
-        if (owner == null) return null;
+        if (owner == null) {
+            return null;
+        }
         return owner.getReferenceFrame();
     }
 
@@ -198,7 +201,9 @@ public final class ReferenceFrame {
 
     /** Converts a point from this frame into its parent frame. */
     public Vec2 toParent(Vec2 localPosition) {
-        if (owner == null) return new Vec2(localPosition);
+        if (owner == null) {
+            return new Vec2(localPosition);
+        }
         return compose(identity(), owner).transformPosition(localPosition);
     }
 
@@ -207,7 +212,9 @@ public final class ReferenceFrame {
 
     /** Converts a point from the parent frame into this frame. */
     public Vec2 fromParent(Vec2 parentPosition) {
-        if (owner == null) return new Vec2(parentPosition);
+        if (owner == null) {
+            return new Vec2(parentPosition);
+        }
         Transform local = localTransform(owner);
         Vec2 translated = new Vec2(parentPosition.x - local.x(), parentPosition.y - local.y());
         return rotate(translated, -local.orientation());
@@ -307,12 +314,17 @@ public final class ReferenceFrame {
         pathToRoot();
     }
 
+    /** Converts a position between two live frames by composing them through their common ancestor. */
     private Vec2 transformPositionFrom(ReferenceFrame source, Vec2 position) {
         Transform relative = relativeTransform(source);
         Vec2 rotated = rotate(position, relative.orientation());
         return new Vec2(relative.x() + rotated.x, relative.y() + rotated.y);
     }
 
+    /**
+     * Computes this frame relative to a source frame, including rotating-frame velocity and
+     * acceleration terms. The returned axes are the target frame's axes.
+     */
     private Transform relativeTransform(ReferenceFrame source) {
         ReferenceFrame sourceFrame = source.canonical();
         ReferenceFrame targetFrame = canonical();
@@ -335,10 +347,12 @@ public final class ReferenceFrame {
                 from.orientation() - to.orientation(), from.angularVelocity() - to.angularVelocity(), from.angularAcceleration() - to.angularAcceleration());
     }
 
+    /** Resolves the live frame's transform in stationary universe coordinates. */
     private Transform transformToUniverse() {
         return canonical().transformToAncestor(UNIVERSE);
     }
 
+    /** Composes local transforms from this frame up to the requested ancestor. */
     private Transform transformToAncestor(ReferenceFrame ancestor) {
         List<ReferenceFrame> path = pathToRoot();
         int ancestorIndex = -1;
@@ -348,50 +362,74 @@ public final class ReferenceFrame {
                 break;
             }
         }
-        if (ancestorIndex < 0) throw new IllegalArgumentException("The requested frame is not an ancestor");
+        if (ancestorIndex < 0) {
+            throw new IllegalArgumentException("The requested frame is not an ancestor");
+        }
         Transform result = identity();
         for (int i = ancestorIndex - 1; i >= 0; i--) result = compose(result, path.get(i).owner);
         return result;
     }
 
+    /** Resolves a body-owned frame through its current parent, falling back during construction. */
     private ReferenceFrame canonical() {
-        if (owner == null) return UNIVERSE;
+        if (owner == null) {
+            return UNIVERSE;
+        }
         ReferenceFrame canonical = owner.getCoordinateFrameIfReady();
         return canonical == null ? this : canonical;
     }
 
+    /**
+     * Returns the cached parent chain to the universe, rebuilding it after hierarchy changes
+     * and rejecting cycles or detached frames.
+     */
     private List<ReferenceFrame> pathToRoot() {
         ReferenceFrame self = canonical();
         long revision = TOPOLOGY_REVISION.get();
         ReferenceFrame[] cached = self.cachedPath;
-        if (cached != null && self.cachedRevision == revision) return List.of(cached);
+        if (cached != null && self.cachedRevision == revision) {
+            return List.of(cached);
+        }
         List<ReferenceFrame> path = new ArrayList<>();
         Map<ReferenceFrame, Boolean> visited = new IdentityHashMap<>();
         ReferenceFrame current = self;
         while (current != null) {
-            if (visited.put(current, Boolean.TRUE) != null) throw new IllegalStateException("Cyclic reference-frame hierarchy");
+            if (visited.put(current, Boolean.TRUE) != null) {
+                throw new IllegalStateException("Cyclic reference-frame hierarchy");
+            }
             path.add(current);
-            if (current == UNIVERSE) break;
+            if (current == UNIVERSE) {
+                break;
+            }
             current = current.owner.getReferenceFrame().canonical();
         }
-        if (path.get(path.size() - 1) != UNIVERSE) throw new IllegalStateException("Reference frame is not connected to the universe");
+        if (path.get(path.size() - 1) != UNIVERSE) {
+            throw new IllegalStateException("Reference frame is not connected to the universe");
+        }
         ReferenceFrame[] result = path.toArray(new ReferenceFrame[path.size()]);
         self.cachedPath = result;
         self.cachedRevision = revision;
         return List.of(result);
     }
 
+    /** Finds the closest shared ancestor in the two frame-to-universe paths. */
     private static ReferenceFrame commonAncestor(ReferenceFrame first, ReferenceFrame second) {
         List<ReferenceFrame> firstPath = first.pathToRoot();
         List<ReferenceFrame> secondPath = second.pathToRoot();
         for (ReferenceFrame candidate : firstPath) {
             for (ReferenceFrame other : secondPath) {
-                if (candidate == other) return candidate;
+                if (candidate == other) {
+                    return candidate;
+                }
             }
         }
         throw new IllegalStateException("Reference frames do not share the universe");
     }
 
+    /**
+     * Applies a body's local state to its parent's world transform, including Coriolis,
+     * angular-acceleration and centripetal terms for nested rotating frames.
+     */
     private static Transform compose(Transform parent, PhysicalBody child) {
         Vec2 localPosition = child.getLocalPositionRef();
         Vec2 localVelocity = child.getLocalVelocityRef();
@@ -412,6 +450,7 @@ public final class ReferenceFrame {
                 parent.angularAcceleration() + child.getLocalAngularAcceleration());
     }
 
+    /** Copies a body's stored local translational and rotational state into a transform value. */
     private static Transform localTransform(PhysicalBody body) {
         Vec2 position = body.getLocalPositionRef();
         Vec2 velocity = body.getLocalVelocityRef();
@@ -421,21 +460,25 @@ public final class ReferenceFrame {
                 body.getLocalAngularVelocity(), body.getLocalAngularAcceleration());
     }
 
+    /** Returns the stationary universe transform. */
     private static Transform identity() {
         return new Transform(0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
+    /** Rotates a vector in double precision, using fused multiply-add for each component. */
     private static Vec2 rotate(Vec2 value, double angle) {
         double cosine = Math.cos(angle);
         double sine = Math.sin(angle);
         return new Vec2(Math.fma(value.x, cosine, -value.y * sine), Math.fma(value.x, sine, value.y * cosine));
     }
 
+    /** Computes the planar angular-velocity cross product with a position or velocity vector. */
     private static Vec2 cross(double omega, Vec2 value) {
         return new Vec2(-omega * value.y, omega * value.x);
     }
 
     private record Transform(double x, double y, double vx, double vy, double ax, double ay, double orientation, double angularVelocity, double angularAcceleration) {
+        /** Applies the immutable transform's rotation and translation to a position. */
         private Vec2 transformPosition(Vec2 position) {
             Vec2 rotated = rotate(position, orientation);
             return new Vec2(x + rotated.x, y + rotated.y);
@@ -490,16 +533,19 @@ public final class ReferenceFrame {
             return new SnapshotVector(rotated.x() + origin.x(), rotated.y() + origin.y());
         }
 
+        /** Subtracts immutable snapshot coordinates without exposing mutable simulation vectors. */
         private static SnapshotVector subtract(SnapshotVector first, SnapshotVector second) {
             return new SnapshotVector(first.x() - second.x(), first.y() - second.y());
         }
 
+        /** Rotates a snapshot vector in double precision. */
         private static SnapshotVector rotateSnapshot(SnapshotVector vector, double angle) {
             double cosine = Math.cos(angle);
             double sine = Math.sin(angle);
             return new SnapshotVector(Math.fma(vector.x(), cosine, -vector.y() * sine), Math.fma(vector.x(), sine, vector.y() * cosine));
         }
 
+        /** Computes angular velocity crossed with a captured-frame offset. */
         private static SnapshotVector crossSnapshot(double omega, SnapshotVector vector) {
             return new SnapshotVector(-omega * vector.y(), omega * vector.x());
         }

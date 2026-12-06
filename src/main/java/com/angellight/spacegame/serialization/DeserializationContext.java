@@ -15,13 +15,17 @@ public final class DeserializationContext {
     public <T> void setService(Class<T> type, T service) {
         java.util.Objects.requireNonNull(type, "type");
         java.util.Objects.requireNonNull(service, "service");
-        if (services.putIfAbsent(type, service) != null) throw new IllegalArgumentException("Load service already set: " + type.getName());
+        if (services.putIfAbsent(type, service) != null) {
+            throw new IllegalArgumentException("Load service already set: " + type.getName());
+        }
     }
 
     /** Returns a service previously supplied for this load. */
     public <T> T requireService(Class<T> type) {
         Object service = services.get(type);
-        if (service == null) throw new IllegalArgumentException("Missing load service: " + type.getName());
+        if (service == null) {
+            throw new IllegalArgumentException("Missing load service: " + type.getName());
+        }
         return type.cast(service);
     }
 

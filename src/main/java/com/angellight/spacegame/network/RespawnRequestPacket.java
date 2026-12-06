@@ -9,7 +9,9 @@ public record RespawnRequestPacket(long spacecraftId) implements Packet<RespawnR
     static final SerializationCodec<RespawnRequestPacket> CODEC = new Codec();
 
     public RespawnRequestPacket {
-        if (spacecraftId < 0) throw new IllegalArgumentException("Spacecraft ID must be nonnegative");
+        if (spacecraftId < 0) {
+            throw new IllegalArgumentException("Spacecraft ID must be nonnegative");
+        }
     }
 
     @Override public PacketType getType() { return PacketType.RESPAWN_REQUEST; }

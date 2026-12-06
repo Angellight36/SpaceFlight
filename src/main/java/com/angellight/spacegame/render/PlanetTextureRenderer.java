@@ -22,7 +22,9 @@ public final class PlanetTextureRenderer {
         AffineTransform transform = graphics.getTransform();
         double pixelsPerWorldUnit = Math.hypot(transform.getScaleX(), transform.getShearY());
         double screenRadius = body.getRadius() * pixelsPerWorldUnit;
-        if (!Double.isFinite(screenRadius) || screenRadius < 18) return;
+        if (!Double.isFinite(screenRadius) || screenRadius < 18) {
+            return;
+        }
 
         Graphics2D texture = (Graphics2D) graphics.create();
         try {
@@ -43,7 +45,9 @@ public final class PlanetTextureRenderer {
             long remainingCells = MAX_VISIBLE_CELLS_PER_DRAW;
             for (int level = minLevel; level <= maxLevel; level++) {
                 long visited = drawLevel(texture, body, centerX, centerY, radius, screenRadius, localBounds, level, palette, remainingCells);
-                if (visited < 0) break;
+                if (visited < 0) {
+                    break;
+                }
                 remainingCells -= visited;
             }
         } finally {
@@ -51,15 +55,23 @@ public final class PlanetTextureRenderer {
         }
     }
 
+    /**
+     * Recursively paints the deterministic texture subdivision visible inside the clipped planet bounds.
+     * The cell budget bounds work at large radii; returned count is the remaining budget.
+     */
     private static long drawLevel(Graphics2D graphics, BodyRenderable body, double centerX, double centerY, double radius, double screenRadius, double[] bounds, int level, Color[] palette, long remainingCells) {
         long count = 1L << (level + 3);
         long minX = clampIndex((long) Math.floor((bounds[0] + 1) * 0.5 * count) - 1, count);
         long maxX = clampIndex((long) Math.floor((bounds[1] + 1) * 0.5 * count) + 1, count);
         long minY = clampIndex((long) Math.floor((bounds[2] + 1) * 0.5 * count) - 1, count);
         long maxY = clampIndex((long) Math.floor((bounds[3] + 1) * 0.5 * count) + 1, count);
-        if (maxX < minX || maxY < minY) return 0;
+        if (maxX < minX || maxY < minY) {
+            return 0;
+        }
         long visited = (maxX - minX + 1) * (maxY - minY + 1);
-        if (visited > MAX_VISIBLE_CELLS_PER_LEVEL || visited > remainingCells) return -1;
+        if (visited > MAX_VISIBLE_CELLS_PER_LEVEL || visited > remainingCells) {
+            return -1;
+        }
         double cell = 2d / count;
         for (long x = minX; x <= maxX; x++) {
             for (long y = minY; y <= maxY; y++) {
@@ -67,14 +79,22 @@ public final class PlanetTextureRenderer {
                 double u = -1 + (x + 0.18 + unit(hash)) * cell;
                 double v = -1 + (y + 0.18 + unit(mix(hash))) * cell;
                 double radiusSquared = u * u + v * v;
-                if (radiusSquared > 0.99) continue;
+                if (radiusSquared > 0.99) {
+                    continue;
+                }
                 if (radiusSquared < 0.55) {
-                    if ((hash & 3) == 0) continue;
-                } else if ((hash & 7) == 0) continue;
+                    if ((hash & 3) == 0) {
+                        continue;
+                    }
+                } else if ((hash & 7) == 0) {
+                    continue;
+                }
                 double width = cell * (0.48 + 0.3 * unit(mix(hash + 1)));
                 double height = cell * (0.24 + 0.25 * unit(mix(hash + 2)));
                 double safeRadius = 1 - 1 / screenRadius;
-                if (Math.hypot(Math.abs(u) + width / 2, Math.abs(v) + height / 2) > safeRadius) continue;
+                if (Math.hypot(Math.abs(u) + width / 2, Math.abs(v) + height / 2) > safeRadius) {
+                    continue;
+                }
                 graphics.setColor(palette[(int) (hash >>> 61) & 3]);
                 graphics.fill(new Ellipse2D.Double(centerX + u * radius - width * radius / 2,
                         centerY + v * radius - height * radius / 2, width * radius, height * radius));
@@ -83,6 +103,7 @@ public final class PlanetTextureRenderer {
         return visited;
     }
 
+    /** Converts the screen clip into normalized planet-local bounds before subdivision. */
     private static double[] localBounds(Rectangle2D clip, double centerX, double centerY, double radius, double orientation) {
         double minX = 1;
         double maxX = -1;
@@ -105,10 +126,12 @@ public final class PlanetTextureRenderer {
         return new double[]{Math.max(-1, minX), Math.min(1, maxX), Math.max(-1, minY), Math.min(1, maxY)};
     }
 
+    /** Clamps a texture-cell coordinate to the valid subdivision range. */
     private static long clampIndex(long value, long count) {
         return Math.max(0, Math.min(count - 1, value));
     }
 
+    /** Builds the fixed neighboring-color palette used by deterministic texture cells. */
     private static Color[] palette(Color base) {
         Color light = blend(base, Color.WHITE, 0.32, 115);
         Color dark = blend(base, Color.BLACK, 0.36, 125);
@@ -116,6 +139,7 @@ public final class PlanetTextureRenderer {
         return new Color[]{light, dark, pale, base};
     }
 
+    /** Interpolates RGB channels while applying the caller-selected alpha. */
     private static Color blend(Color first, Color second, double amount, int alpha) {
         int red = (int) Math.round(first.getRed() * (1 - amount) + second.getRed() * amount);
         int green = (int) Math.round(first.getGreen() * (1 - amount) + second.getGreen() * amount);
@@ -123,10 +147,12 @@ public final class PlanetTextureRenderer {
         return new Color(red, green, blue, alpha);
     }
 
+    /** Maps a stable mixed integer hash into the half-open unit interval. */
     private static double unit(long value) {
         return (mix(value) >>> 11) * 0x1.0p-53;
     }
 
+    /** Applies a deterministic 64-bit avalanche mix for stable texture variation. */
     private static long mix(long value) {
         value = (value ^ (value >>> 30)) * 0xbf58476d1ce4e5b9L;
         value = (value ^ (value >>> 27)) * 0x94d049bb133111ebL;

@@ -115,7 +115,9 @@ public final class ClientLoop implements SimulationLoop {
     /** Processes queued packets and applies only the newest complete publication seen this tick. */
     @Override
     public void step(double secondsPerStep, KeyboardState keyboard, MouseInput mouse) {
-        if (localLoad != null && localLoad.isDone()) localLoad = null;
+        if (localLoad != null && localLoad.isDone()) {
+            localLoad = null;
+        }
         PlayerAssignmentPacket previous = assignment;
         EntitySnapshot previousShip = assignedShip();
         boolean worldReplaced = receivePublications();
@@ -127,16 +129,22 @@ public final class ClientLoop implements SimulationLoop {
             inspection.resetSelection(ship == null ? NO_SHIP : ship.identity());
         }
         boolean wreck = ship != null && ship.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false);
-        if (wreck && (previousShip == null || !previousShip.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false))) uiElements.cancelPointerInteractions(mouse);
+        if (wreck && (previousShip == null || !previousShip.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false))) {
+            uiElements.cancelPointerInteractions(mouse);
+        }
         respawnButton.setVisible(wreck);
 
         orbitControls.update(keyboard);
         gridControls.update(keyboard);
         boolean contactsKeyDown = keyboard.isDown(KeyboardKey.C);
-        if (contactsKeyDown && !contactsKeyWasDown) contactOverlay.toggle();
+        if (contactsKeyDown && !contactsKeyWasDown) {
+            contactOverlay.toggle();
+        }
         contactsKeyWasDown = contactsKeyDown;
         boolean networkKeyDown = keyboard.isDown(KeyboardKey.F3);
-        if (networkKeyDown && !networkKeyWasDown) networkDiagnostics.toggle();
+        if (networkKeyDown && !networkKeyWasDown) {
+            networkDiagnostics.toggle();
+        }
         networkKeyWasDown = networkKeyDown;
         uiElements.beginInputTick();
         long inputNanos = System.nanoTime();
@@ -148,7 +156,9 @@ public final class ClientLoop implements SimulationLoop {
         requestedAcceleration = controls.collectTimeAcceleration(keyboard);
         boolean fireRequested = weaponControls.collectFireRequest(keyboard);
         if (connectionId != null && assignment != null) {
-            if (localLoad == null) sendRequests(keyboard, ship, inputNanos, fireRequested);
+            if (localLoad == null) {
+                sendRequests(keyboard, ship, inputNanos, fireRequested);
+            }
             networkDiagnostics.probe(connectionId, System.nanoTime());
         }
         networkDiagnostics.updateRates(System.nanoTime());
@@ -158,6 +168,7 @@ public final class ClientLoop implements SimulationLoop {
         localLoad = load;
     }
 
+    /** Drains server events, replies to challenges, and applies at most the newest complete snapshot. */
     private boolean receivePublications() {
         boolean worldReplaced = false;
         WorldSnapshotPacket newest = latest;
@@ -220,7 +231,9 @@ public final class ClientLoop implements SimulationLoop {
                     networkDiagnostics.snapshotArrived(message);
                     networkDiagnostics.snapshotDecoded(message, decodeStart, System.nanoTime());
                     if (acceptsSnapshot(snapshot) && (newest == null || snapshot.context().update() > newest.context().update())) {
-                        if (newestMessage != null) networkDiagnostics.skippedSnapshots(1);
+                        if (newestMessage != null) {
+                            networkDiagnostics.skippedSnapshots(1);
+                        }
                         newest = snapshot;
                         newestMessage = message;
                     } else {
@@ -251,7 +264,9 @@ public final class ClientLoop implements SimulationLoop {
         if (newest != null && newest != latest) {
             long start = System.nanoTime();
             networkDiagnostics.acknowledge(acknowledgement(newest), newestMessage.receivedNanos());
-            if (latest == null) setInitialScale(newest.context().environment());
+            if (latest == null) {
+                setInitialScale(newest.context().environment());
+            }
             presentation.apply(newest.entities());
             latest = newest;
             status.published();
@@ -261,12 +276,18 @@ public final class ClientLoop implements SimulationLoop {
         return worldReplaced;
     }
 
+    /** Rejects snapshots that move backward relative to the publication already shown to this client. */
     private boolean acceptsSnapshot(WorldSnapshotPacket snapshot) {
-        if (!awaitingAssignedShip || assignment == null) return true;
-        for (EntitySnapshot entity : snapshot.entities()) if (entity.identity().id() == assignment.spacecraftId() && entity.component(ShipSnapshot.class).isPresent()) return true;
+        if (!awaitingAssignedShip || assignment == null) {
+            return true;
+        }
+        for (EntitySnapshot entity : snapshot.entities()) if (entity.identity().id() == assignment.spacecraftId() && entity.component(ShipSnapshot.class).isPresent()) {
+            return true;
+        }
         return false;
     }
 
+    /** Finds the latest client intent sequence acknowledged by this authoritative publication. */
     private long acknowledgement(WorldSnapshotPacket snapshot) {
         return assignment == null ? 0 : snapshot.appliedIntents().getOrDefault(assignment.spacecraftId(), 0L);
     }
@@ -301,14 +322,20 @@ public final class ClientLoop implements SimulationLoop {
         return requestedAcceleration;
     }
 
+    /** Resolves the assigned persistent spacecraft ID inside the latest remote snapshot. */
     private EntitySnapshot assignedShip() {
-        if (assignment == null) return null;
+        if (assignment == null) {
+            return null;
+        }
         for (EntitySnapshot entity : getEntitySnapshots()) {
-            if (entity.identity().id() == assignment.spacecraftId() && entity.component(ShipSnapshot.class).isPresent()) return entity;
+            if (entity.identity().id() == assignment.spacecraftId() && entity.component(ShipSnapshot.class).isPresent()) {
+                return entity;
+            }
         }
         return null;
     }
 
+    /** Samples client-only controls and sends changed intent, acceleration, and firing requests. */
     private void sendRequests(KeyboardState keyboard, EntitySnapshot ship, long inputNanos, boolean fireRequested) {
         if (requestedAcceleration != queuedAcceleration && send(new TimeAccelerationPacket(requestedAcceleration))) {
             queuedAcceleration = requestedAcceleration;
@@ -332,13 +359,19 @@ public final class ClientLoop implements SimulationLoop {
         }
     }
 
+    /** Requests a replacement only while the assigned craft is observably a wreck. */
     private void requestRespawn() {
         EntitySnapshot ship = assignedShip();
-        if (connectionId == null || assignment == null || ship == null) return;
-        if (!ship.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false)) return;
+        if (connectionId == null || assignment == null || ship == null) {
+            return;
+        }
+        if (!ship.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false)) {
+            return;
+        }
         send(new RespawnRequestPacket(assignment.spacecraftId()));
     }
 
+    /** Serializes and queues one reliable client request for the active connection. */
     private boolean send(Packet<?> packet) {
         return transport.send(connectionId, PacketSerializer.serialize(packet));
     }
@@ -348,10 +381,12 @@ public final class ClientLoop implements SimulationLoop {
         @Override public Vec2 getPositionView() { return new Vec2(physics.position().x(), physics.position().y()); }
     }
 
+    /** Distinguishes the active authoritative peer from unrelated transport events. */
     private boolean isServer(long id) {
         return connectionId != null && connectionId == id;
     }
 
+    /** Clears connection-owned identity and presentation state after the server disconnects. */
     private void clearConnection() {
         connectionId = null;
         respondedToChallenge = false;
@@ -361,6 +396,7 @@ public final class ClientLoop implements SimulationLoop {
         networkDiagnostics.disconnected();
     }
 
+    /** Removes remote renderables and sampled controls without replacing local UI or camera objects. */
     private void clearWorld() {
         camera.getFollowTarget();
         presentation.clear();
@@ -372,6 +408,7 @@ public final class ClientLoop implements SimulationLoop {
         queuedAcceleration = 1;
     }
 
+    /** Restores the configured world scale when an initial environment appears in a snapshot. */
     private void setInitialScale(String environment) {
         for (SimulationEnvironment candidate : SimulationEnvironment.values()) {
             if (candidate.getArgument().equals(environment)) {
@@ -381,12 +418,17 @@ public final class ClientLoop implements SimulationLoop {
         }
     }
 
+    /** Retargets local camera tracking when the server assigns or respawns the controlled craft. */
     private void followAssignedSpacecraft() {
         Renderable target = assignment == null ? null : presentation.find(assignment.spacecraftId());
-        if (target == assignedVisual) return;
+        if (target == assignedVisual) {
+            return;
+        }
         if (assignedVisual != null && renderables.contains(assignedVisual)) {
             renderables.setFollowTarget(assignedVisual, false);
-            if (target == null && camera.getFollowTarget() == assignedVisual) camera.toggleFollow();
+            if (target == null && camera.getFollowTarget() == assignedVisual) {
+                camera.toggleFollow();
+            }
         }
         assignedVisual = target;
         if (target != null) {
@@ -395,6 +437,7 @@ public final class ClientLoop implements SimulationLoop {
         }
     }
 
+    /** Decodes either a generic handshake packet or a gameplay packet from the server. */
     private static Packet<?> decode(String text) {
         try {
             return PacketSerializer.deserialize(text);

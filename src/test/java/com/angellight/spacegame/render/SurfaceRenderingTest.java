@@ -96,8 +96,12 @@ class SurfaceRenderingTest {
                     double worldY = (600 - y - 0.5) / scale;
                     double distancePixels = (Math.hypot(worldX - centerX, worldY - centerY) - planet.getRadius()) * scale;
                     if (Math.abs(distancePixels) > 1) {
-                        if (distancePixels < 0) assertTrue(image.getRGB(x, y) != Color.BLACK.getRGB(), "Planet surface is missing at zoom " + scale + ", pixel " + x + "," + y);
-                        else assertEquals(Color.BLACK.getRGB(), image.getRGB(x, y), "Circle leaked outside its boundary at zoom " + scale + ", pixel " + x + "," + y);
+                        if (distancePixels < 0) {
+                            assertTrue(image.getRGB(x, y) != Color.BLACK.getRGB(), "Planet surface is missing at zoom " + scale + ", pixel " + x + "," + y);
+                        }
+                        else {
+                            assertEquals(Color.BLACK.getRGB(), image.getRGB(x, y), "Circle leaked outside its boundary at zoom " + scale + ", pixel " + x + "," + y);
+                        }
                     }
                 }
             }

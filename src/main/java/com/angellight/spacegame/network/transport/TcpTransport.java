@@ -16,6 +16,7 @@ public final class TcpTransport extends QueuedTransport {
     private final ServerSocket listener;
     private final InetSocketAddress localAddress;
 
+    /** Creates one endpoint after its socket has been bound or connected successfully. */
     private TcpTransport(TransportOptions options, ServerSocket listener, InetSocketAddress localAddress) {
         super(options, new Object());
         this.listener = listener;
@@ -57,6 +58,7 @@ public final class TcpTransport extends QueuedTransport {
     /** Returns the bound listener or client address, including the assigned port. */
     public InetSocketAddress localAddress() { return localAddress; }
 
+    /** Accepts peers until listener shutdown and reports unexpected listener failure once. */
     private void acceptConnections() {
         while (true) {
             Socket socket;
@@ -79,6 +81,7 @@ public final class TcpTransport extends QueuedTransport {
         }
     }
 
+    /** Configures and registers a peer while serialized against transport shutdown. */
     private void attachSocket(Socket socket) throws SocketException {
         synchronized (lock) {
             if (closed) {
@@ -95,15 +98,19 @@ public final class TcpTransport extends QueuedTransport {
 
     @Override
     void closeListener() {
-        if (listener != null) closeSocket(listener);
+        if (listener != null) {
+            closeSocket(listener);
+        }
     }
 
+    /** Creates a named daemon worker so socket activity cannot keep the application alive at exit. */
     private static Thread worker(String name, Runnable work) {
         Thread thread = new Thread(work, name);
         thread.setDaemon(true);
         return thread;
     }
 
+    /** Closes one socket resource without preventing shutdown of its sibling connections. */
     private static void closeSocket(java.io.Closeable socket) {
         try {
             socket.close();
@@ -124,6 +131,7 @@ public final class TcpTransport extends QueuedTransport {
         private final Thread reader;
         private final Thread writer;
 
+        /** Captures socket buffers and creates dedicated read/write workers for this connection. */
         private TcpLink(long id, Socket socket) throws SocketException {
             this.id = id;
             this.socket = socket;
@@ -133,6 +141,7 @@ public final class TcpTransport extends QueuedTransport {
             writer = worker("SpaceFlight TCP write " + id, this::write);
         }
 
+        /** Starts both workers after the link has been installed in the transport registry. */
         private void start() {
             reader.start();
             writer.start();
@@ -160,6 +169,7 @@ public final class TcpTransport extends QueuedTransport {
             outbox.close();
         }
 
+        /** Decodes framed UTF-8 messages and forwards complete payloads to the thread-safe event queue. */
         private void read() {
             try {
                 BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
@@ -178,15 +188,20 @@ public final class TcpTransport extends QueuedTransport {
             }
         }
 
+        /** Sends reliable or replaceable queued frames and records queue/flush timing diagnostics. */
         private void write() {
             try {
                 BufferedOutputStream output = new BufferedOutputStream(socket.getOutputStream());
                 while (!Thread.currentThread().isInterrupted()) {
                     TcpOutbox.Frame frame = outbox.take();
-                    if (frame == null) return;
+                    if (frame == null) {
+                        return;
+                    }
                     long start = System.nanoTime();
                     queueNanos = start - frame.enqueuedNanos();
-                    if (frame.snapshot()) snapshotQueueNanos = queueNanos;
+                    if (frame.snapshot()) {
+                        snapshotQueueNanos = queueNanos;
+                    }
                     PacketFraming.write(output, frame.payload());
                     flushNanos = System.nanoTime() - start;
                     countSent(frame.payload().length);

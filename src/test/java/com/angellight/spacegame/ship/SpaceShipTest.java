@@ -9,6 +9,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.GameInitializer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -41,14 +42,14 @@ class SpaceShipTest {
         PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
         SpaceShip ship = new SpaceShip(physics.getIdentification(), physics, new RenderableRegistry()).spawn();
         ship.physicalBody.setVelocity(1, -2);
-        ship.updateForces(new SpaceShipIntent(new Vec2(4, -6), new Vec2(0, 0)));
+        ship.updateForces(new SpaceShipIntent(0.8, 0));
         physics.update(0.5);
-        assertVector(ship.physicalBody.getVelocity(), 3, -5);
-        assertVector(ship.physicalBody.getPosition(), 1.5, -2.5);
+        assertVector(ship.physicalBody.getVelocity(), 3, -2);
+        assertVector(ship.physicalBody.getPosition(), 1.5, -1);
         ship.updateForces(SpaceShipIntent.NONE);
         physics.update(0.5);
-        assertVector(ship.physicalBody.getVelocity(), 3, -5);
-        assertVector(ship.physicalBody.getPosition(), 3, -5);
+        assertVector(ship.physicalBody.getVelocity(), 3, -2);
+        assertVector(ship.physicalBody.getPosition(), 3, -2);
         assertVector(ship.physicalBody.getAccumulatedForce(), 0, 0);
     }
 
@@ -56,7 +57,7 @@ class SpaceShipTest {
     void gameLoopSamplesIntentOnceAndAppliesHeldForceThroughoutSubstepsAtNormalTime() {
         PhysicsRegistry physics = new PhysicsRegistry(new IDGenerator());
         HeldControls controls = new HeldControls(physics);
-        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
+        GameLoop loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(physics.getIdentification(), physics, SimulationEnvironment.EMPTY_SPACE)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         KeyboardState keyboard = new KeyboardState();
         MouseInput mouse = new MouseInput(false, 0, 0, Set.of());
         loop.step(0.5, keyboard, mouse);
@@ -65,25 +66,40 @@ class SpaceShipTest {
         loop.step(0.5, keyboard, mouse);
         Vec2 afterCoasting = controls.ship.getPositionView();
         assertEquals(1, afterCoasting.x - beforeCoasting.x, 1e-5);
-        assertEquals(-0.5, afterCoasting.y - beforeCoasting.y, 1e-10);
+        assertEquals(0, afterCoasting.y - beforeCoasting.y, 1e-10);
         loop.step(0.5, keyboard, mouse);
         Vec2 later = controls.ship.getPositionView();
         assertEquals(1, later.x - afterCoasting.x, 1e-5);
-        assertEquals(-0.5, later.y - afterCoasting.y, 1e-10);
+        assertEquals(0, later.y - afterCoasting.y, 1e-10);
         assertEquals(3, controls.samples);
     }
 
     @Test
-    void offCenterRequestsApplyForceAndRotateTheirLocalOffsetEachSubstep() {
+    void pdSteeringAllocatesBoundedDifferentialThrusterForces() {
         SpaceShip ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
-        SpaceShipIntent intent = new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0));
-        for (double angle : new double[] {0, Math.PI / 2, Math.PI}) {
-            ship.physicalBody.clearForces();
-            ship.physicalBody.setHeading(new Angle2D(angle));
-            ship.updateForces(intent);
-            assertVector(ship.physicalBody.getAccumulatedForce(), 0, 0.5);
-            assertEquals(0.5 * Math.cos(angle), ship.physicalBody.getAccumulatedTorque(), 1e-12);
-        }
+        ship.physicalBody.clearForces();
+        ship.updateForces(new SpaceShipIntent(0.5, Math.PI / 2));
+        assertTrue(ship.physicalBody.getAccumulatedTorque() > 0);
+        assertTrue(Math.abs(ship.physicalBody.getAccumulatedTorque()) <= 0.7 + 1e-12);
+        assertTrue(Math.hypot(ship.physicalBody.getAccumulatedForce().x, ship.physicalBody.getAccumulatedForce().y) <= SpaceShip.MAX_THRUST_NEWTONS);
+        assertTrue(Math.hypot(ship.physicalBody.getAccumulatedForce().x, ship.physicalBody.getAccumulatedForce().y) <= 2.5 + 1e-12);
+        for (Thruster thruster : ship.getThrusters()) assertTrue(thruster.throttle() >= 0 && thruster.throttle() <= 1);
+        assertTrue(ship.getThrusters().get(1).throttle() > ship.getThrusters().get(0).throttle());
+    }
+
+    @Test
+    void releasedIntentClearsMountedThrustWithoutStabilizingOrChangingMomentum() {
+        SpaceShip ship = new SpaceShip(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
+        ship.physicalBody.setAngularVelocity(0.75);
+        ship.updateForces(new SpaceShipIntent(0.6, Math.PI / 3));
+        ship.physicalBody.clearForces();
+        ship.updateForces(SpaceShipIntent.NONE);
+        assertVector(ship.getThrust(), 0, 0);
+        assertEquals(0, ship.physicalBody.getAccumulatedTorque());
+        assertEquals(0, ship.physicalBody.getAccumulatedForce().x);
+        assertEquals(0, ship.physicalBody.getAccumulatedForce().y);
+        assertEquals(0.75, ship.physicalBody.getAngularVelocity());
+        for (Thruster thruster : ship.getThrusters()) assertEquals(0, thruster.throttle());
     }
 
     @Test
@@ -121,7 +137,7 @@ class SpaceShipTest {
             }
             ship = currentShip;
             samples++;
-            return thrusting ? new SpaceShipIntent(new Vec2(4, -2), new Vec2(0, 0)) : SpaceShipIntent.NONE;
+            return thrusting ? new SpaceShipIntent(0.8, 0) : SpaceShipIntent.NONE;
         }
     }
 

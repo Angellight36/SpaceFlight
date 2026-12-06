@@ -1,0 +1,78 @@
+package com.angellight.spacegame.render;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
+
+import com.angellight.engine.geometry.PositionView;
+
+/** Checks deterministic body-local texture marks at orbital and surface zooms. */
+class PlanetTextureRendererTest {
+    @Test
+    void textureIsStableAtLargeCoordinatesAndRotatesWithTheBody() {
+        double origin = 0x1.0p40;
+        BufferedImage first = draw(0.125, -0.25, 0, 0, 0, 20, 90210);
+        BufferedImage repeated = draw(0.125, -0.25, 0, 0, 0, 20, 90210);
+        BufferedImage distant = draw(origin + 0.125, -origin - 0.25, origin, -origin, 0, 20, 90210);
+        BufferedImage rotated = draw(0.125, -0.25, 0, 0, Math.PI / 2, 20, 90210);
+
+        assertArrayEquals(pixels(first), pixels(repeated));
+        assertArrayEquals(pixels(first), pixels(distant));
+        assertFalse(Arrays.equals(pixels(first), pixels(rotated)));
+        assertTrue(countSurfaceMarks(first) > 0);
+    }
+
+    @Test
+    void visibleSurfaceFeaturesRemainAvailableAtOrbitalAndCloseZoom() {
+        BufferedImage orbital = draw(0, 0, 0, 0, 0, 4, 17);
+        BufferedImage close = draw(0, 0, 0, 0, 0, 30, 17);
+
+        assertTrue(countSurfaceMarks(orbital) > 0);
+        assertTrue(countSurfaceMarks(close) > 0);
+        assertFalse(Arrays.equals(pixels(orbital), pixels(close)));
+    }
+
+    private static BufferedImage draw(double x, double y, double cameraX, double cameraY, double orientation, double scale, long seed) {
+        BufferedImage image = new BufferedImage(240, 240, BufferedImage.TYPE_INT_RGB);
+        BodyRenderable body = new BodyRenderable(new FixedPosition(x, y), 10, Color.BLUE, seed);
+        body.setOrientation(orientation);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setClip(0, 0, image.getWidth(), image.getHeight());
+            graphics.translate(120, 120);
+            graphics.scale(scale, -scale);
+            new BodyRenderer().tryRender(graphics, body, cameraX, cameraY);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
+    private static int countSurfaceMarks(BufferedImage image) {
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int pixel = image.getRGB(x, y);
+                if (pixel != Color.BLACK.getRGB() && pixel != Color.BLUE.getRGB()) count++;
+            }
+        }
+        return count;
+    }
+
+    private static int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    private record FixedPosition(double x, double y) implements PositionView {
+        @Override public float getX() { return (float) x; }
+        @Override public float getY() { return (float) y; }
+        @Override public double getXDouble() { return x; }
+        @Override public double getYDouble() { return y; }
+    }
+}

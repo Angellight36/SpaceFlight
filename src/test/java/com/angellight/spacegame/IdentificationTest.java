@@ -131,7 +131,7 @@ class IdentificationTest {
             OrbitalSystem grouping = new OrbitalSystem(first, second);
             ReferenceFrame frame = new ReferenceFrame(first);
             CircleCollider collider = new CircleCollider(2);
-            Object[] excluded = {grouping, frame, frame.capture(), collider, new Vec2(1, 2), new Angle2D(0.2), new SpaceShipIntent(new Vec2(1, 0), new Vec2(0, 1)), new EntityIdentity(7, "display"), new Registry<>(), BodyFactory.forSystem(system.getIdentification(), system).planet(), new SerializationBuffer()};
+            Object[] excluded = {grouping, frame, frame.capture(), collider, new Vec2(1, 2), new Angle2D(0.2), new SpaceShipIntent(0.2, 0.5), new EntityIdentity(7, "display"), new Registry<>(), BodyFactory.forSystem(system.getIdentification(), system).planet(), new SerializationBuffer()};
             for (Object object : excluded) assertFalse(object instanceof Identification, object.getClass().getName());
             grouping.getPosition();
             grouping.getVelocity();
@@ -203,7 +203,7 @@ class IdentificationTest {
         private int frame;
         @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
             frame++;
-            return frame % 3 == 0 ? SpaceShipIntent.NONE : new SpaceShipIntent(new Vec2(0.2, 0.1), new Vec2(0.2, -0.1));
+            return frame % 3 == 0 ? SpaceShipIntent.NONE : new SpaceShipIntent(0.04, 0.5);
         }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { return frame % 4 == 0 ? 0 : 1; }
     }

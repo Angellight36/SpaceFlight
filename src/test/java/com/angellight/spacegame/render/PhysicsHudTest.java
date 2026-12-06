@@ -6,6 +6,7 @@ import com.angellight.spacegame.GameInitializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -18,6 +19,7 @@ import com.angellight.engine.window.backend.swing.WorldView;
 import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.ReferenceFrame;
 import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
@@ -33,9 +35,10 @@ class PhysicsHudTest {
             CelestialBody nearest = loop.getNearestCelestialBody();
             assertEquals(CelestialBody.Kind.PLANET, nearest.getKind());
             var orbit = loop.getPlayerSnapshot().nearestOrbit().orElseThrow();
-            assertEquals(0, orbit.prediction().relativeVelocity().x());
-            assertEquals(0, orbit.prediction().relativeVelocity().y());
-            assertEquals(0, orbit.surfaceSeparation().orElseThrow());
+            var reference = orbit.reference();
+            var inertialRelativeVelocity = ReferenceFrame.capture(reference.physics()).getInertialRelativeVelocity(loop.getPlayerSnapshot().physics());
+            assertEquals(inertialRelativeVelocity, orbit.prediction().relativeVelocity());
+            assertEquals(0, orbit.surfaceSeparation().orElseThrow(), 1e-7);
         }
     }
 
@@ -49,6 +52,7 @@ class PhysicsHudTest {
             RenderableRegistry visuals = new RenderableRegistry();
             UIRegistry ui = new UIRegistry();
             GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE)), 1, visuals, ui, new FixedControls(), GameLoop.PHYSICS_SUBSTEPS);
+            loop.getPlayer().physicalBody.getHeadingRef().setAngle(Math.PI / 2);
             loop.step(0.1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
             Camera camera = loop.getCamera();
             loop.getGrid().setVisible(false);
@@ -57,7 +61,7 @@ class PhysicsHudTest {
             Vec2 position = loop.getPlayer().physicalBody.getPosition();
             double omega = loop.getPlayer().physicalBody.getAngularVelocity();
             BufferedImage first = paint(view);
-            assertEquals(Color.ORANGE.getRGB(), first.getRGB(518, 256));
+            assertTrue(containsColorNear(first, Color.ORANGE, 518, 249, 55));
             camera.pan(1000000, -1000000);
             camera.zoom(-4);
             view.refresh();
@@ -74,7 +78,7 @@ class PhysicsHudTest {
     private static final class FixedControls implements SpaceShipControls {
         @Override
         public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
-            return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0));
+            return new SpaceShipIntent(0.1, ship.getHeading().getTheta());
         }
     }
     private static BufferedImage paint(WorldView view) {
@@ -86,5 +90,14 @@ class PhysicsHudTest {
             graphics.dispose();
         }
         return image;
+    }
+
+    private static boolean containsColorNear(BufferedImage image, Color color, int centerX, int centerY, int radius) {
+        for (int y = Math.max(0, centerY - radius); y <= Math.min(image.getHeight() - 1, centerY + radius); y++) {
+            for (int x = Math.max(0, centerX - radius); x <= Math.min(image.getWidth() - 1, centerX + radius); x++) {
+                if (image.getRGB(x, y) == color.getRGB()) return true;
+            }
+        }
+        return false;
     }
 }

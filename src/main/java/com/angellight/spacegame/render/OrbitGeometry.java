@@ -9,7 +9,7 @@ import com.angellight.spacegame.orbit.OrbitPrediction;
 import com.angellight.spacegame.orbit.OrbitType;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 
-/** Clips exact focus-form conics before adaptive tessellation, producing bounded camera-relative double geometry. */
+/** Clips exact focus-form conics before adaptive tessellation, producing bounded double geometry in the supplied axes. */
 public final class OrbitGeometry {
     public static final double MAX_ERROR_PIXELS = 0.25;
     public static final int MAX_SEGMENTS = 4096;
@@ -19,7 +19,7 @@ public final class OrbitGeometry {
     private OrbitGeometry() {
     }
 
-    /** A camera-relative line segment, never a live simulation vector. */
+    /** A line segment in the supplied coordinate system, never a live simulation vector. */
     public record Segment(SnapshotVector start, SnapshotVector end) {
     }
 
@@ -30,7 +30,7 @@ public final class OrbitGeometry {
         }
     }
 
-    /** Bounds and focus are in camera-relative world coordinates; scale is pixels per world unit. */
+    /** Bounds, focus and prediction vectors must share axes; scale is pixels per unit after the final rendering transform. */
     public static Geometry build(OrbitPrediction orbit, SnapshotVector focus, Rectangle2D bounds, double pixelsPerUnit) {
         Builder builder = new Builder(orbit, focus, bounds, pixelsPerUnit);
         if (!focus.isFinite() || bounds.isEmpty() || !Double.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0) return builder.result();

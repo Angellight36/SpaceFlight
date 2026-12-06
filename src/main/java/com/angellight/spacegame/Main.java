@@ -4,35 +4,65 @@ import java.nio.file.Path;
 
 import com.angellight.engine.Engine;
 import com.angellight.engine.EngineConfig;
+import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.inspection.InspectionPanel;
 import com.angellight.spacegame.render.Frame;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SaveStorage;
-import com.angellight.spacegame.ship.PlayerControls;
-import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.network.ClientLoop;
+import com.angellight.spacegame.network.LocalSaves;
+import com.angellight.spacegame.network.ServerLoop;
+import com.angellight.spacegame.network.transport.InProcessTransport;
+import com.angellight.spacegame.network.transport.Transport;
+import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.ui.SaveLoadPanel;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
-/** Configures and starts SpaceFlight with its simulation loop and frame supplier. */
+/** Starts the desktop client and a separately scheduled in-process server. */
 public final class Main {
     public static void main(String[] arguments) {
         SimulationEnvironment environment = SimulationEnvironment.fromArguments(arguments);
-        GameState state = GameInitializer.create(environment);
         RenderableRegistry renderables = new RenderableRegistry();
         UIRegistry uiElements = new UIRegistry();
-        SpaceShipControls controls = new PlayerControls();
-        GameStateProvider states = new GameStateProvider(state);
-        GameLoop gameLoop = new GameLoop(states, state.getFirstPlayer().id(), renderables, uiElements, controls, GameLoop.PHYSICS_SUBSTEPS);
-        new InspectionPanel(uiElements, gameLoop.getInspection());
-        new SaveLoadPanel(uiElements, gameLoop, new SaveStorage(saveDirectory()));
-        Frame frames = new Frame(renderables, uiElements, gameLoop.getCamera());
+        InProcessTransport serverTransport = InProcessTransport.listen(TransportOptions.DEFAULT);
+        Transport clientTransport = serverTransport.connect();
+        ServerLoop server = new ServerLoop(GameInitializer.createWorld(environment), serverTransport, ServerLoop.configuredPhysicsSubsteps(), ServerLoop.configuredSnapshotHz());
+        Camera camera = new Camera(renderables, new WorldScale(environment.getInitialPixelsPerWorldUnit()));
+        ClientLoop client = new ClientLoop(clientTransport, renderables, camera, uiElements);
+        LocalSaves saves = new LocalSaves(server, client, new SaveStorage(saveDirectory()));
+        new InspectionPanel(uiElements, client.getInspection());
+        new SaveLoadPanel(uiElements, saves);
+        Frame frames = new Frame(renderables, uiElements, camera);
 
+        Engine serverEngine = new Engine();
+        server.configure(serverEngine, 240);
         Engine engine = new Engine();
         engine.setConfig(new EngineConfig("SpaceFlight", true));
-        engine.setSimulationLoop(gameLoop);
+        engine.setSimulationLoop(client);
         engine.setRenderFrameSupplier(frames);
-        engine.start();
+        Shutdown shutdown = new Shutdown(serverEngine, engine, clientTransport, serverTransport, saves);
+        serverEngine.setOnStopped(shutdown);
+        engine.setOnStopped(shutdown);
+        try {
+            serverEngine.start();
+            engine.start();
+        } catch (RuntimeException | Error failure) {
+            shutdown.run();
+            throw failure;
+        }
+    }
+
+    private record Shutdown(Engine server, Engine client, Transport connection, Transport listener, LocalSaves saves) implements Runnable {
+        @Override
+        public void run() {
+            server.stop();
+            connection.close();
+            listener.close();
+            saves.close();
+            client.stop();
+        }
     }
 
     private static Path saveDirectory() {

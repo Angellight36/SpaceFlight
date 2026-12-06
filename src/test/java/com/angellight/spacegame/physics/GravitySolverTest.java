@@ -47,15 +47,15 @@ class GravitySolverTest {
         ship.physicalBody.setPosition(0, 3);
 
         universe.updateForces();
-        ship.updateForces(new SpaceShipIntent(new Vec2(2, 3), new Vec2(0, 0)));
+        ship.updateForces(new SpaceShipIntent(0.4, 0));
         new GravitySolver(physics).updateForces();
 
         double g = Constants.GravitationalConstant;
         assertVector(star.physicalBody.getAccumulatedForce(), 2.25 * g, 4d / 3 * g, 1e-22);
         assertVector(planet.physicalBody.getAccumulatedForce(), -2.346 * g, 0.072 * g, 1e-22);
-        assertVector(ship.physicalBody.getAccumulatedForce(), 2 + 0.096 * g, 3 - (4d / 3 + 0.072) * g, 1e-15);
+        assertVector(ship.physicalBody.getAccumulatedForce(), 2 + 0.096 * g, -(4d / 3 + 0.072) * g, 1e-15);
         Vec2 combinedForce = VectorMath.sum(star.physicalBody.getAccumulatedForce(), planet.physicalBody.getAccumulatedForce(), ship.physicalBody.getAccumulatedForce());
-        assertVector(combinedForce, 2, 3, 1e-15);
+        assertVector(combinedForce, 2, 0, 1e-15);
         assertVector(ship.physicalBody.getPosition(), 0, 3, 1e-22);
         assertVector(ship.physicalBody.getVelocity(), 0, 0, 1e-22);
     }
@@ -108,7 +108,7 @@ class GravitySolverTest {
     @Test
     void gameLoopAppliesGravityThroughoutItsSubstepsWithoutPlayerThrust() {
         ObservingControls controls = new ObservingControls();
-        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
+        GameLoop loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         double secondsPerStep = 0.1;
         loop.step(secondsPerStep, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
         double displacement = controls.ship.getPositionView().x - controls.positionAtSample.x;
@@ -135,6 +135,7 @@ class GravitySolverTest {
         public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
             // Isolate gravitational acceleration from the new surface contact constraint.
             ((SpaceShip) currentShip).physicalBody.setCollider(null);
+            ((SpaceShip) currentShip).physicalBody.setReferenceFrame(com.angellight.spacegame.physics.ReferenceFrame.universe());
             ship = currentShip;
             positionAtSample = currentShip.getPositionView();
             velocityAtSample = ((SpaceShip) currentShip).physicalBody.getVelocity();

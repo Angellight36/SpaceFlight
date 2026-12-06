@@ -45,24 +45,24 @@
           "id": "7",
           "name": "Headless simulation runner",
           "description": "Configurable simulation duration, substeps and diagnostic output",
-          "done": false
+          "done": true
         },
         {
           "id": "8",
           "name": "Basic multiplayer",
           "description": "Authoritative server and lightweight clients",
-          "done": false
+          "done": true
         },
         {
           "id": "9",
           "name": "Force-based collisions",
           "description": "Replace impulse-based collision resolution with compliant contact forces",
-          "done": false
+          "done": true
         },
         {
           "id": "10",
           "name": "Rotational physics",
-          "description": "Collision torque, friction, dynamic inertia and center of mass",
+          "description": "Rotational contact, hierarchical frames, planetary rotation and final verification",
           "done": false
         },
         {
@@ -268,6 +268,271 @@
           "name": "Test and verify desktop save/load",
           "description": "Test round trips, invalid or missing files, repeated loads, state rebinding and resumed simulation; run desktop-enabled tests and manually verify both buttons",
           "done": true
+        }
+      ]
+    },
+    {
+      "key": "multiplayer",
+      "title": "8. Basic multiplayer",
+      "tasks": [
+        {
+          "id": "8.1",
+          "name": "Define and serialize application packets",
+          "done": true
+        },
+        {
+          "id": "8.2",
+          "name": "Implement TCP and in-process transport",
+          "done": true
+        },
+        {
+          "id": "8.3",
+          "name": "Run the authoritative world and assign joining players",
+          "description": "Advance GameSimulation on the Engine scheduler and manage connection, player, and spacecraft lifecycles",
+          "done": true
+        },
+        {
+          "id": "8.4",
+          "name": "Handle incoming gameplay packets",
+          "done": true
+        },
+        {
+          "id": "8.5",
+          "name": "Broadcast world snapshots",
+          "done": true
+        },
+        {
+          "id": "8.6",
+          "name": "Receive player assignment and authoritative snapshots",
+          "done": true
+        },
+        {
+          "id": "8.7",
+          "name": "Present the remote world and follow the assigned ship",
+          "done": true
+        },
+        {
+          "id": "8.8",
+          "name": "Connect multiplayer input and inspection UI",
+          "done": true
+        },
+        {
+          "id": "8.9",
+          "name": "Run single-player through the in-process client and server",
+          "description": "Use shared gameplay packets and presentation with local authoritative save and load",
+          "done": true
+        },
+        {
+          "id": "8.10",
+          "name": "Verify multiplayer and in-process integration",
+          "description": "Exercise two TCP clients, independent controls, authoritative time, disconnects, presentation, local persistence and shutdown, and standalone headless execution",
+          "done": true
+        },
+        {
+          "id": "8.11",
+          "name": "Require application handshake before gameplay assignment",
+          "description": "Challenge new peers, validate protocol responses, expire incomplete handshakes and prevent pre-handshake gameplay or snapshots",
+          "done": true
+        }
+      ]
+    },
+    {
+      "key": "collision",
+      "title": "9. Force-based collisions",
+      "tasks": [
+        {
+          "id": "9.1",
+          "name": "Add circular contact-plane geometry and material properties",
+          "done": true
+        },
+        {
+          "id": "9.2",
+          "name": "Integrate compliant restoring forces and contact friction",
+          "done": true
+        },
+        {
+          "id": "9.3",
+          "name": "Resolve hard limits, swept impacts and material failure",
+          "done": true
+        },
+        {
+          "id": "9.4",
+          "name": "Verify material persistence and hybrid contact behavior",
+          "done": true
+        },
+        {
+          "id": "9.5",
+          "name": "Tune starter materials and evaluate contact behavior across warp rates",
+          "description": "Set experimental starter values and compare controlled contact over different physics intervals; longer warp playtesting remains deferred",
+          "done": true
+        },
+        {
+          "id": "9.6",
+          "name": "Stress-test dense contacts and complete milestone verification",
+          "description": "Verify simultaneous contacts, material limits, persistence, and integration; larger contact sets and gameplay tuning remain follow-up work",
+          "done": true
+        },
+        {
+          "id": "9.7",
+          "name": "Publish and inspect authoritative collision diagnostics",
+          "description": "Show true and effective colliders, contact vectors, deformation, energy estimates, rigid transfers and failures using remote snapshots",
+          "done": true
+        },
+        {
+          "id": "9.8",
+          "name": "Verify controlled contact behavior and document timestep limits",
+          "description": "Measure resting load, rebound, friction, momentum and brief grazing across fixed physics timesteps and cover ordering defects",
+          "done": true
+        },
+        {
+          "id": "9.9",
+          "name": "Sweep compliant contact entry, deformation limits and exit",
+          "description": "Recalculate trajectories after events, use analytical isolated contact motion and adaptive numerical integration for coupled contacts",
+          "done": true
+        },
+        {
+          "id": "9.10",
+          "name": "Benchmark continuous contact against the prior solver",
+          "description": "Compare CPU cost, contact error, energy, momentum and trajectory work across controlled impacts and effective warp timesteps",
+          "done": true
+        },
+        {
+          "id": "9.11",
+          "name": "Add starter material failure and authoritative respawning",
+          "description": "Keep failed ships as collidable wrecks, place replacements on unoccupied randomized surface positions, and preserve player assignments and saves",
+          "done": true
+        },
+        {
+          "id": "9.12",
+          "name": "Verify wrecks, respawning and starter contact behavior",
+          "description": "Test landing, impacts, wreck collisions, multiplayer authorization, persistence and client input; document the remaining solver limitations",
+          "done": true
+        }
+      ]
+    },
+    {
+      "key": "rotational-physics",
+      "title": "10. Rotational physics",
+      "tasks": [
+        {
+          "id": "10.1",
+          "name": "General collider API",
+          "description": "Separate physical state, contact material and local collision geometry",
+          "done": true
+        },
+        {
+          "id": "10.2",
+          "name": "Immutable local geometry",
+          "description": "Support circles, convex polygons, oriented boxes and compounds with a box collision proxy",
+          "done": true
+        },
+        {
+          "id": "10.3",
+          "name": "Continuous rotational contacts",
+          "description": "Sweep rotating shapes and resolve contact forces and impulses with rotational inertia",
+          "done": true
+        },
+        {
+          "id": "10.4",
+          "name": "Geometry-based mass properties",
+          "description": "Use the uniform-density union to compute centroid and inertia for explicit mass",
+          "done": true
+        },
+        {
+          "id": "10.5",
+          "name": "Geometry-based remote rendering",
+          "description": "Publish shape, pose and thruster activation to stable generic client renderables",
+          "done": true
+        },
+        {
+          "id": "10.6",
+          "name": "Mounted thrusters and oriented mouse controls",
+          "description": "Apply authoritative power and differential steering through two fixed local engines",
+          "done": true
+        },
+        {
+          "id": "10.7",
+          "name": "Hierarchical translating and rotating reference frames",
+          "description": "Add common-ancestor transforms, inertial state preservation, serialization, snapshots and independent camera locks",
+          "done": true
+        },
+        {
+          "id": "10.8",
+          "name": "Planetary rotation and procedural surface detail",
+          "description": "Use physical angular motion and deterministic local-coordinate multiscale texture with surface-relative contacts and spawn velocity",
+          "done": true
+        },
+        {
+          "id": "10.9",
+          "name": "Final integration, timestep and performance verification",
+          "description": "Local subdivision, hierarchical writeback, rotating sweep, friction estimator, production Moon/spacecraft refinement regression and targeted performance verification completed; manual remote gameplay and sustained high-warp verification remain open",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "navigation-combat",
+      "title": "10.10 Navigation, flight usability, and initial combat",
+      "tasks": [
+        {
+          "id": "10.10.1",
+          "name": "Confirm high-speed collision reliability prerequisite",
+          "description": "Reproduce the reported production Moon and starter-spacecraft impact and verify material failure completes without collision-budget exhaustion",
+          "done": true
+        },
+        {
+          "id": "10.10.2",
+          "name": "Add independent navigation velocity representations",
+          "description": "Calculate universe, target, rotating, radial/tangential and surface-relative axes from immutable snapshots",
+          "done": true
+        },
+        {
+          "id": "10.10.3",
+          "name": "Add approach, closest-approach and braking instrumentation",
+          "description": "Show measured target-relative state, finite constant-velocity estimates, conservative turning distance and advisory warning",
+          "done": true
+        },
+        {
+          "id": "10.10.4",
+          "name": "Implement reusable interception and rendezvous calculations",
+          "description": "Estimate straight-line required arrival velocity, initial delta-v and optional rendezvous delta-v without directly changing motion",
+          "done": true
+        },
+        {
+          "id": "10.10.5",
+          "name": "Improve camera orientation offset and controls",
+          "description": "Preserve visible orientation across target lock changes and provide Ctrl-drag rotation with optional 45-degree snapping",
+          "done": true
+        },
+        {
+          "id": "10.10.6",
+          "name": "Keep camera gestures separate from flight input",
+          "description": "Route camera rotation ahead of the viewport flight fallback and preserve captured flight intent behavior",
+          "done": true
+        },
+        {
+          "id": "10.10.7",
+          "name": "Add authoritative physical projectile combat",
+          "description": "Use server-selected projectile properties, recoil, persistent physical entities, material failure, snapshots and multiplayer validation",
+          "done": true
+        },
+        {
+          "id": "10.10.8",
+          "name": "Add a practical combat test environment and performance cap",
+          "description": "Create nearby test targets, document finite projectile lifetime and measure projectile-heavy simulation cost",
+          "done": true
+        },
+        {
+          "id": "10.10.9",
+          "name": "Run automated regression, benchmarks and update documentation",
+          "description": "Verify navigation, controls, physical impacts, protocol validation, save/load, assembly and benchmark compilation",
+          "done": true
+        },
+        {
+          "id": "10.10.10",
+          "name": "Complete manual remote gameplay verification",
+          "description": "Check navigation usability, camera gestures, two-client projectile combat, sustained firing and high-warp contacts on the deployed server",
+          "done": false
         }
       ]
     }

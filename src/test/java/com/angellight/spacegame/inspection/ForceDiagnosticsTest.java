@@ -65,7 +65,7 @@ class ForceDiagnosticsTest {
         String text = ForceBreakdownText.format(data);
         assertTrue(text.contains("e-16"), text);
         assertTrue(text.contains("NOT source-force history"));
-        assertTrue(text.contains("totals EXCLUDE contact response"));
+        assertTrue(text.contains("Totals include compliant forces and exclude rigid impulses"));
     }
 
     @Test

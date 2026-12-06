@@ -190,7 +190,7 @@ class GameLoopControlsTest {
             assertEquals(100 / (64 * 1.2), loop.getCamera().getX(), 1e-12);
             assertEquals(0, loop.getState().getSimulationSeconds());
             assertEquals(0, loop.getPlayerSnapshot().context().update());
-            return new SpaceShipIntent(new Vec2(1, 0), new Vec2(0, 0));
+            return new SpaceShipIntent(0.2, 0);
         }
 
         @Override

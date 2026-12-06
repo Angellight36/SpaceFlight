@@ -8,13 +8,16 @@ Classes are grouped under `com.angellight.spacegame` by responsibility:
 
 | Package | Contents |
 | --- | --- |
-| Root | `GameState`, `GameSimulation`, `GameInitializer`, `GameLoop`, and `Main`: authoritative ownership, physics, startup and client adaptation |
+| Root | `GameState`, `GameSimulation`, `GameInitializer`, and `Main`: authoritative ownership, physics, and startup |
+| `network` | Client and server loops, packets, TCP and in-process transport, and local save requests |
 | `math` | `Angle2D`, `Vec2`, and `VectorMath` |
-| `physics` | Physical state, integration, circle colliders, collision/gravity solvers, mass contracts, orbital aggregates, and translating reference frames |
+| `physics` | Physical state, integration, collision/gravity solvers, mass contracts, orbital aggregates, and hierarchical translating/rotating reference frames |
 | `world` | Universe hierarchy, celestial bodies, body factories, and world initialization |
 | `ship` | Spacecraft state, player controls, and ship intent |
 | `camera` | Camera state and camera controls |
 | `inspection` | Custom inspection panel, observed/reference selection, and force diagnostics |
+| `navigation` | Snapshot-only navigation measurements and interception estimates |
+| `combat` | Server-authoritative starter projectile requests and physical projectile entities |
 | `snapshot` | Immutable component observations, update stamps, frozen celestial references, and snapshot generation |
 | `orbit` | Pure instantaneous two-body orbital calculations and trajectory classification |
 | `render` | Frame supply, visual components, HUD, grid, adaptive orbit overlay, input handlers, and the renderable registry |
@@ -24,39 +27,57 @@ Tests mirror these packages. The entry point remains
 Related world and factory classes stay together to preserve package-private
 lifecycle boundaries.
 
-`Main` asks `GameInitializer` for a new `GameState`, then creates a separate
-`RenderableRegistry`, controls and a `GameLoop` client adapter. State owns the
-universe, shared physical registry, spacecraft/player associations and simulation
-clock. The initializer generates the selected contents and places the starter
-ship on the planet's surface when present. The initial
-center-to-center separation is the sum of both collision radii, and the ship
-copies the planet's velocity so it starts with zero relative motion.
-The game loop attaches the initial visuals before creating its presentation
-`Camera`, world grid and orbit overlay, along with their separate input handlers.
-`Main` supplies those same presentation objects to `Frame` and configures the
-public `Engine` facade with `GameLoop` and `Frame`. `Engine.start()` owns
-the window, input and cleanup at the default 240 updates per second.
-`SpaceShip.spawn` registers the ship's
-physical body. `GameState` retains authoritative spacecraft membership;
-`WorldPresentation` binds existing entity views to the client render registry and
-marks the local ship as the initial camera target. The same physical components
-are shared throughout. See [state and simulation ownership](docs/STATE_AND_SIMULATION.md)
-for headless use and attaching an existing state without generation.
+`Main` starts an authoritative `ServerLoop` and a desktop `ClientLoop`
+connected in process. The server scheduler runs at 240 updates per second with
+10 physics substeps per update by default. It owns the universe, physics registry,
+players and clock. The client uses the same packets, snapshot presentation,
+camera and controls as a TCP client.
+
+Desktop and dedicated servers now share that subdivision default. Set
+`-Dspaceflight.physicsSubsteps=N` for Java launches, or `-PhysicsSubsteps N` in
+the remote launcher, to override it explicitly. The startup log and F3 diagnostics
+show steps per tick. See the [milestone 10.9 performance investigation](docs/PHYSICS_PERFORMANCE.md)
+for corrected rotating contacts, measurements and remaining timestep limits.
+
+After the local client completes its handshake, the server creates its starter
+player. On a planet, the ship starts at a randomly selected unoccupied surface position,
+faces outward, and inherits the planet's translation and tangential surface velocity. The client follows the assigned spacecraft's visual after receiving
+its first snapshot. See [transport and single-player](docs/TRANSPORT.md) and
+[state and simulation ownership](docs/STATE_AND_SIMULATION.md).
+
+Connections must answer the server's random challenge with protocol version 3
+before a player or spacecraft is created. The default deadline is 10 seconds;
+change it for desktop and dedicated servers with
+`-Dspaceflight.handshakeTimeoutMillis=15000`. This is protocol verification,
+not user authentication. See the transport guide for packet details.
+
+When the assigned ship fails, its physical wreck remains in the world and a
+**Respawn** button appears. The server validates the request, retains the same
+player, and assigns a new spacecraft. The client and server must both include
+this version's respawn and ship-targeted input packets.
+
+For the Windows TCP server, use `deploy-server.ps1` to update `friend-server`
+and `connect.ps1` to join through `angellight.ddns.net:25565`. See
+[multiplayer deployment and PSMUX commands](docs/MULTIPLAYER_DEPLOYMENT.md).
+Press **F3** for the multiplayer network HUD. See
+[latency measurements and echo tests](docs/NETWORK_LATENCY.md).
 
 ## Headless runner
 
 ```powershell
 .\gradlew.bat runHeadless --args="--environment=empty-space --duration=2"
+.\gradlew.bat runHeadless --args="--unrestricted --duration=10 --diagnostics-per-second=0.5"
 .\gradlew.bat runHeadless --args="--load=flight.save --duration=10 --save=continued.save --diagnostics-file=build/flight.txt"
 ```
 
 | Option | Default and behavior |
 | --- | --- |
-| `--updates-per-second=N` | 240 fixed Engine updates per wall-clock second |
+| `--updates-per-second=N` | 240 fixed updates per simulated second. Scheduled mode paces those updates against the wall clock. |
 | `--substeps=N` | 100 physics substeps per Engine update |
-| `--diagnostics-per-second=N` | 1 diagnostic report per wall-clock second |
+| `--diagnostics-per-second=N` | Defaults to 1. Scheduled mode requires a positive integer rate per wall-clock second. Unrestricted mode accepts any finite, nonnegative rate per simulated second. Use 0 there to keep only the final report. |
+| `--unrestricted` | Run without wall-clock pacing. Reports are emitted after completed updates, at most once per update. |
 | `--duration=SECONDS` | Run indefinitely when omitted. A duration measures additional simulated time, including when resuming a save. Use zero to report or save the starting state. |
-| `--environment=NAME` | `solar-system`. Also supports `single-planet` and `empty-space`. Omit when using `--load`. |
+| `--environment=NAME` | `solar-system`. Also supports `single-planet`, `empty-space` and `combat-test`. Omit when using `--load`. |
 | `--save-directory=PATH` | `~/SpaceFlight/saves` |
 | `--load=FILENAME` | Start from a named save in the save directory instead of generating a world. |
 | `--save=FILENAME` | Write a new save in that directory after the scheduler returns. |
@@ -68,8 +89,8 @@ have unused names. Diagnostic reports contain simulation time, update count,
 environment, and registered body count. A final report is emitted if the
 periodic output did not already capture the final state.
 
-The runner uses the independent Engine scheduler at the configured wall-clock
-rate. It supplies no player input and shortens the final update when needed to
+Scheduled runs use the independent Engine scheduler at the configured wall-clock
+rate. Both modes advance without player input and shorten the final update when needed to
 reach the requested simulated time. Interrupting the process externally, such as
 with Ctrl+C during an indefinite run, does not guarantee a final save.
 
@@ -98,18 +119,19 @@ initialization, surface spawn and initial zoom.
 | `--environment=solar-system` | Existing star, planet and moon | 4e-6 px/m |
 | `--environment=single-planet` | One 1e21 kg, 500000 m radius planet at rest at the origin; ship on its surface | 64 px/m |
 | `--environment=empty-space` | Only the ship, at the origin with zero linear and angular velocity | 64 px/m |
+| `--environment=combat-test` | Three stationary spacecraft targets with a randomized player spawn nearby | 32 px/m |
 
 ```powershell
 .\run.ps1
 .\run.ps1 -GameArguments '--environment=single-planet'
 .\run.ps1 -GameArguments '--environment=empty-space'
+.\run.ps1 -GameArguments '--environment=combat-test'
 # Or: .\gradlew.bat run --args="--environment=empty-space"
 ```
 
 `SimulationEnvironment` contains the startup selection and initial viewing scale.
-`GameInitializer` creates startup state in every mode. `GameLoop` receives an
-existing `GameState`, a local player ID, renderables, controls and the desired
-physics subdivision; it never generates or repositions entities.
+`GameInitializer` creates startup state in every mode. `ServerLoop` adopts
+that world and spawns players as connections arrive.
 `UniverseGenerator` reuses the same starter planet preset.
 Single Planet applies no immobilization: the planet integrates forces and
 responds to contact normally. Empty Space has no star systems or celestial
@@ -165,12 +187,12 @@ values are determined. A custom component can be supplied through
 `new CelestialBody(kind, physicalBody, radius)`; that entity takes ownership of
 the component, which must not be shared between entities.
 
-`CollisionSolver` processes circle contacts across that same physical registry,
+`CollisionSolver` processes circle and convex shape contacts across that same physical registry,
 independently of entity types or star-system ownership. Bare `PhysicalBody`
 instances have no collider and do not collide until one is attached. Celestial
 bodies receive a circle matching their geometric radius unless their supplied
-physical component already has a collider. The prototype ship uses a 0.5 m
-collision radius; its square visual and minimum pixel marker are unchanged.
+physical component already has a collider. The prototype ship uses a 1 m by
+0.6 m oriented box. Its local hull geometry determines center of mass and inertia.
 
 Collision configuration remains independent of mass and rendering:
 
@@ -187,35 +209,22 @@ Defaults are 0.6 static and 0.4 kinetic. Each coefficient is combined between
 surfaces using a geometric mean, following the material mixing used by
 [Box2D](https://box2d.org/documentation/md_simulation.html).
 
-Contacts use relative velocity and inertial mass exclusively. Equal and opposite
-normal impulses remove closing speed with fixed zero restitution. Overlaps are
-corrected separately in inverse-mass proportions, preserving the inertial center
-of mass without adding separating velocity. A small distance tolerance accounts
-for double rounding at large world coordinates. The solver makes up to eight
-passes for interacting contacts and stops early once nothing changes.
+Contacts use a continuous hybrid model. Swept checks find where circles
+enter the compliant region or reach a hard deformation limit. Compliant
+materials share directional compression by stiffness and apply restoring
+and friction forces over the contact interval. At hard limits, the solver
+uses momentum-conserving impulses or sustained support. Starter materials are
+defined in `StarterMaterials`; celestial surfaces are unbreakable, stars are
+rigid, and spacecraft are breakable. Their values are experimental and can be
+adjusted independently of physics code.
 
-The normal contact impulse supplies the friction limit. Static friction cancels
-the requested tangential relative motion when its required impulse is within
-`staticFriction * normalImpulse`. Otherwise kinetic friction applies an opposing
-impulse bounded by `kineticFriction * normalImpulse`, capped so it cannot reverse
-sliding. Both impulses act equally and oppositely. Separating contacts receive
-no attractive or friction impulse. Friction observes the other body's movement,
-so a resting ship rides the translating and accelerating planet.
+Contact solving advances movement through contact events. A supported ship
+can ride the moving planet, lift off with outward thrust greater than its
+effective weight, and slide when tangential thrust exceeds static friction.
+Thrust strength uses screen displacement and is independent of zoom.
 
-Contact solving occurs before position movement to prevent static-friction drift,
-then again afterward for new overlaps. Without input the ship remains on the
-surface while the planet orbits. Outward thrust must exceed the current effective
-weight to lift off; tangential thrust must exceed static friction to slide.
-The configured maximum thrust is sufficient for both on the starter planet.
-Thrust uses screen displacement from the click anchor, so its strength is
-independent of world scale and camera movement.
-
-This is translation-only, discrete circle contact. Rotational response, contact
-torque, detailed terrain, and swept collision detection are deferred. A fast
-enough body can pass completely through another between substeps. Acceleration
-snapshots still report the last external-force/mass result before contact
-impulses; a supported ship can have downward force acceleration and zero
-relative velocity at the same time.
+See the [hybrid contact model](docs/CONTACT_MODEL.md) for material configuration,
+diagnostic interpretation, measured results, and sweep limitations.
 
 `Vec2` is a mutable object with public double fields `x` and `y`. Arithmetic lives
 in `VectorMath`; `add` and `scale` return new vectors and leave their inputs unchanged:
@@ -355,9 +364,9 @@ add no extra gravitational interactions. Procedural generation remains deferred.
 Map terminology is reserved for future navigation displays, such as minimaps
 and star system maps.
 
-`GameLoop` implements the public `SimulationLoop` interface. Each
-step explicitly invokes `OrbitControls`, `GridControls`, and `CameraControls`
-before collecting player input and advancing the simulation. Camera movement uses
+`ClientLoop` implements the public `SimulationLoop` interface. Each
+step invokes `OrbitControls`, `GridControls`, and `CameraControls`
+before sending player input to the server. Camera movement uses
 the engine's original duration, independently of the physics substeps and selected
 simulation-time multiplier. `Frame`
 implements `RenderFrameSupplier` and `RenderFrame`, receives the renderable
@@ -390,8 +399,8 @@ below the buttons.
 The panel shows the absolute save directory, which defaults to
 `~/SpaceFlight/saves`. Override it with the JVM option
 `-Dspaceflight.saveDirectory="D:/SpaceFlight/saves"`. For the generated launch
-script, set that option in `JAVA_OPTS`. File operations run on the desktop
-thread between simulation advances, so large saves can briefly pause the window.
+script, set that option in `JAVA_OPTS`. Save writes and loads run on the local
+server thread between simulation advances.
 
 Controls while the window is focused:
 
@@ -402,29 +411,41 @@ Controls while the window is focused:
 | Space | Toggle free mode / tracking the last selected visual |
 | W | Toggle the stationary world debug grid, once per press; enabled at startup |
 | O | Toggle the two-body predicted orbit and apsis labels, once per press; enabled at startup |
+| C | Toggle collision geometry and contact vectors for the inspected body; disabled at startup |
 | A / D | Follow the previous / next registered visual, wrapping through the registry |
-| Left mouse drag on unoccupied space | Apply screen-displacement thrust through the ship's center of mass |
-| Right mouse drag on unoccupied space | Apply the identical thrust at the ship-local point selected by the initial world click |
+| Left or right mouse drag on unoccupied space | Drag from the initial click to set a world heading and thrust power |
+| Ctrl + primary mouse drag | Rotate camera orientation; add Shift to snap at 45° increments |
+| R / T / Y | Toggle orientation lock / select next / previous orientation target |
+| F | Request one server-authoritative projectile shot |
 | `[` | Increase simulation time by 1x per press |
 | `]` | Decrease simulation time by 1x per press, down to 0x (paused) |
 
-Thrust increases linearly with screen displacement from the original click,
-reaching the configured maximum (currently 5 N) at the configured default distance
-(currently 200 pixels). `PlayerControls.MAX_THRUST_NEWTONS` and
-`DEFAULT_THRUST_DISTANCE_PIXELS` hold these settings; a constructor argument can
-override the distance with `new PlayerControls(distancePixels)`.
-Dragging right applies +X force; dragging upward applies +Y force, regardless of
-heading, zoom, tracking or panning. Right-click selection is transformed into a
-ship-local offset once, then rotated back into world axes during every physics
-substep. The attachment therefore moves with the ship while force direction
-continues to follow the screen gesture. The selected point is not restricted to
-the starter square's outline. There is no fuel consumption or temporary thrust multiplier.
-Each thrust button retains its own anchor. Secondary takes priority when both
-buttons belong to the thrust control.
-Release, leaving the view, or losing focus cancels thrust without resetting
-velocity or angular velocity. Event-time press anchors preserve quick drags and
-re-clicks between simulation snapshots; manually supplied snapshots without press
-metadata use their first held sample as the anchor.
+The displacement direction selects the heading and its length selects power,
+reaching the requested 5 N cap at 200 pixels. A four-pixel dead zone prevents
+small pointer jitter from commanding thrust. The initial camera orientation
+rotates the screen gesture into a world heading and remains fixed for that drag;
+camera position, tracking, zoom and later camera rotation cannot move the target.
+The arrow shows the requested heading and power in the current view. Both mouse
+buttons use the same gesture calculation. Releasing the owning button clears
+the intention without resetting linear or angular momentum.
+
+The client sends only bounded power and heading data. The server applies a
+moment-of-inertia-aware PD controller and allocates its requested torque and
+forward thrust across the ship's mounted thrusters. The starter pair can turn
+only while producing forward thrust. When a turn requires differential output,
+the allocator may lower actual thrust below the requested power, but it never
+exceeds the requested thrust budget. Throttle in snapshots and exhaust markers
+comes from the server's actual allocation.
+
+See [Flight controls](docs/FLIGHT_CONTROLS.md) for controller gains, starter
+thruster limits and the measured response checks.
+
+Press **F** once to request a server-configured projectile shot. The starter
+round has a 0.05 kg mass, 0.03 m radius and 300 m/s muzzle speed, uses the
+existing collision/material-failure pipeline and appears in world snapshots.
+The starter launcher limits active rounds to 64. See
+[navigation and initial combat](docs/NAVIGATION_AND_COMBAT.md) for the navigation
+axes, prediction assumptions, test environment, weapon limits and benchmark.
 
 `UIRegistry` chooses a target at the press location. Eligible screen hits take
 priority over world hits, then the viewport fallback. The most recently
@@ -440,25 +461,22 @@ ship rests on the surface, while an airborne ship continues its flight.
 Simulation starts at 1x time. Holding either bracket does not repeat changes at
 the engine's update rate; simultaneous new presses cancel. `collectTimeAcceleration`
 receives the same keyboard state as ship controls, and custom controls default
-to 1x through `SpaceShipControls`. GameLoop multiplies its physics duration by the
-selected nonnegative factor. At 0x it continues collecting input but skips force
+to 1x through `SpaceShipControls`. The server multiplies its physics duration by
+the lowest connected player's requested factor. At 0x it continues receiving input but skips force
 preparation and integration, preserving position, velocity and rotational state.
 Camera controls and input still use real time, so panning, zooming and resuming
-work while paused. The HUD title shows the current multiplier. Larger factors
+work while paused. The HUD shows requested and authoritative multipliers. Larger factors
 increase the duration of each fixed-count physics substep; adaptive substeps and
 collision-safe warp modes are not implemented.
-The orange starter square has a minimum displayed size of eight pixels so the
-ship remains visible at orbital zoom; its physical geometry is unchanged.
-A white heading line runs from its center to `center + r * (cos(theta), sin(theta))`,
-using half the displayed square's width for `r`. It observes the body's stable
-`Angle2D` instance, so both `setHeading(...)` and `getHeadingRef()` edits appear
-on the next paint. Force offsets produce torque via `offset.x * force.y - offset.y * force.x`.
-Rotational integration uses moment of inertia, angular velocity and angular
-acceleration. The square remains axis-aligned; its heading line displays rotation.
+The client paints the orange hull at the authoritative heading and keeps a
+minimum-size marker at orbital zoom. Exhaust markers show the latest
+authoritative engine throttle. The same local geometry types support rendering
+and collision, with independent assignments for visuals and colliders.
+Force offsets produce torque via `offset.x * force.y - offset.y * force.x`.
 
 The bottom-right physics HUD draws a world-axis force vector and SI values for
 force, thrust, acceleration, velocity, position and angular velocity. The arrow
-shows total prepared force (including gravity) before contact impulses. Its legend
+shows total prepared force (including gravity and compliant contact) before contact impulses. Its legend
 starts at 50 pixels per 0.5 N and expands the displayed range when necessary.
 Acceleration is likewise the stored force/mass result before contact impulses;
 it is not a measurement of the contact-corrected velocity difference. Velocity
@@ -473,7 +491,7 @@ reference, alongside the original universe-coordinate readings. Its force and
 thrust are actual world-axis forces on the observed body; they do not include
 fictitious forces for an accelerating frame. Angular state stays universe-aligned.
 The signed collider-surface separation refers to the selected body too. The
-velocity label names that body's kind and session-local ID. The default automatic
+velocity label names that body's kind and persistent world-local ID. The default automatic
 reference scans all star systems using captured positions
 and collider radii, falling back to geometric radius when a body's collider is
 disabled; it follows the nearest surface rather than the nearest center.
@@ -487,7 +505,7 @@ read-only diagnostics and do not affect targeting, gravity or contact resolution
 
 ## Reference frames and entity inspection
 
-The left inspection panel controls what the physics HUD and orbit overlay show.
+The left inspection panel controls what the physics HUD, orbit overlay, and collision overlay show.
 It starts with the player and the nearest other celestial surface as the
 reference. With no celestial reference, such as in Empty Space, it uses the
 stationary universe frame. Camera tracking and player controls are independent
@@ -498,9 +516,9 @@ choosing a reference body, the universe, or automatic selection in code. A missi
 observed body falls back to the player when present, otherwise the first remaining
 body. A missing explicit reference falls back to automatic selection.
 
-### Optional force and acceleration breakdown
+### Optional force, acceleration, and collision diagnostics
 
-Click **Show force breakdown** to expand the readout. Scroll with the wheel or
+Click **Show diagnostics** to expand the readout. Scroll with the wheel or
 drag the scrollbar, and use **Copy readout** to copy the full text. The refresh
 rate defaults to 10 Hz. The minus and plus controls adjust it by tenths, and the
 wheel over the rate adjusts by one Hz per notch. The range is 0.1 to 60 Hz,
@@ -512,7 +530,7 @@ observed body, its force and acceleration on the reference, and the difference
 Universe reference acceleration is zero. The reference's gravity and the
 observed body's backreaction form the central pair; other sources are external
 perturbations. Separate summaries show external gravity, noncentral acceleration
-including applied forces, and the recorded total acceleration before contact.
+including applied forces, and the recorded total acceleration before rigid impulses.
 
 Signed projections use outward radial, counterclockwise tangential, and
 relative-velocity directions. Positive velocity-aligned acceleration increases
@@ -533,22 +551,29 @@ the HUD between refreshes. While paused, a changed control command is not
 relabeled as previously applied propulsion.
 
 Other prepared force is an **inferred aggregate residual**, potentially including
-roundoff; it is not a log of individual force producers. Contact impulses are
-currently **not recorded** and are marked unavailable. The total excludes normal
-and friction impulses and position correction. Before the first force sample,
+roundoff. The total includes compliant forces and excludes rigid impulses and
+position correction. Before the first force sample,
 gravity is reconstructed from the current publication and recorded totals/residuals
 remain unavailable. All calculations use published immutable data.
 
+The collision section reports cuts and limits, kinetic and elastic energy, pair
+loss estimates, the last rigid impulse, and material failure. The C overlay uses
+orange for the true disk, cyan for the effective shape, pale yellow for contact
+normals, green for forces, and violet for rigid impulses. The readout supplies
+exact values in SI units. See [collision diagnostics](docs/CONTACT_MODEL.md#collision-diagnostics).
+
 The on-demand work is O(N) for two selected bodies, with at most 2(N−1) pair checks
 per refresh, sharing `GravitySolver.calculateForce` and its zero-mass/coincident
-rules. There are no diagnostic source logs or allocations in intermediate physics
-substeps. Two additional immutable vectors and matching scalar inputs are captured
+rules. Gravity source records are reconstructed on demand. Two additional immutable vectors and matching scalar inputs are captured
 per body at the existing once-per-outer-update force sampling boundary, even when
 the detailed panel is hidden. Both the numerical result and formatted text are
 cached. See [diagnostic architecture, limitations and measured costs](docs/FORCE_DIAGNOSTICS.md).
 
-`ReferenceFrame` follows a live `PhysicalBody` and returns independent mutable
-`Vec2` results in SI units:
+`ReferenceFrame` represents a translating and rotating coordinate system. A
+physical body's stored position, velocity, acceleration, heading, angular
+velocity and angular acceleration are expressed relative to its assigned parent
+frame. The stationary universe frame is the root. Frames can be nested without
+making a planet, moon or spacecraft a separate physics environment:
 
 ```java
 ReferenceFrame moonFrame = new ReferenceFrame(moon.physicalBody);
@@ -560,18 +585,39 @@ Vec2 world = moonFrame.toWorld(local);
 ReferenceFrame universeFrame = ReferenceFrame.universe();
 ```
 
-Only translation follows the body; axes never inherit heading or angular motion.
-Position, velocity and acceleration subtract the current reference values, in
-doubles, without changing either body. `toLocal`/`toWorld` convert positions only.
-`getAccel` subtracts stored force-based acceleration, not measured contact-corrected
-acceleration. There is no rotating-frame dynamics or fictitious-force simulation.
+The API supports position, direction, velocity, acceleration, orientation and
+angular-rate conversions between parent, universe and arbitrary frames. Velocity
+and acceleration conversions include frame rotation, Coriolis, centrifugal and
+angular-acceleration terms. Transformations use the nearest common ancestor to
+retain local precision at large universe coordinates. Ancestor paths are cached
+and invalidated when a parent changes; pose values stay live because simulation
+state changes each step. Reassignment preserves inertial state, rejects cycles
+and requires frames to share a GameState identity allocator. Physics interactions
+still resolve in inertial universe coordinates. `getAccel` exposes the last
+force-based acceleration, not contact-corrected measured acceleration.
 
-`ReferenceFrame.capture()` freezes a live origin/velocity/acceleration into an
-immutable `ReferenceFrame.State`. `ReferenceFrame.capture(PhysicsSnapshot)` makes
-the same frame from already frozen state, and is used for orbital calculations
-and inspection. Neither HUD nor orbital rendering retains live reference bodies.
-Collision/gravity solvers, barycentric aggregate initialization, ship-local thrust
-offsets, camera transformations and the stationary grid keep their existing math.
+`ReferenceFrame.capture()` freezes a live pose into an immutable
+`ReferenceFrame.State`; `capture(PhysicsSnapshot)` works from a published body
+snapshot. Inspection uses rotating-frame velocity so a landed ship reports its
+velocity relative to the surface. Orbital elements instead use inertial relative
+velocity expressed in the primary's current axes; subtracting the planet's spin
+would produce a wrong orbit. Published entity positions and orientations remain
+in inertial coordinates, so remote clients need no replicated physical hierarchy.
+
+Camera position and orientation locks are independent. You can follow a ship
+while locking the view axes to a planet, or follow a body without inheriting its
+rotation. Space toggles positional tracking, A/D change its target, R toggles the
+orientation lock to the position target, and Y/T change the orientation target.
+Arrow panning uses the camera transform. Flight gestures capture camera
+orientation at press time; their screen-space displacement stays independent of
+camera position and zoom. All camera state stays client-side.
+
+Planets, moons and stars rotate through the normal angular integration and
+collision torque path. Their local surface velocity participates in contact and
+randomized player placement. Celestial surface detail is generated client-side
+from a persistent appearance seed. It uses deterministic local-coordinate marks
+at zoom-adaptive scales and clips work to the visible disk; it does not transmit
+or allocate a full-resolution planetary texture and has no physical terrain.
 
 The debug grid is permanently aligned with the world X/Y axes and anchored at
 `(0, 0)`. It follows no entity or camera target: panning, zooming, and changing
@@ -581,7 +627,7 @@ apart. Every tenth line, including both world axes and negative multiples, is
 slightly brighter. Spacing can change by a factor of ten at a zoom threshold.
 
 `Frame` draws celestial and other background visuals first, then the translucent
-grid and predicted orbit, then the prototype square ship markers. This keeps the grid visible over
+grid and predicted orbit, then the oriented ship visuals. This keeps the grid visible over
 solid-colored planets and the ship visible over the grid. `WorldGrid` uses only
 the visible graphics clip and double-precision world indices and camera-relative
 coordinates. Line counts depend on viewport size and zoom, never distance from
@@ -612,36 +658,34 @@ subject to its current antialiasing policy.
 
 Each simulation step follows this order:
 
-1. `GameLoop` calls `OrbitControls` for O and `GridControls` for W, routes the
+1. `ClientLoop` calls `OrbitControls` for O and `GridControls` for W, routes the
    mouse through `UIRegistry`, runs component updates, and calls `CameraControls` with the unmodified
-   step duration and any remaining wheel rotation. `PlayerControls` turns its
-   routed drag into a `SpaceShipIntent` containing copied force and offset vectors.
-2. `GameLoop` applies time acceleration and passes the duration and configured
-   subdivision to `GameSimulation`. `PHYSICS_SUBSTEPS` remains its 1000-step desktop
-   default; the core has no dependency on this constant or the Engine update rate.
+   step duration and any remaining wheel rotation. `PlayerControls` converts its
+   captured screen displacement into normalized thrust power and a world heading
+   in a `SpaceShipIntent`.
+2. `ServerLoop` applies time acceleration and passes the duration and configured
+   subdivision to `GameSimulation`. The local server defaults to 10 substeps;
+   this is configurable through the `ServerLoop` constructor.
    Within each physics interval, registered spacecraft reapply explicit intents and
    `Universe.updateForces` delegates through each star system for force preparation.
 3. `GravitySolver.updateForces` adds pairwise gravity over the shared physics
-   registry without integrating state or clearing previously prepared forces.
-4. `PhysicsRegistry.updateVelocities` computes force/mass acceleration, advances
-   velocities, and clears consumed forces. `CollisionSolver.resolve` then applies
-   support, friction, and depenetration before movement.
-5. `PhysicsRegistry.updatePositions` advances positions using those constrained
-   velocities. A second collision pass handles overlaps created by movement.
-   Both integration phases reject non-positive or non-finite timesteps.
-6. After each completed interval, `GameState` advances authoritative simulation
-   time. At the client boundary, `GameLoop` publishes one immutable set
-   of observations through `SnapshotGenerator`. Force, torque and matching reconstruction inputs are sampled by its optional observer immediately before the final
-   substep consumes them; entity snapshots and orbital calculations never run
-   during the intermediate substeps.
+   registry. The optional final-substep observer samples instantaneous
+   compliant forces and restores the external-only accumulators.
+4. `CollisionSolver.advance` screens free flight, integrates through swept
+   contact events where needed, consumes prepared forces, and rebuilds the cuts.
+   Isolated radial contacts use an analytical solution and coupled contacts
+   use local error-controlled integration.
+5. After each completed interval, `GameState` advances authoritative simulation
+   time. At its publication cadence, `ServerLoop` publishes immutable observations
+   through `SnapshotGenerator`. Entity snapshots and orbital calculations run
+   at publication boundaries, outside the intermediate substeps.
 
 ## Shared observations and orbital prediction
 
-`GameLoop.getPlayerSnapshot()` returns the most recently published `EntitySnapshot`.
-`getEntitySnapshot(physicalBody)` and `getEntitySnapshots()` support other registered
-entities without putting diagnostic calculations on the entities. Construction
-publishes update zero; each completed outer step publishes the next update. Paused
-steps publish input/time context without advancing simulation time or physics.
+`ClientLoop.getLatestSnapshot()` exposes the latest complete publication.
+`getEntitySnapshots()` supplies that publication to the inspection UI. Each
+publication follows the configured snapshot cadence while a client is connected.
+Paused steps still publish input and time context at that cadence.
 All entities and celestial reference states in a publication share its update
 number, elapsed simulation seconds, environment and time multiplier.
 
@@ -655,7 +699,7 @@ fluid, fuel, temperature or construction observations can implement that same
 component contract; implementations must contain immutable values or defensive
 copies. `SnapshotVector` is an immutable double pair, unlike mutable simulation
 `Vec2`. Component maps and orbit lists are copied. Celestial references contain
-stable session-local identity and frozen physical state, never a live entity,
+stable persistent identity and frozen physical state, never a live entity,
 collider or registry. IDs are observation identities, not persistence IDs.
 
 Physics observations include both masses, position, velocity, force acceleration,
@@ -755,23 +799,31 @@ The convenience `PhysicsRegistry.update` still performs both integration phases
 without collision resolution for callers that only need free-body integration.
 
 `PlayerControls` is the named keyboard/mouse implementation of `SpaceShipControls`.
-It reads the ship's position through `SpaceShipView`, which returns an independent
-snapshot rather than exposing mutable physical state. Unknown screen/world input
-or released buttons produce no thrust. `SpaceShipIntent` copies a world-axis
-force and ship-local application offset. `SpaceShip.updateForces` rotates that
-offset using the current heading on every substep before accumulating force and torque.
+It converts captured screen displacement to normalized power and a world-space
+heading target without consulting spacecraft position or heading. `SpaceShipIntent`
+contains the requested heading and its angular reference rate. `FlightController`
+uses the shortest wrapped heading error and angular velocity relative to that
+reference to request torque. `ThrusterAllocator` maps the requested force and
+torque into individually bounded mounted thrusters; `Thruster` alone applies
+the resulting forces to the physical body. Controller gains are configurable
+through `FlightController.Configuration`; the starter values are 9 s⁻² and
+6 s⁻¹. The current protocol is version 3 because projectile requests were added.
 Ship and universe code do not accept raw device input, and rendering does not advance
 simulation. No lambdas or anonymous callbacks are used.
 
 Construction, editable body presets, physical state storage, registration, force
-accumulation, single-system ownership, hierarchy delegation, translational
-integration, rotational integration, force clearing, both mouse thrust modes, and circular contact/friction are wired. Further
-ship setup, rotational contact response and complete universe generation remain TODOs.
-`UniverseGenerator` seeds the selected setup through the bound factory
-and sets initial body states; ongoing force preparation belongs to the world's
-existing update path. The player's physical body both receives and exerts gravity
-through the shared solver, alongside its control forces. The ship retains the orange starter square, drawn
-through the renderable registry. See
+accumulation, hierarchy delegation, translational and rotational integration,
+geometry-derived center of mass and inertia, rotation-aware contact response,
+and mounted, PD-allocated thrusters are wired. SpaceFlight publishes
+generic shape and thruster snapshots so clients render the authoritative hull
+without constructing simulation entities. Compound shapes currently use one
+enclosing box as their collision proxy, and contact uses a representative point
+rather than a full manifold. Permanent deformation, fracture, fragmentation,
+and complete universe generation remain future work. `UniverseGenerator` seeds
+the selected setup through the bound factory and sets initial body states;
+ongoing force preparation belongs to the world's existing update path. The
+player's physical body receives and exerts gravity through the shared solver,
+alongside its control and thruster forces. See
 [TODO.md](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/TODO.md).
 
 `src/test/java` contains focused JUnit Jupiter tests for system ownership,
@@ -783,7 +835,7 @@ Mass-contract tests cover independent signed gravitational masses, zero-mass
 interaction skipping, equal/opposite forces, inertial integration and barycenters,
 and rejection of unsupported circular-orbit inputs.
 Gravity tests also cover ship/celestial interactions, live registry membership,
-cross-system forces, coincident positions, and gravity throughout GameLoop substeps.
+cross-system forces, coincident positions, and gravity throughout simulation substeps.
 Collision tests cover circle detection, live radii, optional proxies, inertial
 momentum conservation, depenetration without added velocity, zero-bounce impact,
 static thresholds, kinetic sliding, moving and accelerating surfaces, long-term
@@ -794,7 +846,7 @@ Control tests cover zoom-independent screen gestures, event-time click anchors,
 centered and rotating off-center forces, coasting in isolation, independent
 intent snapshots, force application throughout the substeps at normal time,
 button priority, release behavior, and the ship's visible marker at the starter zoom.
-Environment tests verify all three initial states, single-planet support/friction
+Environment tests verify all four initial states, combat targets, single-planet support/friction
 and liftoff, planet motion after contact ends, and linear/angular momentum after
 release in empty space. HUD tests check a fixed overlay through camera changes
 without mutating physical state.

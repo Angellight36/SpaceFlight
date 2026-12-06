@@ -1,0 +1,102 @@
+package com.angellight.spacegame.network;
+
+import java.util.Map;
+import java.util.Objects;
+
+import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.serialization.DataNode;
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.SerializationCodec;
+import com.angellight.spacegame.serialization.SerializationParser;
+import com.angellight.spacegame.serialization.SerializationRegistry;
+import com.angellight.spacegame.snapshot.SnapshotCodecs;
+
+/** Reads and writes application packet envelopes using the named-section format. */
+public final class PacketSerializer {
+    private static final int MAX_SECTION_DEPTH = 32;
+    private static final String SNAPSHOT_UPDATE_PREFIX = "Type:WORLD_SNAPSHOT\nPayload{\n    Context{\n        Update:";
+    private static final Map<PacketType, Binding<?>> TYPES = Map.of(
+            PacketType.SHIP_INTENT, new Binding<>(SpaceShipIntentPacket.class, SpaceShipIntentPacket.CODEC),
+            PacketType.TIME_ACCELERATION, new Binding<>(TimeAccelerationPacket.class, TimeAccelerationPacket.CODEC),
+            PacketType.PLAYER_ASSIGNMENT, new Binding<>(PlayerAssignmentPacket.class, PlayerAssignmentPacket.CODEC),
+            PacketType.WORLD_SNAPSHOT, new Binding<>(WorldSnapshotPacket.class, WorldSnapshotPacket.CODEC),
+            PacketType.PING, new Binding<>(PingPacket.class, PingPacket.CODEC),
+            PacketType.PONG, new Binding<>(PongPacket.class, PongPacket.CODEC),
+            PacketType.RESPAWN_REQUEST, new Binding<>(RespawnRequestPacket.class, RespawnRequestPacket.CODEC),
+            PacketType.HANDSHAKE_CHALLENGE, new Binding<>(HandshakeChallengePacket.class, HandshakeChallengePacket.CODEC),
+            PacketType.HANDSHAKE_RESPONSE, new Binding<>(HandshakeResponsePacket.class, HandshakeResponsePacket.CODEC),
+            PacketType.FIRE_PROJECTILE, new Binding<>(FireProjectilePacket.class, FireProjectilePacket.CODEC));
+    private static final SerializationRegistry CODECS = createRegistry();
+
+    private PacketSerializer() { }
+
+    /** Encodes an envelope with a stable packet type and a nested codec payload. */
+    public static String serialize(Packet<?> packet) {
+        Objects.requireNonNull(packet, "packet");
+        PacketType type = packet.getType();
+        SerializationBuffer envelope = new SerializationBuffer();
+        envelope.put("Type", type);
+        binding(type).write(envelope, packet);
+        return envelope.toString();
+    }
+
+    /** Decodes one packet using its type tag, rejecting invalid envelopes or payloads. */
+    public static Packet<?> deserialize(String text) {
+        return deserialize(text, false);
+    }
+
+    /**
+     * Reads the canonical snapshot header without parsing its entities. A negative result
+     * sends noncanonical input through the full decoder. This is only a selection hint.
+     */
+    static long snapshotUpdateHint(String text) {
+        if (!text.startsWith(SNAPSHOT_UPDATE_PREFIX)) return -1;
+        int begin = SNAPSHOT_UPDATE_PREFIX.length();
+        int end = text.indexOf('\n', begin);
+        if (end < 0 || end - begin > 19) return -1;
+        try {
+            return Long.parseLong(text, begin, end, 10);
+        } catch (NumberFormatException invalid) {
+            return -1;
+        }
+    }
+
+    /** Decodes only the packet types that connected clients may send to the server. */
+    static Packet<?> deserializeGameplay(String text) {
+        return deserialize(text, true);
+    }
+
+    private static Packet<?> deserialize(String text, boolean gameplayOnly) {
+        DataNode envelope = CODECS.bind(SerializationParser.parse(text, MAX_SECTION_DEPTH));
+        PacketType type = envelope.get("Type").asEnum(PacketType.class);
+        if (gameplayOnly && type != PacketType.SHIP_INTENT && type != PacketType.TIME_ACCELERATION && type != PacketType.PING && type != PacketType.RESPAWN_REQUEST && type != PacketType.FIRE_PROJECTILE) {
+            throw new IllegalArgumentException("Client cannot send " + type);
+        }
+        return envelope.get("Payload").asObject(binding(type).type());
+    }
+
+    private static Binding<?> binding(PacketType type) {
+        Binding<?> binding = TYPES.get(type);
+        if (binding == null) throw new IllegalArgumentException("No codec for packet type " + type);
+        return binding;
+    }
+
+    private static SerializationRegistry createRegistry() {
+        SerializationRegistry registry = new SerializationRegistry();
+        registry.register(Vec2.class, new Vec2.Codec());
+        SnapshotCodecs.register(registry);
+        for (Binding<?> binding : TYPES.values()) binding.register(registry);
+        return registry;
+    }
+
+    private record Binding<T extends Packet<T>>(Class<T> type, SerializationCodec<T> codec) {
+        private void register(SerializationRegistry registry) {
+            registry.register(type, codec);
+        }
+
+        private void write(SerializationBuffer envelope, Packet<?> packet) {
+            if (!type.isInstance(packet)) throw new IllegalArgumentException("Packet class does not match " + packet.getType());
+            envelope.put("Payload", type.cast(packet));
+        }
+    }
+}

@@ -22,41 +22,93 @@ class GameLoopSeparationTest {
     private static final MouseInput NO_MOUSE = new MouseInput(false, 0, 0, Set.of());
 
     @Test
-    void desktopStateAndSnapshotsExactlyMatchTheFrozenPreRefactorLoopInAllEnvironments() {
-        for (SimulationEnvironment environment : SimulationEnvironment.values()) {
+    void contactFreeDesktopStateAndSnapshotsRemainEquivalentToTheFrozenLoopInExistingEnvironments() {
+        for (SimulationEnvironment environment : new SimulationEnvironment[] {SimulationEnvironment.SOLAR_SYSTEM, SimulationEnvironment.SINGLE_PLANET, SimulationEnvironment.EMPTY_SPACE}) {
             Controls expectedControls = new Controls();
             Controls actualControls = new Controls();
             PhysicsRegistry expectedPhysics = new PhysicsRegistry(new IDGenerator());
             PhysicsRegistry actualPhysics = new PhysicsRegistry(new IDGenerator());
             LegacyGameLoopReference expected = new LegacyGameLoopReference(expectedPhysics, new RenderableRegistry(), expectedControls, environment);
-            GameLoop actual = new GameLoop(new GameStateProvider(GameInitializer.create(actualPhysics.getIdentification(), actualPhysics, environment)), 1, new RenderableRegistry(), new UIRegistry(), actualControls, GameLoop.PHYSICS_SUBSTEPS);
-            assertEquals(expected.getEntitySnapshots(), actual.getEntitySnapshots());
+            GameLoop actual = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(actualPhysics.getIdentification(), actualPhysics, environment)), 1, new RenderableRegistry(), new UIRegistry(), actualControls, GameLoop.PHYSICS_SUBSTEPS);
+            assertPhysicalSnapshots(expected.getEntitySnapshots(), actual.getEntitySnapshots());
+            // Collision response now has its own continuous trajectory tests.
+            expected.getPlayer().physicalBody.setPosition(2e11, -2e11);
+            actual.getPlayer().physicalBody.setPosition(2e11, -2e11);
             float[] rates = {1, 1, 0, 2, 0.5f, 3, 0, 1};
             double[] durations = {1d / 240, 0.01, 0.1, 1d / 60, 0.03, 0.1, 0.5, 0.02};
             for (int index = 0; index < rates.length; index++) {
-                SpaceShipIntent command = index % 3 == 0 ? SpaceShipIntent.NONE : new SpaceShipIntent(new Vec2(0.25 - index * 0.02, -0.1 + index * 0.03), new Vec2(0.2, -0.3));
+                SpaceShipIntent command = index % 3 == 0 ? SpaceShipIntent.NONE : new SpaceShipIntent((0.25 - index * 0.02) / 5, -0.5);
                 expectedControls.intent = actualControls.intent = command;
                 expectedControls.rate = actualControls.rate = rates[index];
                 expected.step(durations[index], new KeyboardState(), NO_MOUSE);
                 actual.step(durations[index], new KeyboardState(), NO_MOUSE);
-                for (int body = 0; body < expectedPhysics.bodies.size(); body++) GameSimulationTest.exactBody(expectedPhysics.bodies.get(body), actualPhysics.bodies.get(body));
-                assertEquals(expected.getEntitySnapshots(), actual.getEntitySnapshots(), environment + " frame " + index);
-                assertEquals(SnapshotVector.copyOf(expected.getPlayerForce()), SnapshotVector.copyOf(actual.getPlayerForce()));
-                assertEquals(SnapshotVector.copyOf(expected.getPlayerThrust()), SnapshotVector.copyOf(actual.getPlayerThrust()));
+                for (int body = 0; body < expectedPhysics.bodies.size(); body++) assertBodyEquivalent(expectedPhysics.bodies.get(body), actualPhysics.bodies.get(body));
+                assertPhysicalSnapshots(expected.getEntitySnapshots(), actual.getEntitySnapshots());
+                assertVectorEquivalent(SnapshotVector.copyOf(expected.getPlayerForce()), SnapshotVector.copyOf(actual.getPlayerForce()));
+                assertVectorEquivalent(SnapshotVector.copyOf(expected.getPlayerThrust()), SnapshotVector.copyOf(actual.getPlayerThrust()));
                 assertEquals(expectedControls.intentSamples, actualControls.intentSamples);
                 assertEquals(expectedControls.timeSamples, actualControls.timeSamples);
             }
         }
     }
 
+    private static void assertPhysicalSnapshots(java.util.List<com.angellight.spacegame.snapshot.EntitySnapshot> expected, java.util.List<com.angellight.spacegame.snapshot.EntitySnapshot> actual) {
+        assertEquals(expected.size(), actual.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(expected.get(i).identity(), actual.get(i).identity());
+            assertEquals(expected.get(i).context(), actual.get(i).context());
+            var a = expected.get(i).physics();
+            var b = actual.get(i).physics();
+            assertEquals(a.mass(), b.mass());
+            assertEquals(a.gravitationalMass(), b.gravitationalMass());
+            assertVectorEquivalent(a.position(), b.position());
+            assertVectorEquivalent(a.velocity(), b.velocity());
+            assertVectorEquivalent(a.acceleration(), b.acceleration());
+            assertVectorEquivalent(a.appliedForce(), b.appliedForce());
+            assertVectorEquivalent(a.momentum(), b.momentum());
+            assertEquivalent(a.heading(), b.heading());
+            assertEquivalent(a.angularVelocity(), b.angularVelocity());
+            assertEquivalent(a.angularAcceleration(), b.angularAcceleration());
+            assertEquivalent(a.torque(), b.torque());
+            assertEquivalent(a.angularMomentum(), b.angularMomentum());
+            assertEquals(a.momentOfInertia(), b.momentOfInertia());
+            assertEquals(a.collisionRadius(), b.collisionRadius());
+        }
+    }
+
+    private static void assertBodyEquivalent(com.angellight.spacegame.physics.PhysicalBody expected, com.angellight.spacegame.physics.PhysicalBody actual) {
+        assertEquals(expected.getMass(), actual.getMass());
+        assertEquals(expected.getGravitationalMass(), actual.getGravitationalMass());
+        assertVectorEquivalent(SnapshotVector.copyOf(expected.getPositionRef()), SnapshotVector.copyOf(actual.getPositionRef()));
+        assertVectorEquivalent(SnapshotVector.copyOf(expected.getVelocityRef()), SnapshotVector.copyOf(actual.getVelocityRef()));
+        assertVectorEquivalent(SnapshotVector.copyOf(expected.getAccelerationRef()), SnapshotVector.copyOf(actual.getAccelerationRef()));
+        assertVectorEquivalent(SnapshotVector.copyOf(expected.getAccumulatedForceRef()), SnapshotVector.copyOf(actual.getAccumulatedForceRef()));
+        assertEquivalent(expected.getAccumulatedTorque(), actual.getAccumulatedTorque());
+        assertEquivalent(expected.getAngularVelocity(), actual.getAngularVelocity());
+        assertEquivalent(expected.getAngularAcceleration(), actual.getAngularAcceleration());
+        assertEquals(expected.getMomentOfInertia(), actual.getMomentOfInertia());
+        assertEquivalent(expected.getHeadingRef().getCos(), actual.getHeadingRef().getCos());
+        assertEquivalent(expected.getHeadingRef().getSin(), actual.getHeadingRef().getSin());
+    }
+
+    private static void assertVectorEquivalent(SnapshotVector expected, SnapshotVector actual) {
+        assertEquivalent(expected.x(), actual.x());
+        assertEquivalent(expected.y(), actual.y());
+    }
+
+    private static void assertEquivalent(double expected, double actual) {
+        double tolerance = Math.max(1e-7, 4096 * Math.max(Math.ulp(expected), Math.ulp(actual)));
+        assertEquals(expected, actual, tolerance);
+    }
+
     @Test
     void attachingDesktopPresentationDoesNotGenerateResetOrDuplicateExistingState() {
-        GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SOLAR_SYSTEM);
         SpaceShip player = state.getPlayer(1).spacecraft();
         player.physicalBody.setPosition(1e12, -1e12);
         player.physicalBody.setVelocity(7, 8);
         new GameSimulation(state).step(0.125, Map.of());
-        SnapshotVector position = SnapshotVector.copyOf(player.physicalBody.getPositionRef());
+        SnapshotVector position = SnapshotVector.copyOf(player.physicalBody.getPosition());
         double elapsed = state.getSimulationSeconds();
         int count = state.physics.bodies.size();
         Controls controls = new Controls();
@@ -77,9 +129,9 @@ class GameLoopSeparationTest {
 
     @Test
     void adapterSubdivisionIsConfigurableWithoutChangingTheStandaloneSimulation() {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         Controls controls = new Controls();
-        controls.intent = new SpaceShipIntent(new Vec2(1, 0), new Vec2(0, 0));
+        controls.intent = new SpaceShipIntent(0.2, 0);
         GameLoop adapter = new GameLoop(new GameStateProvider(state), 1, new RenderableRegistry(), new UIRegistry(), controls, 7);
         adapter.step(0.1, new KeyboardState(), NO_MOUSE);
         assertEquals(0.1 * 0.1 * 8d / 14d, adapter.getPlayer().physicalBody.getPositionRef().x, 1e-14);
@@ -99,12 +151,12 @@ class GameLoopSeparationTest {
         state.addPlayer(99, second);
         RenderableRegistry visuals = new RenderableRegistry();
         Controls controls = new Controls();
-        controls.intent = new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(0, 0));
+        controls.intent = new SpaceShipIntent(0.1, 0);
         GameLoop adapter = new GameLoop(new GameStateProvider(state), 99, visuals, new UIRegistry(), controls, 5);
         assertSame(second, adapter.getPlayer());
         assertSame(second.renderable, visuals.getFollowTarget());
         adapter.step(0.1, new KeyboardState(), NO_MOUSE);
-        assertEquals(0.05, second.physicalBody.getVelocityRef().y, 1e-14);
+        assertEquals(0.05, second.physicalBody.getVelocityRef().x, 1e-14);
         assertEquals(0, first.physicalBody.getVelocityRef().y, 1e-14);
         SpaceShip added = state.registerSpacecraft(new SpaceShip(state.physics.getIdentification(), state.physics));
         assertFalse(visuals.contains(added.renderable));

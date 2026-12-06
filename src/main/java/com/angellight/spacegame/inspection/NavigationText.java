@@ -1,0 +1,31 @@
+package com.angellight.spacegame.inspection;
+
+import java.util.Locale;
+import java.util.OptionalDouble;
+
+import com.angellight.spacegame.navigation.NavigationReadout;
+
+/** Formats measured relative motion and explicitly approximate navigation predictions. */
+final class NavigationText {
+    private NavigationText() { }
+
+    static String format(NavigationReadout value) {
+        StringBuilder text = new StringBuilder("\n\nNAVIGATION (snapshot measurements / constant-velocity estimates)\n");
+        text.append("Center distance m: ").append(number(value.distance())).append('\n');
+        text.append("Surface clearance m: ").append(number(value.surfaceClearance())).append('\n');
+        text.append("Relative speed m/s: ").append(number(value.relativeSpeed())).append('\n');
+        text.append("Radial m/s (+ outward): ").append(number(value.radialVelocity())).append('\n');
+        text.append("Closing m/s (+ approaching): ").append(number(value.closingSpeed())).append('\n');
+        text.append("Tangential m/s (+ CCW): ").append(number(value.tangentialVelocity())).append('\n');
+        text.append("CPA time s: ").append(number(value.timeToClosestApproach())).append(" | distance m: ").append(number(value.closestApproachDistance())).append('\n');
+        text.append("Target-surface intersection time s: ").append(number(value.timeToSurfaceIntersection())).append('\n');
+        text.append("Ideal brake distance m: ").append(number(value.idealBrakingDistance())).append(" | time s: ").append(number(value.idealBrakingTime())).append('\n');
+        text.append("Turn-and-brake estimate m: ").append(number(value.turnAndBrakeDistance())).append(" (no thrust while turning; gravity and target acceleration ignored)\n");
+        if (value.brakingWarning()) text.append("WARNING: predicted turn-and-brake distance reaches current surface clearance.\n");
+        return text.toString();
+    }
+
+    private static String number(OptionalDouble value) {
+        return value.isPresent() && Double.isFinite(value.getAsDouble()) ? String.format(Locale.ROOT, "%+.6g", value.getAsDouble()) : "N/A";
+    }
+}

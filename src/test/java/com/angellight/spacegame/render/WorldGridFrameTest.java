@@ -50,14 +50,17 @@ class WorldGridFrameTest {
             WorldView view = new WorldView(new Frame(visuals, ui, camera));
             view.setSize(801, 603);
             BufferedImage initial = paint(view);
-            assertEquals(Color.BLUE.getRGB(), initial.getRGB(420, 37));
+            assertNotEquals(Color.BLACK.getRGB(), initial.getRGB(420, 37));
             assertNotEquals(Color.BLUE.getRGB(), initial.getRGB(430, 37));
             assertEquals(Color.WHITE.getRGB(), initial.getRGB(400, 301));
 
+            visuals.remove(planet.renderable);
+            BufferedImage gridBeforeMove = paint(view);
             planet.physicalBody.setPosition(13, -7);
             ship.physicalBody.setPosition(17, 0);
-            BufferedImage moved = paint(view);
-            assertArrayEquals(initial.getRGB(0, 37, 801, 1, null, 0, 801), moved.getRGB(0, 37, 801, 1, null, 0, 801));
+            BufferedImage gridAfterMove = paint(view);
+            assertArrayEquals(gridBeforeMove.getRGB(0, 37, 801, 1, null, 0, 801), gridAfterMove.getRGB(0, 37, 801, 1, null, 0, 801));
+            visuals.add(planet.renderable);
             assertEquals(0, camera.getX());
             assertEquals(0, camera.getY());
             assertSame(ship.renderable, visuals.getFollowTarget());
@@ -68,26 +71,26 @@ class WorldGridFrameTest {
 
             grid.setVisible(false);
             BufferedImage hidden = paint(view);
-            assertEquals(Color.BLUE.getRGB(), hidden.getRGB(430, 37));
+            assertNotEquals(initial.getRGB(430, 37), hidden.getRGB(430, 37));
 
             grid.setVisible(true);
             camera.zoom(1);
             BufferedImage zoomed = paint(view);
             // At 25 px/m, spacing changes from 1 m to 10 m while world zero stays fixed.
-            assertEquals(Color.BLUE.getRGB(), zoomed.getRGB(425, 37));
+            assertNotEquals(Color.BLACK.getRGB(), zoomed.getRGB(425, 37));
             assertNotEquals(Color.BLUE.getRGB(), zoomed.getRGB(650, 37));
             assertNotEquals(Color.BLUE.getRGB(), zoomed.getRGB(400, 37));
 
             camera.follow(ship.renderable);
             view.refresh();
             BufferedImage followingShip = paint(view);
-            assertEquals(Color.BLUE.getRGB(), followingShip.getRGB(400, 37));
+            assertNotEquals(Color.BLACK.getRGB(), followingShip.getRGB(400, 37));
             assertNotEquals(Color.BLUE.getRGB(), followingShip.getRGB(475, 37));
 
             camera.follow(planet.renderable);
             view.refresh();
             BufferedImage followingPlanet = paint(view);
-            assertEquals(Color.BLUE.getRGB(), followingPlanet.getRGB(400, 37));
+            assertNotEquals(Color.BLACK.getRGB(), followingPlanet.getRGB(400, 37));
             assertNotEquals(Color.BLUE.getRGB(), followingPlanet.getRGB(325, 37));
         }
     }

@@ -20,13 +20,20 @@ import org.junit.jupiter.api.Test;
 
 import com.angellight.engine.geometry.Bounds;
 import com.angellight.engine.geometry.Position;
+import com.angellight.engine.input.KeyboardState;
+import com.angellight.engine.input.MouseButton;
+import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
 
 import com.angellight.spacegame.render.Frame;
+import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.world.SimulationEnvironment;
+import com.angellight.spacegame.ship.PlayerControls;
 
 /** Protects camera modes, target lifecycle, immutable zoom, and the real engine render/input transform. */
 class CameraTest {
@@ -111,6 +118,87 @@ class CameraTest {
         assertEquals(1e-12, camera.getWorldScale().getPixelsPerWorldUnit());
         camera.zoom(-Double.MAX_VALUE);
         assertEquals(1000, camera.getWorldScale().getPixelsPerWorldUnit());
+    }
+
+    @Test
+    void positionAndOrientationLocksAreIndependentAndRotateScreenInput() {
+        RenderableRegistry visuals = new RenderableRegistry();
+        CelestialBody ship = bodyAt(10, 20);
+        CelestialBody planet = bodyAt(-30, 40);
+        visuals.add(ship.renderable, true);
+        visuals.add(planet.renderable);
+        Camera camera = new Camera(visuals, new WorldScale(2));
+        camera.follow(ship.renderable);
+        planet.renderable.setOrientation(Math.PI / 2);
+        camera.lockOrientationTo(planet.renderable);
+
+        assertSame(ship.renderable, camera.getFollowTarget());
+        assertSame(planet.renderable, camera.getOrientationTarget());
+        assertEquals(10, camera.getX());
+        assertEquals(20, camera.getY());
+        Vec2 rightOnScreen = camera.screenDirectionToWorld(1, 0);
+        assertEquals(1, rightOnScreen.x, 1e-12);
+        assertEquals(0, rightOnScreen.y, 1e-12);
+        Vec2 mouseMovement = camera.screenVectorToWorld(0, -100);
+        assertEquals(0, mouseMovement.x, 1e-12);
+        assertEquals(50, mouseMovement.y, 1e-12);
+
+        camera.pan(5, -7);
+        assertFalse(camera.isFollowing());
+        assertSame(planet.renderable, camera.getOrientationTarget());
+        assertEquals(0, camera.getOrientationRadians(), 1e-12);
+        planet.renderable.setOrientation(0.75);
+        assertEquals(0.75 - Math.PI / 2, camera.getOrientationRadians(), 1e-12);
+        camera.unlockOrientation();
+        planet.renderable.setOrientation(1.25);
+        assertNull(camera.getOrientationTarget());
+        assertEquals(0.75 - Math.PI / 2, camera.getOrientationRadians(), 1e-12);
+    }
+
+    @Test
+    void orientationLockPreservesViewAndCtrlDragOwnsPointerWithoutThrust() {
+        RenderableRegistry visuals = new RenderableRegistry();
+        CelestialBody first = bodyAt(0, 0);
+        CelestialBody second = bodyAt(10, 0);
+        visuals.add(first.renderable, true);
+        visuals.add(second.renderable);
+        Camera camera = new Camera(visuals, new WorldScale(1));
+        camera.setOrientationRadians(0.4);
+        first.renderable.setOrientation(1.2);
+        second.renderable.setOrientation(2.5);
+        camera.lockOrientationTo(first.renderable);
+        assertEquals(0.4, camera.getOrientationRadians(), 1e-12);
+        camera.lockOrientationTo(second.renderable);
+        assertEquals(0.4, camera.getOrientationRadians(), 1e-12);
+
+        CameraControls rotation = new CameraControls(camera);
+        rotation.preparePointerRouting(true, false);
+        rotation.mousePressed(MouseButton.PRIMARY, new com.angellight.spacegame.ui.MousePosition(true, 100, 100, true, 0, 0));
+        rotation.mouseDragged(MouseButton.PRIMARY, new com.angellight.spacegame.ui.MousePosition(true, 190, 100, true, 0, 0));
+        assertEquals(0.4 + Math.PI / 4, camera.getOrientationRadians(), 1e-12);
+        rotation.preparePointerRouting(true, true);
+        rotation.mouseDragged(MouseButton.PRIMARY, new com.angellight.spacegame.ui.MousePosition(true, 280, 100, true, 0, 0));
+        assertEquals(0.4 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
+        second.renderable.setOrientation(2.7);
+        assertEquals(0.6 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
+        rotation.mouseReleased(MouseButton.PRIMARY);
+        camera.unlockOrientation();
+        second.renderable.setOrientation(2.9);
+        assertEquals(0.6 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
+
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        var ship = new com.angellight.spacegame.ship.SpaceShip(state.identification, state.physics);
+        state.registerSpacecraft(ship);
+        PlayerControls flight = new PlayerControls(camera);
+        CameraControls cameraInput = new CameraControls(camera);
+        UIRegistry input = new UIRegistry();
+        input.register(flight);
+        input.register(cameraInput);
+        cameraInput.preparePointerRouting(true, false);
+        input.routeMouse(new MouseInput(true, 0, 0, 100, 100, java.util.Set.of(MouseButton.PRIMARY)));
+        input.routeMouse(new MouseInput(true, 0, 0, 150, 100, java.util.Set.of(MouseButton.PRIMARY)));
+        assertEquals(0, flight.collectIntent(new KeyboardState(), ship).power());
+        input.routeMouse(new MouseInput(true, 0, 0, 150, 100, java.util.Set.of()));
     }
 
     @Test

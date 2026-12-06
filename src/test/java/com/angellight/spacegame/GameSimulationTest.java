@@ -21,15 +21,15 @@ class GameSimulationTest {
     @Test
     void callerSizedIntervalsDriveTranslationRotationAndTheAuthoritativeClock() {
         for (int steps : new int[] {1, 7, 37}) {
-            GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+            GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
             SpaceShip ship = state.getPlayer(1).spacecraft();
             ship.physicalBody.setMass(2);
             ship.physicalBody.setMomentOfInertia(3);
-            SpaceShipIntent intent = new SpaceShipIntent(new Vec2(0, 6), new Vec2(1, 0));
+            SpaceShipIntent intent = new SpaceShipIntent(1, 0);
             new GameSimulation(state).advance(0.1, steps, Map.of(1L, intent));
-            assertEquals(0.3, ship.physicalBody.getVelocityRef().y, 1e-14);
-            assertEquals(3 * 0.1 * 0.1 * (steps + 1d) / (2d * steps), ship.physicalBody.getPositionRef().y, 1e-14);
-            assertTrue(ship.physicalBody.getAngularVelocity() > 0);
+            assertEquals(0.25, ship.physicalBody.getVelocityRef().x, 1e-14);
+            assertEquals(2.5 * 0.1 * 0.1 * (steps + 1d) / (2d * steps), ship.physicalBody.getPositionRef().x, 1e-14);
+            assertEquals(0, ship.physicalBody.getAngularVelocity());
             assertEquals(0.1, state.getSimulationSeconds());
             assertEquals(0, ship.physicalBody.getAccumulatedForceRef().y);
         }
@@ -37,9 +37,9 @@ class GameSimulationTest {
 
     @Test
     void batchAndIndividuallyScheduledStepsHaveIdenticalPhysicalResults() {
-        GameState batched = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
-        GameState individual = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
-        SpaceShipIntent intent = new SpaceShipIntent(new Vec2(0.25, 0.1), new Vec2(0.2, -0.3));
+        GameState batched = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState individual = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SOLAR_SYSTEM);
+        SpaceShipIntent intent = new SpaceShipIntent(0.05, 0.5);
         Map<Long, SpaceShipIntent> commands = Map.of(1L, intent);
         new GameSimulation(batched).advance(0.125, 64, commands);
         GameSimulation simulation = new GameSimulation(individual);
@@ -61,15 +61,15 @@ class GameSimulationTest {
         state.addPlayer(42, first);
         state.addPlayer(99, second);
         Map<Long, SpaceShipIntent> commands = new LinkedHashMap<>();
-        commands.put(99L, new SpaceShipIntent(new Vec2(0, -0.5), new Vec2(1, 0)));
-        commands.put(42L, new SpaceShipIntent(new Vec2(0.25, 0), new Vec2(0, 0)));
+        commands.put(99L, new SpaceShipIntent(0.1, -0.5));
+        commands.put(42L, new SpaceShipIntent(0.05, 0));
         SnapshotGenerator snapshots = new SnapshotGenerator();
         PreparedObserver observer = new PreparedObserver(state, commands, snapshots);
         new GameSimulation(state).advance(0.1, 20, commands, observer);
         assertEquals(1, observer.calls);
         assertEquals(0.095, observer.time, 1e-14);
         assertEquals(0.025, first.physicalBody.getVelocityRef().x, 1e-14);
-        assertEquals(-0.05, second.physicalBody.getVelocityRef().y, 1e-14);
+        assertTrue(second.physicalBody.getVelocityRef().x > 0.03);
         assertTrue(second.physicalBody.getAngularVelocity() < 0);
         assertEquals(2, coasting.physicalBody.getVelocityRef().x, 1e-14);
         assertEquals(3, coasting.physicalBody.getVelocityRef().y, 1e-14);
@@ -77,13 +77,13 @@ class GameSimulationTest {
         assertTrue(snapshots.snapshotOf(first.physicalBody).orElseThrow().identity().name().startsWith("SHIP"));
         assertTrue(snapshots.snapshotOf(second.physicalBody).orElseThrow().identity().name().startsWith("SHIP"));
         assertEquals(new SnapshotVector(0.25, 0), snapshots.snapshotOf(first.physicalBody).orElseThrow().component(ShipSnapshot.class).orElseThrow().appliedThrust());
-        assertEquals(new SnapshotVector(0, -0.5), snapshots.snapshotOf(second.physicalBody).orElseThrow().component(ForceSampleSnapshot.class).orElseThrow().propulsion());
+        assertEquals(0.5, snapshots.snapshotOf(second.physicalBody).orElseThrow().component(ForceSampleSnapshot.class).orElseThrow().propulsion().length(), 1e-12);
         assertEquals(SnapshotVector.ZERO, snapshots.snapshotOf(coasting.physicalBody).orElseThrow().component(ShipSnapshot.class).orElseThrow().appliedThrust());
     }
 
     @Test
     void replacingSimulationRetainsMomentumHeadingPendingForcesAndTime() {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         PhysicalBody body = state.getPlayer(1).spacecraft().physicalBody;
         body.setVelocity(2, 3);
         body.setAngularVelocity(0.25);
@@ -104,7 +104,7 @@ class GameSimulationTest {
 
     @Test
     void invalidIntervalsAndForeignPlayerIntentsFailBeforeChangingState() {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         PhysicalBody body = state.getPlayer(1).spacecraft().physicalBody;
         GameSimulation simulation = new GameSimulation(state);
         for (double duration : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {

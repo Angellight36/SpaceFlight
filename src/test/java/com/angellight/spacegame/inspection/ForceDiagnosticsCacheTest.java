@@ -90,7 +90,7 @@ class ForceDiagnosticsCacheTest {
         scene.advance();
         EntitySnapshot moving = scene.loop.getPlayerSnapshot();
         ForceSampleSnapshot sample = moving.component(ForceSampleSnapshot.class).orElseThrow();
-        assertEquals(new SnapshotVector(0.25, 0.1), sample.propulsion());
+        assertEquals(0.25, sample.propulsion().length(), 1e-12);
         assertTrue(sample.simulationSeconds() < moving.context().simulationSeconds());
         scene.controls.paused = true;
         scene.advance();
@@ -135,7 +135,7 @@ class ForceDiagnosticsCacheTest {
     private static final class Controls implements SpaceShipControls {
         private boolean paused;
         @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView player) {
-            return paused ? SpaceShipIntent.NONE : new SpaceShipIntent(new Vec2(0.25, 0.1), new Vec2(0.2, -0.1));
+            return paused ? SpaceShipIntent.NONE : new SpaceShipIntent(0.05, 0.5);
         }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { return paused ? 0 : 1; }
     }
@@ -146,7 +146,7 @@ class ForceDiagnosticsCacheTest {
         private final Clock clock = new Clock();
         private final EntityInspection inspection;
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
+            loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(environment)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
             inspection = new EntityInspection(new Source(loop), loop.getPlayerSnapshot().identity(), clock);
         }
         private void advance() { loop.step(1d / 240, new KeyboardState(), MOUSE); }

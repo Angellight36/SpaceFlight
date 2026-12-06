@@ -5,12 +5,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.LongSupplier;
-import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.SnapshotGenerator;
 import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
+import com.angellight.spacegame.snapshot.InspectionSnapshot;
+import com.angellight.spacegame.snapshot.ShipSnapshot;
+import com.angellight.spacegame.navigation.NavigationCalculator;
+import com.angellight.spacegame.navigation.NavigationReadout;
+import com.angellight.spacegame.navigation.VelocityRepresentation;
 
 /** Selects observations from immutable publications, independently of player input, live bodies and the camera. Use on the EDT. */
 public final class EntityInspection implements Supplier<EntitySnapshot> {
@@ -24,12 +28,9 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     private long observed;
     private long reference;
     private ReferenceMode mode = ReferenceMode.AUTOMATIC;
+    private VelocityRepresentation velocityRepresentation = VelocityRepresentation.TARGET_UNIVERSE_AXES;
     private EntitySnapshot current;
     private boolean dirty = true;
-
-    public EntityInspection(GameLoop simulation) {
-        this(new SimulationSource(simulation), simulation.getPlayerSnapshot().identity());
-    }
 
     public EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved) {
         this(source, defaultObserved, new ForceDiagnosticsCache());
@@ -149,6 +150,23 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         dirty = true;
     }
 
+    /** Selects display axes only; this does not change a body's authoritative reference frame. */
+    public void setVelocityRepresentation(VelocityRepresentation representation) {
+        velocityRepresentation = Objects.requireNonNull(representation, "representation");
+    }
+
+    public VelocityRepresentation getVelocityRepresentation() { return velocityRepresentation; }
+
+    /** Calculates navigation instrumentation from the current immutable publication. */
+    public Optional<NavigationReadout> getNavigationReadout() {
+        refresh();
+        if (current == null) return Optional.empty();
+        InspectionSnapshot inspected = current.component(InspectionSnapshot.class).orElse(null);
+        Optional<BodyReference> target = inspected == null ? Optional.empty() : inspected.reference();
+        if (target.isPresent() && target.orElseThrow().identity().id() == current.identity().id()) target = Optional.empty();
+        return Optional.of(NavigationCalculator.calculate(current.identity().id(), current.physics(), current.component(ShipSnapshot.class), target, velocityRepresentation));
+    }
+
     private void requireBody(long identity) {
         refresh();
         if (find(identity) == null) throw new IllegalArgumentException("Body is not in the current publication: " + identity);
@@ -159,9 +177,4 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         return null;
     }
 
-    private static final class SimulationSource implements Supplier<List<EntitySnapshot>> {
-        private final GameLoop simulation;
-        private SimulationSource(GameLoop simulation) { this.simulation = Objects.requireNonNull(simulation, "simulation"); }
-        @Override public List<EntitySnapshot> get() { return simulation.getEntitySnapshots(); }
-    }
 }

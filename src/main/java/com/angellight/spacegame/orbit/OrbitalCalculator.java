@@ -2,11 +2,16 @@ package com.angellight.spacegame.orbit;
 
 import java.util.Optional;
 import java.util.OptionalDouble;
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.Point;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.snapshot.BodyReference;
+import com.angellight.spacegame.snapshot.ColliderGeometrySnapshot;
 import com.angellight.spacegame.snapshot.OrbitSnapshot;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.physics.Constants;
+import com.angellight.spacegame.physics.ConvexContact;
 import com.angellight.spacegame.physics.ReferenceFrame;
 
 /** Reusable instantaneous two-body calculations; no entity access, integration, collision solving or world mutation. */
@@ -20,12 +25,19 @@ public final class OrbitalCalculator {
 
     /** Derives the pair's relative state in a frozen frame, using only captured mass contracts. */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, BodyReference reference) {
+        return calculate(body, Optional.empty(), reference);
+    }
+
+    /** Uses collider support for current separation while keeping the orbital trajectory clearance conservative. */
+    public static OrbitSnapshot calculate(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference) {
         PhysicsSnapshot primary = reference.physics();
         ReferenceFrame.State frame = ReferenceFrame.capture(primary);
         SnapshotVector position = frame.getPos(body);
-        SnapshotVector velocity = frame.getVel(body);
+        // Orbital elements use the inertial velocity difference; rotating-frame
+        // surface velocity remains available separately for landing inspection.
+        SnapshotVector velocity = frame.getInertialRelativeVelocity(body);
         double clearance = body.collisionRadius().orElse(0) + reference.surfaceRadius();
-        OptionalDouble separation = body.collisionRadius().isPresent() && primary.collisionRadius().isPresent() ? finite(position.length() - clearance) : OptionalDouble.empty();
+        OptionalDouble separation = surfaceSeparation(body, collider, reference, position);
         double mu = Constants.GravitationalConstant * (body.gravitationalMass() / body.mass()) * primary.gravitationalMass() + Constants.GravitationalConstant * (primary.gravitationalMass() / primary.mass()) * body.gravitationalMass();
         OrbitPrediction prediction = calculate(position, velocity, mu, clearance);
         OptionalDouble energy = OptionalDouble.empty();
@@ -36,6 +48,24 @@ public final class OrbitalCalculator {
             energy = finite(reducedMass * prediction.elements().get().specificEnergy());
         }
         return new OrbitSnapshot(reference, separation, energy, prediction);
+    }
+
+    private static OptionalDouble surfaceSeparation(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference, SnapshotVector relative) {
+        PhysicsSnapshot primary = reference.physics();
+        if (body.collisionRadius().isEmpty() || primary.collisionRadius().isEmpty()) return OptionalDouble.empty();
+        if (collider.isEmpty() && reference.colliderGeometry().isEmpty()) return finite(relative.length() - (body.collisionRadius().getAsDouble() + reference.surfaceRadius()));
+        if (!relative.isFinite()) return OptionalDouble.empty();
+
+        ColliderGeometrySnapshot first = shape(body, collider);
+        ColliderGeometrySnapshot second = shape(primary, reference.colliderGeometry());
+        Point firstOffset = first.centerOfMass().rotate(new Angle2D(body.heading()));
+        Point secondOffset = second.centerOfMass().rotate(new Angle2D(primary.heading()));
+        return finite(ConvexContact.separation(first.geometry(), body.heading(), relative.x() - firstOffset.x(), relative.y() - firstOffset.y(), second.geometry(), primary.heading(), -secondOffset.x(), -secondOffset.y()));
+    }
+
+    private static ColliderGeometrySnapshot shape(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider) {
+        if (collider.isPresent()) return collider.orElseThrow();
+        return new ColliderGeometrySnapshot(new Circle(body.collisionRadius().orElseThrow()), Point.ORIGIN);
     }
 
     /**

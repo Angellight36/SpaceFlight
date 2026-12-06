@@ -10,6 +10,7 @@ import com.angellight.engine.render.RenderBounds;
 import com.angellight.engine.render.Renderable;
 import com.angellight.engine.render.transform.WorldScale;
 
+import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.render.RenderableRegistry;
 
 /**
@@ -28,6 +29,9 @@ public final class Camera {
     private double y;
     private Renderable selectedTarget;
     private boolean following;
+    private Renderable orientationTarget;
+    private double freeOrientation;
+    private double orientationOffset;
 
     /** Starts by following the registry's marked target, or its first visual if none is marked. */
     public Camera(RenderableRegistry renderables, WorldScale worldScale) {
@@ -74,6 +78,88 @@ public final class Camera {
 
     public boolean isFollowing() {
         return getFollowTarget() != null;
+    }
+
+    /** Returns the independent orientation target, or null when the camera is freely rotated. */
+    public Renderable getOrientationTarget() {
+        updateOrientationTarget();
+        return orientationTarget;
+    }
+
+    /** Returns the current inertial camera orientation in radians. */
+    public double getOrientationRadians() {
+        updateOrientationTarget();
+        return orientationTarget == null ? freeOrientation : ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians() + orientationOffset;
+    }
+
+    /** Locks camera orientation to a registered oriented renderable without changing its position target. */
+    public void lockOrientationTo(Renderable target) {
+        Objects.requireNonNull(target, "target");
+        if (!renderables.contains(target)) throw new IllegalArgumentException("Register the visual before locking camera orientation");
+        if (!(target instanceof CameraOrientationTarget)) throw new IllegalArgumentException("The selected visual does not provide orientation");
+        double currentOrientation = getOrientationRadians();
+        orientationTarget = target;
+        orientationOffset = currentOrientation - ((CameraOrientationTarget) target).getCameraOrientationRadians();
+    }
+
+    /** Releases orientation tracking while retaining the current angle. */
+    public void unlockOrientation() {
+        freeOrientation = getOrientationRadians();
+        orientationTarget = null;
+        orientationOffset = 0;
+    }
+
+    /** Toggles orientation tracking of the current position target without changing camera position tracking. */
+    public void toggleOrientationLockToFollowTarget() {
+        Renderable target = getFollowTarget();
+        if (target == null) return;
+        if (getOrientationTarget() == target) unlockOrientation();
+        else lockOrientationTo(target);
+    }
+
+    /** Selects the next registered oriented visual without changing position tracking. */
+    public void nextOrientationTarget() { cycleOrientationTarget(1); }
+
+    /** Selects the previous registered oriented visual without changing position tracking. */
+    public void previousOrientationTarget() { cycleOrientationTarget(-1); }
+
+    /** Sets a free camera orientation and releases any orientation target. */
+    public void setOrientationRadians(double orientation) {
+        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Camera orientation must be finite");
+        orientationTarget = null;
+        freeOrientation = orientation;
+        orientationOffset = 0;
+    }
+
+    /** Sets the visible orientation while retaining the current orientation target when locked. */
+    public void setDisplayedOrientationRadians(double orientation) {
+        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Camera orientation must be finite");
+        updateOrientationTarget();
+        if (orientationTarget == null) freeOrientation = orientation;
+        else orientationOffset = orientation - ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians();
+    }
+
+    /** Rotates a screen displacement into world axes using the current camera orientation and scale. */
+    public Vec2 screenVectorToWorld(double screenDx, double screenDy) {
+        double scale = worldScale.getPixelsPerWorldUnit();
+        Vec2 direction = screenDirectionToWorld(screenDx, -screenDy);
+        return new Vec2(direction.x / scale, direction.y / scale);
+    }
+
+    /** Rotates a right/up screen-space direction into universe axes without applying zoom. */
+    public Vec2 screenDirectionToWorld(double screenDx, double screenDyUp) {
+        double angle = getOrientationRadians();
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        return new Vec2(Math.fma(screenDx, cosine, -screenDyUp * sine), Math.fma(screenDx, sine, screenDyUp * cosine));
+    }
+
+    /** Converts viewport pixels to a world position using the rotated camera view. */
+    public Vec2 screenToWorld(double screenX, double screenY, double width, double height) {
+        if (!Double.isFinite(screenX) || !Double.isFinite(screenY) || !Double.isFinite(width) || !Double.isFinite(height))
+            throw new IllegalArgumentException("Screen coordinates and dimensions must be finite");
+        Vec2 offset = screenVectorToWorld(screenX - width / 2, screenY - height / 2);
+        return new Vec2(getX() + offset.x, getY() + offset.y);
     }
 
     /** Moves in world units, entering free mode at the current tracking position. */
@@ -160,6 +246,20 @@ public final class Camera {
         follow(targets.get(next));
     }
 
+    private void cycleOrientationTarget(int direction) {
+        updateOrientationTarget();
+        List<Renderable> targets = new ArrayList<>();
+        int current = -1;
+        for (Renderable renderable : renderables) {
+            if (!(renderable instanceof CameraOrientationTarget)) continue;
+            if (renderable == orientationTarget) current = targets.size();
+            targets.add(renderable);
+        }
+        if (targets.isEmpty()) return;
+        int next = current < 0 ? (direction > 0 ? 0 : targets.size() - 1) : Math.floorMod(current + direction, targets.size());
+        lockOrientationTo(targets.get(next));
+    }
+
     private Renderable preferredTarget() {
         Renderable marked = renderables.getFollowTarget();
         if (marked != null) {
@@ -172,6 +272,7 @@ public final class Camera {
     }
 
     private void updateTracking() {
+        updateOrientationTarget();
         if (selectedTarget != null && !renderables.contains(selectedTarget)) {
             selectedTarget = null;
             following = false;
@@ -180,6 +281,14 @@ public final class Camera {
             Bounds bounds = selectedTarget.getRenderBounds();
             x = bounds.getCenterXDouble();
             y = bounds.getCenterYDouble();
+        }
+    }
+
+    private void updateOrientationTarget() {
+        if (orientationTarget != null && !renderables.contains(orientationTarget)) {
+            freeOrientation = ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians() + orientationOffset;
+            orientationTarget = null;
+            orientationOffset = 0;
         }
     }
 

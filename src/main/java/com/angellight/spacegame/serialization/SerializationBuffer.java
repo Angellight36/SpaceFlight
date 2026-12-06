@@ -1,6 +1,6 @@
 package com.angellight.spacegame.serialization;
 
-/** Builds the human-readable named-section format. Only explicitly supported scalar and Storable types are accepted. */
+/** Builds the human-readable named-section format from supported scalars and codec-backed values. */
 public class SerializationBuffer {
     private final StringBuilder stuff = new StringBuilder();
 
@@ -17,7 +17,7 @@ public class SerializationBuffer {
     }
 
     /** Serializes a typed object through its own codec; use putNull for an absent object. */
-    public <T extends Storable<T>> void put(String what, T x) {
+    public <T extends CodecBacked<T>> void put(String what, T x) {
         java.util.Objects.requireNonNull(x, what);
         put(what, x.getCodec().serialize(x));
     }
@@ -60,7 +60,7 @@ public class SerializationBuffer {
     }
 
     /** Writes a homogeneous typed collection using Entry0..EntryN and Size. */
-    public <T extends Storable<T>> void put(String what, Iterable<T> objects) {
+    public <T extends CodecBacked<T>> void put(String what, Iterable<T> objects) {
         SerializationBuffer data = new SerializationBuffer();
 
         int index = 0;

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongSupplier;
+import com.angellight.spacegame.snapshot.BodyReference;
+import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
 import com.angellight.spacegame.snapshot.InspectionSnapshot;
@@ -47,9 +49,8 @@ final class ForceDiagnosticsCache {
 
     Optional<ForceBreakdownSnapshot> get(List<EntitySnapshot> publication, EntitySnapshot selected) {
         if (!enabled || selected == null) return Optional.empty();
-        long reference = selected.component(InspectionSnapshot.class).orElseThrow().reference().isPresent() ? selected.component(InspectionSnapshot.class).orElseThrow().reference().orElseThrow().identity().id() : 0;
-        long cachedReference = cached != null && cached.reference().isPresent() ? cached.reference().orElseThrow().id() : 0;
-        boolean sameSelection = cached != null && cached.observed().id() == selected.identity().id() && cachedReference == reference;
+        Optional<EntityIdentity> reference = selected.component(InspectionSnapshot.class).orElseThrow().reference().map(BodyReference::identity);
+        boolean sameSelection = cached != null && cached.observed().id() == selected.identity().id() && cached.reference().equals(reference);
         long now = clock.getAsLong();
         if (sameSelection && (publication == computedPublication || now - computedAt < periodNanos)) return Optional.of(cached);
         long start = System.nanoTime();

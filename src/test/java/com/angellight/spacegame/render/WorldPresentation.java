@@ -9,7 +9,7 @@ import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.StarSystem;
 
-/** Client-only registration of existing entity views; never creates physical bodies or changes simulation state. */
+/** Direct desktop presentation retained for historical regression fixtures. */
 public final class WorldPresentation {
     private final RenderableRegistry visuals;
     private final Map<Renderable, Boolean> attached = new IdentityHashMap<>();

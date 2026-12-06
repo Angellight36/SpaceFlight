@@ -10,19 +10,18 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import com.angellight.engine.input.MouseButton;
-import com.angellight.spacegame.GameLoop;
-import com.angellight.spacegame.serialization.SaveStorage;
+import com.angellight.spacegame.network.LocalSaves;
 
-/** Screen-space save controls that run after pointer routing and before the next simulation advance. */
+/** Screen-space save controls that queue operations on the locally hosted server. */
 public final class SaveLoadPanel extends Panel {
     private static final int MARGIN = 12;
     private static final int INSET = 8;
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("'flight-'uuuuMMdd-HHmmss-SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
-    private final GameLoop gameLoop;
-    private final SaveStorage storage;
+    private final LocalSaves saves;
     private final Dropdown<String> files = new Dropdown<>(this::select, this::cancelOverwrite);
     private final ScrollableText directory = new ScrollableText();
     private final ScrollableText status = new ScrollableText();
@@ -32,14 +31,12 @@ public final class SaveLoadPanel extends Panel {
     private final ActionButton refresh = new ActionButton(0, 0, 0, 0, true, "Refresh", this::refresh);
     private String selected;
     private String confirmedFilename;
-    private String loadingFilename;
-    private CompletableFuture<Boolean> pendingLoad;
+    private PendingOperation pending;
 
     /** Registers the panel as a screen target ahead of the thrust fallback. */
-    public SaveLoadPanel(UIRegistry registry, GameLoop gameLoop, SaveStorage storage) {
-        this.gameLoop = Objects.requireNonNull(gameLoop, "gameLoop");
-        this.storage = Objects.requireNonNull(storage, "storage");
-        directory.setText(storage.getSaveDirectory().toString());
+    public SaveLoadPanel(UIRegistry registry, LocalSaves saves) {
+        this.saves = Objects.requireNonNull(saves, "saves");
+        directory.setText(saves.getDirectory().toString());
         layout(800, 600);
         registry.register(this);
         registry.register(directory);
@@ -72,7 +69,7 @@ public final class SaveLoadPanel extends Panel {
     }
 
     private List<String> refreshFiles() throws IOException {
-        List<String> names = storage.listSaves();
+        List<String> names = saves.listSaves();
         if (selected != null && !names.contains(selected)) selected = null;
         setFiles(names);
         return names;
@@ -91,6 +88,7 @@ public final class SaveLoadPanel extends Panel {
     }
 
     private void overwriteSelected() {
+        if (pending != null) return;
         if (selected == null) {
             status.setText("Select a save to overwrite.");
             return;
@@ -106,14 +104,13 @@ public final class SaveLoadPanel extends Panel {
     }
 
     private void save(String filename, boolean replace) {
+        if (pending != null) return;
         files.close();
-        try {
-            if (replace) storage.save(filename, gameLoop.getState());
-            else storage.saveNew(filename, gameLoop.getState());
-        } catch (IOException | IllegalArgumentException | IllegalStateException | SecurityException failure) {
-            reportFailure("Could not save " + filename, failure);
-            return;
-        }
+        pending = new PendingOperation(filename, false, saves.save(filename, replace));
+        status.setText("Saving " + filename);
+    }
+
+    private void reportSaved(String filename) {
         selected = filename;
         status.setText("Saved " + filename);
         try {
@@ -124,28 +121,29 @@ public final class SaveLoadPanel extends Panel {
     }
 
     private void loadSelected() {
+        if (pending != null) return;
         files.close();
         cancelOverwrite();
         if (selected == null) {
             status.setText("Select a save to load.");
             return;
         }
-        try {
-            pendingLoad = gameLoop.requestStateReplacement(storage.load(selected));
-            loadingFilename = selected;
-            status.setText("Loading " + selected);
-        } catch (IOException | IllegalArgumentException | SecurityException failure) {
-            reportFailure("Could not load " + selected, failure);
-        }
+        pending = new PendingOperation(selected, true, saves.load(selected));
+        status.setText("Loading " + selected);
     }
 
     @Override
     public void prepareFrame() {
-        if (pendingLoad == null || !pendingLoad.isDone()) return;
-        if (pendingLoad.getNow(false)) status.setText("Loaded " + loadingFilename);
-        else status.setText("Load did not install " + loadingFilename);
-        pendingLoad = null;
-        loadingFilename = null;
+        if (pending == null || !pending.result().isDone()) return;
+        PendingOperation operation = pending;
+        pending = null;
+        try {
+            operation.result().join();
+            if (operation.load()) status.setText("Loaded " + operation.filename());
+            else reportSaved(operation.filename());
+        } catch (CompletionException failure) {
+            reportFailure((operation.load() ? "Could not load " : "Could not save ") + operation.filename(), failure.getCause());
+        }
     }
 
     @Override
@@ -166,11 +164,13 @@ public final class SaveLoadPanel extends Panel {
         status.setText("Overwrite cancelled.");
     }
 
-    private void reportFailure(String operation, Exception failure) {
+    private void reportFailure(String operation, Throwable failure) {
         String cause = failure.getMessage();
         if (cause == null || cause.isBlank()) cause = failure.getClass().getSimpleName();
         status.setText(operation + ". " + cause);
     }
+
+    private record PendingOperation(String filename, boolean load, CompletableFuture<Void> result) { }
 
     String getStatus() {
         return status.getText();

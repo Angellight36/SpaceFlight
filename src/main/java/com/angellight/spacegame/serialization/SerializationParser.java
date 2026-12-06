@@ -16,10 +16,16 @@ public final class SerializationParser {
 
     /** Indentation is ignored; braces, field names and scalar lines define structure. */
     public static DataNode parse(String input) {
-        return new SerializationParser(input).section("root", false);
+        return parse(input, Integer.MAX_VALUE);
     }
 
-    private DataNode section(String path, boolean nested) {
+    /** Parses a document with a maximum number of nested named sections. */
+    public static DataNode parse(String input, int maxSectionDepth) {
+        if (maxSectionDepth < 0) throw new IllegalArgumentException("Maximum section depth must be nonnegative");
+        return new SerializationParser(input).section("root", 0, maxSectionDepth);
+    }
+
+    private DataNode section(String path, int depth, int maxSectionDepth) {
         Map<String, DataNode> children = new LinkedHashMap<>();
         while (index < lines.length) {
             String line = lines[index++].trim();
@@ -27,7 +33,7 @@ public final class SerializationParser {
                 continue;
             }
             if (line.equals("}")) {
-                if (!nested) {
+                if (depth == 0) {
                     throw problem("unexpected closing brace");
                 }
                 return new DataNode(null, children, path);
@@ -56,7 +62,8 @@ public final class SerializationParser {
                 if (!line.substring(brace + 1).trim().isEmpty()) {
                     throw problem("unexpected text after opening brace");
                 }
-                child = section(path + "." + name, true);
+                if (depth == maxSectionDepth) throw problem("section nesting exceeds " + maxSectionDepth);
+                child = section(path + "." + name, depth + 1, maxSectionDepth);
             } else {
                 String scalar = line.substring(colon + 1).trim();
                 if (scalar.isEmpty()) {
@@ -66,7 +73,7 @@ public final class SerializationParser {
             }
             children.put(name, child);
         }
-        if (nested) {
+        if (depth > 0) {
             throw problem("unclosed section " + path);
         }
         return new DataNode(null, children, path);

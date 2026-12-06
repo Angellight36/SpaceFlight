@@ -105,3 +105,95 @@ tasks.register('runHeadless', JavaExec) {
     mainClass = 'com.angellight.spacegame.HeadlessMain'
     systemProperty 'java.awt.headless', 'true'
 }
+
+tasks.register('probeNetworkLatency', JavaExec) {
+    group = 'verification'
+    description = 'Measures the SpaceFlight input and snapshot path with a paced off-screen client.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.network.NetworkLatencyProbe'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'spaceflight.tcpNoDelay', providers.gradleProperty('tcpNoDelay').getOrElse('false')
+    systemProperty 'spaceflight.snapshotHz', providers.gradleProperty('snapshotHz').getOrElse('30')
+    systemProperty 'spaceflight.probeInputHz', providers.gradleProperty('probeInputHz').getOrElse('10')
+    if (providers.gradleProperty('physicsSubsteps').isPresent()) systemProperty 'spaceflight.physicsSubsteps', providers.gradleProperty('physicsSubsteps').get()
+}
+
+tasks.register('auditSnapshotPayload', JavaExec) {
+    group = 'verification'
+    description = 'Audits existing snapshot fields and GZIP size and CPU costs.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.network.SnapshotPayloadAudit'
+}
+
+tasks.register('benchmarkContacts', JavaExec) {
+    group = 'verification'
+    description = 'Measures collision accuracy and solver cost across physics timestep sizes.'
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.ContactBenchmark'
+    def scenario = providers.gradleProperty('contactScenario').getOrElse('')
+    if (scenario.isEmpty()) args providers.gradleProperty('contactRepeats').getOrElse('15')
+    else args providers.gradleProperty('contactRepeats').getOrElse('15'), scenario
+}
+
+tasks.register('benchmarkMoonShipImpact', JavaExec) {
+    group = 'verification'
+    description = 'Measures the production Moon and starter spacecraft impact across nearby physics intervals.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.MoonShipImpactBenchmark'
+    args providers.gradleProperty('impactRepeats').getOrElse('300')
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('benchmarkProjectileLoad', JavaExec) {
+    group = 'verification'
+    description = 'Measures physics cost in sparse worlds with increasing active projectile counts.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.combat.ProjectileLoadBenchmark'
+    args providers.gradleProperty('projectileCounts').getOrElse('16,64,128'), providers.gradleProperty('projectileUpdates').getOrElse('240'), providers.gradleProperty('projectileRepeats').getOrElse('5')
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('benchmarkReferenceFrames', JavaExec) {
+    group = 'verification'
+    description = 'Measures live reference-frame transformation cost across hierarchy depths.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.ReferenceFrameBenchmark'
+}
+
+tasks.register('benchmarkRestingContacts', JavaExec) {
+    group = 'verification'
+    description = 'Compares deterministic rotating and nonrotating surface contacts, friction and wreck loads.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.RestingContactBenchmark'
+    if (providers.gradleProperty('contactProfile').isPresent()) jvmArgs '-XX:StartFlightRecording=filename=build/contact-profile.jfr,settings=profile,dumponexit=true'
+}
+
+tasks.register('benchmarkSimulationScale', JavaExec) {
+    group = 'verification'
+    description = 'Measures production simulation cost for sparse and resting worlds across body counts and substeps.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.SimulationScaleBenchmark'
+    args providers.gradleProperty('benchmarkUpdates').getOrElse('8')
+}
+
+tasks.register('benchmarkOrbitalTimesteps', JavaExec) {
+    group = 'verification'
+    description = 'Compares starter-system orbital accuracy and performance across global physics subdivisions.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.OrbitalTimestepBenchmark'
+}
+
+tasks.register('benchmarkPlanetTexture', JavaExec) {
+    group = 'verification'
+    description = 'Measures viewport-clipped planet texture cost at orbital and close zoom.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.render.PlanetTextureBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+}

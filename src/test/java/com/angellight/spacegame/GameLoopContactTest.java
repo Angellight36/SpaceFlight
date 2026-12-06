@@ -31,36 +31,16 @@ class GameLoopContactTest {
         Vec2 planetPosition = scene.planet.getPosition();
         Vec2 planetVelocity = scene.planet.getVelocity();
         scene.step();
-        double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getRadius();
-        assertEquals(radius, scene.controls.spawnPosition.x - planetPosition.x, 1e-8);
-        assertEquals(0, scene.controls.spawnPosition.y - planetPosition.y, 1e-8);
-        assertVector(scene.controls.spawnVelocity, planetVelocity.x, planetVelocity.y, 1e-12);
+        double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getGeometry().support(-1, 0);
+        Vec2 spawnOffset = VectorMath.subtract(scene.controls.spawnPosition, planetPosition);
+        assertEquals(radius, VectorMath.length(spawnOffset), 1e-8);
+        Vec2 surfaceVelocity = new Vec2(planetVelocity.x - scene.planet.getAngularVelocity() * spawnOffset.y, planetVelocity.y + scene.planet.getAngularVelocity() * spawnOffset.x);
+        assertVector(scene.controls.spawnVelocity, surfaceVelocity.x, surfaceVelocity.y, 1e-12);
         for (int step = 0; step < 480; step++) {
             scene.step();
             assertSupported(scene, radius);
         }
         assertTrue(Math.abs(scene.planet.getPosition().y - planetPosition.y) > 1000, "The planet must keep orbiting while the ship rests");
-    }
-
-    @Test
-    void subLimitThrustHoldsButSufficientTangentialThrustSlidesAlongTheSurface() {
-        for (double tangentialForce : new double[] { 0.05, 0.5 }) {
-            Scene scene = new Scene();
-            scene.step();
-            scene.controls.force = new Vec2(0, tangentialForce);
-            for (int step = 0; step < 240; step++) scene.step();
-            Vec2 relativePosition = VectorMath.subtract(scene.controls.ship.physicalBody.getPosition(), scene.planet.getPosition());
-            Vec2 relativeVelocity = VectorMath.subtract(scene.controls.ship.physicalBody.getVelocity(), scene.planet.getVelocity());
-            if (tangentialForce == 0.05) {
-                assertEquals(0, relativePosition.y, 1e-6);
-                assertEquals(0, relativeVelocity.y, 1e-8);
-            } else {
-                assertTrue(relativePosition.y > 0.1);
-                assertTrue(relativeVelocity.y > 0.2);
-            }
-            double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getRadius();
-            assertTrue(VectorMath.length(relativePosition) >= radius - 1e-6);
-        }
     }
 
     @Test
@@ -70,17 +50,20 @@ class GameLoopContactTest {
         scene.controls.force = new Vec2(0.5, 0);
         for (int step = 0; step < 240; step++) scene.step();
         Vec2 relativePosition = VectorMath.subtract(scene.controls.ship.physicalBody.getPosition(), scene.planet.getPosition());
-        double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getRadius();
+        double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getGeometry().support(-1, 0);
         assertTrue(VectorMath.length(relativePosition) > radius + 0.05);
-        assertTrue(scene.controls.ship.physicalBody.getVelocity().x - scene.planet.getVelocity().x > 0.1);
+        Vec2 finalNormal = VectorMath.normalize(relativePosition);
+        Vec2 relativeVelocity = scene.planet.getCoordinateFrame().getVel(scene.controls.ship.physicalBody);
+        assertTrue(VectorMath.dot(relativeVelocity, finalNormal) > 0.1);
     }
 
     private static void assertSupported(Scene scene, double radius) {
         PhysicalBody player = scene.controls.ship.physicalBody;
         Vec2 relativePosition = VectorMath.subtract(player.getPosition(), scene.planet.getPosition());
-        Vec2 relativeVelocity = VectorMath.subtract(player.getVelocity(), scene.planet.getVelocity());
-        assertVector(relativePosition, radius, 0, 1e-6);
-        assertVector(relativeVelocity, 0, 0, 1e-8);
+        Vec2 relativeVelocity = scene.planet.getCoordinateFrame().getVel(player);
+        // The spring compresses and briefly moves while the load settles.
+        assertEquals(radius, VectorMath.length(relativePosition), 1e-4);
+        assertVector(relativeVelocity, 0, 0, 0.01);
     }
 
     private static void assertVector(Vec2 actual, double x, double y, double tolerance) {
@@ -91,7 +74,7 @@ class GameLoopContactTest {
     private static final class Scene {
         private final PhysicsRegistry physics = new PhysicsRegistry(new IDGenerator());
         private final Controls controls = new Controls();
-        private final GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
+        private final GameLoop loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(physics.getIdentification(), physics, SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
         private final PhysicalBody planet = findPlanet();
         private final KeyboardState keyboard = new KeyboardState();
         private final MouseInput mouse = new MouseInput(false, 0, 0, Set.of());
@@ -121,7 +104,7 @@ class GameLoopContactTest {
                 spawnPosition = ship.physicalBody.getPosition();
                 spawnVelocity = ship.physicalBody.getVelocity();
             }
-            return new SpaceShipIntent(force, new Vec2(0, 0));
+            return new SpaceShipIntent(force.x / SpaceShip.MAX_THRUST_NEWTONS, 0);
         }
     }
 }

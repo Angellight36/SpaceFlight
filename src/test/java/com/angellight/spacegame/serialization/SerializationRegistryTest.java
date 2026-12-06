@@ -57,6 +57,40 @@ class SerializationRegistryTest {
     }
 
     @Test
+    void codecBackedValuesRoundTripAsSingleValuesAndCollectionEntries() {
+        CodecValue original = new CodecValue("example");
+        SerializationBuffer buffer = new SerializationBuffer();
+        buffer.put("Single", original);
+        buffer.put("Collection", List.of(original));
+        SerializationRegistry registry = new SerializationRegistry();
+        registry.register(CodecValue.class, original.getCodec());
+        DataNode data = registry.bind(SerializationParser.parse(buffer.toString()));
+        assertEquals(original, data.get("Single").asObject(CodecValue.class));
+        assertEquals(original, data.get("Collection").entries().get(0).asObject(CodecValue.class));
+    }
+
+    private record CodecValue(String value) implements CodecBacked<CodecValue> {
+        @Override
+        public SerializationCodec<CodecValue> getCodec() {
+            return new ValueCodec();
+        }
+    }
+
+    private static final class ValueCodec implements SerializationCodec<CodecValue> {
+        @Override
+        public SerializationBuffer serialize(CodecValue value) {
+            SerializationBuffer data = new SerializationBuffer();
+            data.put("Value", value.value());
+            return data;
+        }
+
+        @Override
+        public CodecValue deserialize(DataNode data) {
+            return new CodecValue(data.get("Value").asString());
+        }
+    }
+
+    @Test
     void compilerAcceptsSupportedValuesAndRejectsArbitraryObjects() throws Exception {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         assertNotNull(compiler, "Tests require the JDK compiler");

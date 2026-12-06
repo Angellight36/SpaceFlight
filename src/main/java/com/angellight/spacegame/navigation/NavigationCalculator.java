@@ -1,0 +1,138 @@
+package com.angellight.spacegame.navigation;
+
+import java.util.Optional;
+import java.util.OptionalDouble;
+
+import com.angellight.spacegame.snapshot.BodyReference;
+import com.angellight.spacegame.snapshot.PhysicsSnapshot;
+import com.angellight.spacegame.snapshot.ShipSnapshot;
+import com.angellight.spacegame.snapshot.SnapshotVector;
+
+/** Calculates display-relative motion and constant-velocity navigation estimates from immutable snapshots. */
+public final class NavigationCalculator {
+    private NavigationCalculator() { }
+
+    /**
+     * Calculates navigation values without reading mutable simulation objects. A null or self reference is
+     * treated as unavailable. Tangential velocity is positive counterclockwise from the outward radial axis.
+     */
+    public static NavigationReadout calculate(long observedId, PhysicsSnapshot observed, Optional<ShipSnapshot> ship, Optional<BodyReference> target, VelocityRepresentation representation) {
+        PhysicsSnapshot reference = target.isPresent() && target.orElseThrow().identity().id() != observedId ? target.orElseThrow().physics() : null;
+        SnapshotVector relativePosition = reference == null ? null : subtract(observed.position(), reference.position());
+        SnapshotVector inertialRelativeVelocity = reference == null ? null : subtract(observed.velocity(), reference.velocity());
+        SnapshotVector surfaceRelativeVelocity = inertialRelativeVelocity;
+        if (reference != null && representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) {
+            surfaceRelativeVelocity = subtract(inertialRelativeVelocity, new SnapshotVector(-reference.angularVelocity() * relativePosition.y(), reference.angularVelocity() * relativePosition.x()));
+        }
+        SnapshotVector displayPosition = representation == VelocityRepresentation.UNIVERSE || reference == null ? observed.position() : relativePosition;
+        SnapshotVector displayVelocity = representation == VelocityRepresentation.UNIVERSE || reference == null ? observed.velocity() : inertialRelativeVelocity;
+        if (reference != null && representation == VelocityRepresentation.TARGET_ROTATING_AXES) {
+            displayPosition = rotate(relativePosition, -reference.heading());
+            displayVelocity = rotate(inertialRelativeVelocity, -reference.heading());
+        }
+        double distance = reference == null ? Double.NaN : Math.hypot(relativePosition.x(), relativePosition.y());
+        boolean hasTarget = reference != null && Double.isFinite(distance);
+        OptionalDouble range = hasTarget ? OptionalDouble.of(distance) : OptionalDouble.empty();
+        OptionalDouble clearance = OptionalDouble.empty();
+        OptionalDouble radial = OptionalDouble.empty();
+        OptionalDouble tangential = OptionalDouble.empty();
+        OptionalDouble closing = OptionalDouble.empty();
+        OptionalDouble speed = OptionalDouble.empty();
+        OptionalDouble timeToClosest = OptionalDouble.empty();
+        OptionalDouble closestDistance = OptionalDouble.empty();
+        OptionalDouble surfaceTime = OptionalDouble.empty();
+        double inertialSpeed = 0;
+        if (hasTarget) {
+            SnapshotVector measurementVelocity = representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL ? surfaceRelativeVelocity : inertialRelativeVelocity;
+            double measurementSpeed = Math.hypot(measurementVelocity.x(), measurementVelocity.y());
+            inertialSpeed = Math.hypot(inertialRelativeVelocity.x(), inertialRelativeVelocity.y());
+            speed = finite(measurementSpeed);
+            if (distance > 0 && Double.isFinite(measurementSpeed)) {
+                double radialVelocity = radial(relativePosition, measurementVelocity);
+                double tangentialVelocity = tangential(relativePosition, measurementVelocity);
+                radial = finite(radialVelocity);
+                tangential = finite(tangentialVelocity);
+                closing = finite(-radialVelocity);
+                if (representation == VelocityRepresentation.TARGET_RADIAL_TANGENTIAL || representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) displayVelocity = new SnapshotVector(radialVelocity, tangentialVelocity);
+            }
+            double radius = target.orElseThrow().surfaceRadius() + observed.collisionRadius().orElse(0);
+            if (radius > 0 && Double.isFinite(radius)) {
+                clearance = finite(distance - radius);
+                surfaceTime = timeToCircle(relativePosition, inertialRelativeVelocity, radius);
+            }
+            double speedSquared = inertialRelativeVelocity.x() * inertialRelativeVelocity.x() + inertialRelativeVelocity.y() * inertialRelativeVelocity.y();
+            if (speedSquared > 0 && Double.isFinite(speedSquared)) {
+                double time = Math.max(0, -(relativePosition.x() * inertialRelativeVelocity.x() + relativePosition.y() * inertialRelativeVelocity.y()) / speedSquared);
+                timeToClosest = finite(time);
+                closestDistance = finite(Math.hypot(relativePosition.x() + inertialRelativeVelocity.x() * time, relativePosition.y() + inertialRelativeVelocity.y() * time));
+            }
+        }
+
+        OptionalDouble idealDistance = OptionalDouble.empty();
+        OptionalDouble idealTime = OptionalDouble.empty();
+        OptionalDouble turnDistance = OptionalDouble.empty();
+        double velocityLength = inertialSpeed;
+        boolean warning = false;
+        if (hasTarget && ship.isPresent() && speed.isPresent() && observed.mass() > 0) {
+            ShipSnapshot controls = ship.orElseThrow();
+            double acceleration = controls.maximumThrust() / observed.mass();
+            if (acceleration > 0 && Double.isFinite(acceleration)) {
+                double value = velocityLength * velocityLength / (2 * acceleration);
+                idealDistance = finite(value);
+                idealTime = finite(velocityLength / acceleration);
+                double brakeHeading = Math.atan2(-inertialRelativeVelocity.y(), -inertialRelativeVelocity.x());
+                double signedAngle = Math.atan2(Math.sin(brakeHeading - observed.heading()), Math.cos(brakeHeading - observed.heading()));
+                double angularAcceleration = controls.maximumTorque() / observed.momentOfInertia();
+                double turnTime = estimateTurnTime(signedAngle, observed.angularVelocity(), angularAcceleration);
+                double turnBrake = velocityLength * turnTime + value;
+                turnDistance = finite(turnBrake);
+                warning = closing.isPresent() && closing.getAsDouble() > 0 && clearance.isPresent() && turnDistance.isPresent() && clearance.getAsDouble() > 0 && turnBrake >= clearance.getAsDouble();
+            }
+        }
+        SnapshotVector shownPosition = hasTarget && representation != VelocityRepresentation.UNIVERSE ? relativePosition : observed.position();
+        return new NavigationReadout(shownPosition, displayVelocity, range, clearance, speed, radial, closing, tangential, timeToClosest, closestDistance, surfaceTime, idealDistance, idealTime, turnDistance, warning);
+    }
+
+    private static double estimateTurnTime(double signedRequestedAngle, double angularVelocity, double angularAcceleration) {
+        if (!(angularAcceleration > 0) || !Double.isFinite(angularAcceleration)) return Double.POSITIVE_INFINITY;
+        double stoppingTime = Math.abs(angularVelocity) / angularAcceleration;
+        double stoppingDrift = angularVelocity * Math.abs(angularVelocity) / (2 * angularAcceleration);
+        double residualAngle = Math.abs(Math.atan2(Math.sin(signedRequestedAngle - stoppingDrift), Math.cos(signedRequestedAngle - stoppingDrift)));
+        return stoppingTime + 2 * Math.sqrt(residualAngle / angularAcceleration);
+    }
+
+    private static OptionalDouble timeToCircle(SnapshotVector position, SnapshotVector velocity, double radius) {
+        double a = velocity.x() * velocity.x() + velocity.y() * velocity.y();
+        if (a == 0) return OptionalDouble.empty();
+        double b = 2 * (position.x() * velocity.x() + position.y() * velocity.y());
+        double c = position.x() * position.x() + position.y() * position.y() - radius * radius;
+        if (c <= 0) return OptionalDouble.of(0);
+        double discriminant = b * b - 4 * a * c;
+        if (discriminant < 0 || !Double.isFinite(discriminant)) return OptionalDouble.empty();
+        double root = Math.sqrt(discriminant);
+        double first = (-b - root) / (2 * a);
+        double second = (-b + root) / (2 * a);
+        double time = first >= 0 ? first : second >= 0 ? second : Double.NaN;
+        return finite(time);
+    }
+
+    private static SnapshotVector subtract(SnapshotVector a, SnapshotVector b) { return new SnapshotVector(a.x() - b.x(), a.y() - b.y()); }
+
+    private static double radial(SnapshotVector position, SnapshotVector velocity) {
+        double distance = Math.hypot(position.x(), position.y());
+        return distance == 0 ? Double.NaN : (position.x() * velocity.x() + position.y() * velocity.y()) / distance;
+    }
+
+    private static double tangential(SnapshotVector position, SnapshotVector velocity) {
+        double distance = Math.hypot(position.x(), position.y());
+        return distance == 0 ? Double.NaN : (position.x() * velocity.y() - position.y() * velocity.x()) / distance;
+    }
+
+    private static SnapshotVector rotate(SnapshotVector vector, double angle) {
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        return new SnapshotVector(vector.x() * cosine - vector.y() * sine, vector.x() * sine + vector.y() * cosine);
+    }
+
+    private static OptionalDouble finite(double value) { return Double.isFinite(value) ? OptionalDouble.of(value) : OptionalDouble.empty(); }
+}

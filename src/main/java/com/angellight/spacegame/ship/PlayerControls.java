@@ -1,42 +1,63 @@
 package com.angellight.spacegame.ship;
 
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+
 import com.angellight.engine.input.KeyboardKey;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
-import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.math.VectorMath;
+import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.ui.InteractiveUIComponent;
 import com.angellight.spacegame.ui.MousePosition;
 
-/** Handles time controls and invisible viewport fallback drags for the piloted ship. */
+/** Interprets a captured screen-space drag as a world heading and thrust request. */
 public final class PlayerControls implements SpaceShipControls, InteractiveUIComponent {
-    /** Maximum magnitude of the force requested by a mouse drag, in newtons. */
-    public static final double MAX_THRUST_NEWTONS = 5;
-    /** Default displacement needed to reach maximum thrust, in viewport pixels. */
+    /** Maximum magnitude of forward thrust, in newtons. */
+    public static final double MAX_THRUST_NEWTONS = SpaceShip.MAX_THRUST_NEWTONS;
+    /** Default screen displacement needed to reach maximum thrust. */
     public static final double DEFAULT_THRUST_DISTANCE_PIXELS = 200;
+    /** Small pointer movement ignored while the player establishes a direction. */
+    public static final double DEFAULT_DEAD_ZONE_PIXELS = 4;
+    private static final Color INDICATOR_COLOR = new Color(255, 210, 32, 220);
     private final double thrustDistancePixels;
-    private final Drag primary = new Drag();
-    private final Drag secondary = new Drag();
+    private final double deadZonePixels;
+    private final Camera camera;
+    private MouseButton capturedButton;
+    private MousePosition capturePosition;
     private MousePosition cursor;
+    private double captureCameraOrientation;
     private float timeAcceleration = 1;
     private boolean increaseTimeWasDown;
     private boolean decreaseTimeWasDown;
 
-    /** Uses the default viewport displacement for full thrust. */
+    /** Uses the default viewport displacement and dead zone. */
     public PlayerControls() {
-        this(DEFAULT_THRUST_DISTANCE_PIXELS);
+        this(DEFAULT_THRUST_DISTANCE_PIXELS, DEFAULT_DEAD_ZONE_PIXELS, null);
     }
 
-    /**
-     * Configures the screen displacement required to reach the fixed thrust cap.
-     *
-     * @param thrustDistancePixels positive, finite displacement in viewport pixels
-     */
+    /** Creates controls that rotate screen gestures through the supplied camera. */
+    public PlayerControls(Camera camera) {
+        this(DEFAULT_THRUST_DISTANCE_PIXELS, DEFAULT_DEAD_ZONE_PIXELS, camera);
+    }
+
+    /** Configures the screen displacement needed to reach maximum thrust. */
     public PlayerControls(double thrustDistancePixels) {
-        if (!Double.isFinite(thrustDistancePixels) || thrustDistancePixels <= 0) {
-            throw new IllegalArgumentException("Thrust distance must be positive and finite");
-        }
+        this(thrustDistancePixels, DEFAULT_DEAD_ZONE_PIXELS, null);
+    }
+
+    /** Retains the earlier constructor while using the standard dead zone. */
+    public PlayerControls(double thrustDistancePixels, Camera camera) {
+        this(thrustDistancePixels, DEFAULT_DEAD_ZONE_PIXELS, camera);
+    }
+
+    /** Configures screen-space thrust distance and the pointer dead zone. */
+    public PlayerControls(double thrustDistancePixels, double deadZonePixels, Camera camera) {
+        if (!Double.isFinite(thrustDistancePixels) || thrustDistancePixels <= 0) throw new IllegalArgumentException("Thrust distance must be positive and finite");
+        if (!Double.isFinite(deadZonePixels) || deadZonePixels < 0 || deadZonePixels >= thrustDistancePixels) throw new IllegalArgumentException("Dead zone must be finite, nonnegative, and smaller than the thrust distance");
         this.thrustDistancePixels = thrustDistancePixels;
+        this.deadZonePixels = deadZonePixels;
+        this.camera = camera;
     }
 
     /** {@inheritDoc} The thrust fallback covers the entire viewport. */
@@ -45,7 +66,7 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
         return true;
     }
 
-    /** {@inheritDoc} Primary thrust is centered and secondary thrust uses a ship-local offset. */
+    /** {@inheritDoc} Either mouse button may start the single active flight gesture. */
     @Override
     public boolean acceptsButton(MouseButton button) {
         return button == MouseButton.PRIMARY || button == MouseButton.SECONDARY;
@@ -53,74 +74,94 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
 
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
-        drag(button).start(position);
+        if (capturedButton != null || !position.screenKnown()) return;
+        cursor = position;
+        capturedButton = button;
+        capturePosition = position;
+        captureCameraOrientation = camera == null ? 0 : camera.getOrientationRadians();
     }
 
-    /** {@inheritDoc} Unavailable coordinates clear the anchor and suspend thrust until a valid sample arrives. */
+    /** {@inheritDoc} A missing cursor sample suspends output without changing the original capture point. */
     @Override
     public void mouseDragged(MouseButton button, MousePosition position) {
+        if (button != capturedButton) return;
         cursor = position;
-        Drag drag = drag(button);
-        if (!position.screenKnown() || !position.worldKnown()) {
-            drag.start(null);
-        } else if (drag.anchor == null) {
-            drag.start(position);
-        }
     }
 
-    /** {@inheritDoc} Clears the button's anchor and its off-center force attachment. */
+    /** {@inheritDoc} Releasing the owning button clears the complete flight request. */
     @Override
     public void mouseReleased(MouseButton button) {
-        drag(button).start(null);
+        if (button != capturedButton) return;
+        capturedButton = null;
+        capturePosition = null;
+        captureCameraOrientation = 0;
     }
 
-    /** {@inheritDoc} When both thrust buttons are captured, the secondary drag takes priority. */
+    /** {@inheritDoc} The ship view is deliberately not used to form the captured gesture. */
     @Override
     public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip) {
-        if (cursor == null || !cursor.screenKnown() || !cursor.worldKnown()) return SpaceShipIntent.NONE;
-        if (secondary.anchor != null && secondary.localOffset == null) {
-            Vec2 click = new Vec2(secondary.anchor.worldX(), secondary.anchor.worldY());
-            secondary.localOffset = currentShip.getHeading().inverseRotate(VectorMath.subtract(click, currentShip.getPositionView()));
+        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) return SpaceShipIntent.NONE;
+
+        double screenX = cursor.screenX() - capturePosition.screenX();
+        double screenYUp = capturePosition.screenY() - cursor.screenY();
+        double distance = Math.hypot(screenX, screenYUp);
+        if (!Double.isFinite(distance) || distance <= deadZonePixels) return SpaceShipIntent.NONE;
+
+        double power = Math.min(1, distance / thrustDistancePixels);
+        double cosine = Math.cos(captureCameraOrientation);
+        double sine = Math.sin(captureCameraOrientation);
+        double worldX = Math.fma(screenX, cosine, -screenYUp * sine);
+        double worldY = Math.fma(screenX, sine, screenYUp * cosine);
+        return new SpaceShipIntent(power, Math.atan2(worldY, worldX));
+    }
+
+    /** Draws a capped indicator whose direction and length match the requested heading and power. */
+    @Override
+    public void drawScreen(Graphics2D graphics, int width, int height) {
+        if (capturePosition == null || cursor == null || !capturePosition.screenKnown() || !cursor.screenKnown()) return;
+        double dx = cursor.screenX() - capturePosition.screenX();
+        double dyUp = capturePosition.screenY() - cursor.screenY();
+        double distance = Math.hypot(dx, dyUp);
+        double power = distance <= deadZonePixels ? 0 : Math.min(1, distance / thrustDistancePixels);
+        int startX = (int) Math.round(capturePosition.screenX());
+        int startY = (int) Math.round(capturePosition.screenY());
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        try {
+            drawing.setColor(INDICATOR_COLOR);
+            drawing.setStroke(new BasicStroke(2));
+            drawing.drawOval(startX - 4, startY - 4, 8, 8);
+            if (power == 0 || distance == 0) return;
+            double gestureHeading = Math.atan2(dyUp, dx) + captureCameraOrientation;
+            double currentCameraOrientation = camera == null ? 0 : camera.getOrientationRadians();
+            double screenHeading = gestureHeading - currentCameraOrientation;
+            double indicatorLength = thrustDistancePixels * power;
+            double unitX = Math.cos(screenHeading);
+            double unitY = -Math.sin(screenHeading);
+            int endX = (int) Math.round(startX + unitX * indicatorLength);
+            int endY = (int) Math.round(startY + unitY * indicatorLength);
+            drawing.drawLine(startX, startY, endX, endY);
+            double arrowAngle = Math.atan2(unitY, unitX);
+            double arrowSize = 8;
+            drawing.drawLine(endX, endY, (int) Math.round(endX - arrowSize * Math.cos(arrowAngle - 0.45)), (int) Math.round(endY - arrowSize * Math.sin(arrowAngle - 0.45)));
+            drawing.drawLine(endX, endY, (int) Math.round(endX - arrowSize * Math.cos(arrowAngle + 0.45)), (int) Math.round(endY - arrowSize * Math.sin(arrowAngle + 0.45)));
+        } finally {
+            drawing.dispose();
         }
-
-        // Secondary wins while both are held; each routed button keeps its own anchor.
-        Drag drag = secondary.anchor != null ? secondary : primary;
-        if (drag.anchor == null) return SpaceShipIntent.NONE;
-
-        double dx = cursor.screenX() - drag.anchor.screenX();
-        double dy = drag.anchor.screenY() - cursor.screenY();
-        double distance = Math.hypot(dx, dy);
-        if (distance == 0) return SpaceShipIntent.NONE;
-        double magnitude = MAX_THRUST_NEWTONS * Math.min(distance / thrustDistancePixels, 1);
-        Vec2 offset = drag.localOffset == null ? new Vec2(0, 0) : drag.localOffset;
-        return new SpaceShipIntent(new Vec2(dx / distance * magnitude, dy / distance * magnitude), offset);
     }
 
-    private Drag drag(MouseButton button) {
-        return button == MouseButton.SECONDARY ? secondary : primary;
-    }
+    /** Returns the configured full-thrust distance in viewport pixels. */
+    public double getThrustDistancePixels() { return thrustDistancePixels; }
 
-    private static final class Drag {
-        private MousePosition anchor;
-        private Vec2 localOffset;
-
-        private void start(MousePosition position) {
-            anchor = position;
-            localOffset = null;
-        }
-    }
+    /** Returns the configured gesture dead zone in viewport pixels. */
+    public double getDeadZonePixels() { return deadZonePixels; }
 
     /** {@inheritDoc} Each bracket press changes the rate by one, with no repeat while held. */
     @Override
     public float collectTimeAcceleration(KeyboardState keyboard) {
         boolean increaseDown = keyboard.isDown(KeyboardKey.OPEN_BRACKET);
         boolean decreaseDown = keyboard.isDown(KeyboardKey.CLOSE_BRACKET);
-        if (increaseDown && !increaseTimeWasDown) {
-            timeAcceleration++;
-        }
-        if (decreaseDown && !decreaseTimeWasDown) {
-            timeAcceleration--;
-        }
+        if (increaseDown && !increaseTimeWasDown) timeAcceleration++;
+        if (decreaseDown && !decreaseTimeWasDown) timeAcceleration--;
         increaseTimeWasDown = increaseDown;
         decreaseTimeWasDown = decreaseDown;
         timeAcceleration = Math.max(0, timeAcceleration);

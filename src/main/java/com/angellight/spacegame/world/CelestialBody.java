@@ -1,6 +1,5 @@
 package com.angellight.spacegame.world;
 
-import java.awt.Color;
 import java.util.Objects;
 
 import com.angellight.engine.Registry;
@@ -67,7 +66,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         if (defaultCollider && physicalBody.getCollider() == null) {
             physicalBody.setCollider(new CircleCollider(radius));
         }
-        renderable = new BodyRenderable(physicalBody.getPositionView(), radius, defaultColor(kind));
+        renderable = new BodyRenderable(physicalBody.getPositionView(), radius, BodyRenderable.defaultColor(kind));
         renderables.add(renderable);
     }
 
@@ -116,20 +115,6 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         }
     }
 
-    private static Color defaultColor(Kind kind) {
-        switch (kind) {
-            case STAR:
-                return Color.YELLOW;
-            case PLANET:
-                return Color.BLUE;
-            case ASTEROID:
-                return Color.GRAY;
-            case MOON:
-                return Color.LIGHT_GRAY;
-            default:
-                throw new IllegalArgumentException("Unsupported body kind: " + kind);
-        }
-    }
 
     @Override
     public SerializationCodec<CelestialBody> getCodec() {

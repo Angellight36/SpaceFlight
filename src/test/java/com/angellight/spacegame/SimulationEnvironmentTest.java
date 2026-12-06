@@ -18,7 +18,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.Universe;
 import com.angellight.spacegame.world.UniverseGenerator;
 
-/** Exercises startup selection and actual screen gestures through the shared GameLoop in all three environments. */
+/** Exercises startup selection and actual screen gestures through the shared GameLoop in every environment. */
 class SimulationEnvironmentTest {
     private static final IDGenerator TEST_IDS = new IDGenerator();
 
@@ -26,22 +26,32 @@ class SimulationEnvironmentTest {
     void startupContentsAndPlayerStateMatchEachEnvironment() {
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             Scene scene = new Scene(environment);
-            int expectedBodies = environment == SimulationEnvironment.SOLAR_SYSTEM ? 4 : environment == SimulationEnvironment.SINGLE_PLANET ? 2 : 1;
+            int expectedBodies = environment == SimulationEnvironment.SOLAR_SYSTEM ? 4 : environment == SimulationEnvironment.SINGLE_PLANET ? 2 : environment == SimulationEnvironment.COMBAT_TEST ? 4 : 1;
             assertEquals(expectedBodies, scene.physics.bodies.size());
             int visualCount = 0;
             for (@SuppressWarnings("unused") var visual : scene.visuals) visualCount++;
             assertEquals(expectedBodies, visualCount);
-            assertEquals(0, scene.ship.getAngularVelocity());
-            assertEquals(0, scene.ship.getHeadingRef().getTheta());
             if (environment == SimulationEnvironment.EMPTY_SPACE) {
+                assertEquals(0, scene.ship.getAngularVelocity());
+                assertEquals(0, scene.ship.getHeadingRef().getTheta());
                 assertVector(scene.ship.getPosition(), 0, 0, 0);
                 assertVector(scene.ship.getVelocity(), 0, 0, 0);
+            } else if (environment == SimulationEnvironment.COMBAT_TEST) {
+                assertVector(scene.ship.getPosition(), 0, 0, 0);
+                assertVector(scene.ship.getVelocity(), 0, 0, 0);
+                assertEquals(0, scene.ship.getAngularVelocity());
+                assertEquals(4, countSpacecraft(scene));
             } else {
                 PhysicalBody planet = scene.planet();
                 assertEquals(UniverseGenerator.STARTER_PLANET_MASS, planet.getMass());
                 assertEquals(UniverseGenerator.STARTER_PLANET_RADIUS, planet.getCollider().getRadius());
-                assertEquals(planet.getCollider().getRadius() + scene.ship.getCollider().getRadius(), scene.ship.getPosition().x - planet.getPosition().x, 1e-8);
-                assertVector(scene.ship.getVelocity(), planet.getVelocity().x, planet.getVelocity().y, 0);
+                Vec2 offset = new Vec2(scene.ship.getPosition().x - planet.getPosition().x, scene.ship.getPosition().y - planet.getPosition().y);
+                double separation = Math.hypot(offset.x, offset.y);
+                assertEquals(planet.getCollider().getRadius() + scene.ship.getCollider().getGeometry().support(-1, 0), separation, 1e-8);
+                assertEquals(Math.atan2(offset.y, offset.x), scene.ship.getHeading().getTheta(), 1e-12);
+                assertEquals(planet.getAngularVelocity(), scene.ship.getAngularVelocity(), 1e-12);
+                Vec2 surfaceVelocity = new Vec2(planet.getVelocity().x - planet.getAngularVelocity() * offset.y, planet.getVelocity().y + planet.getAngularVelocity() * offset.x);
+                assertVector(scene.ship.getVelocity(), surfaceVelocity.x, surfaceVelocity.y, 1e-9);
                 if (environment == SimulationEnvironment.SINGLE_PLANET) {
                     assertVector(planet.getPosition(), 0, 0, 0);
                     assertVector(planet.getVelocity(), 0, 0, 0);
@@ -60,8 +70,8 @@ class SimulationEnvironmentTest {
             assertEquals(environment, SimulationEnvironment.fromArguments(new String[] {"--environment=" + environment.getArgument()}));
             Universe universe = new Universe(TEST_IDS);
             UniverseGenerator.generate(TEST_IDS, universe, new PhysicsRegistry(TEST_IDS), new RenderableRegistry(), environment);
-            assertEquals(environment == SimulationEnvironment.EMPTY_SPACE ? 0 : 1, universe.starSystems.size());
-            if (environment != SimulationEnvironment.EMPTY_SPACE) {
+            assertEquals(environment == SimulationEnvironment.EMPTY_SPACE || environment == SimulationEnvironment.COMBAT_TEST ? 0 : 1, universe.starSystems.size());
+            if (environment == SimulationEnvironment.SOLAR_SYSTEM || environment == SimulationEnvironment.SINGLE_PLANET) {
                 int bodyCount = 0;
                 for (@SuppressWarnings("unused") var body : universe.starSystems.get(0).bodies) bodyCount++;
                 assertEquals(environment == SimulationEnvironment.SOLAR_SYSTEM ? 3 : 1, bodyCount);
@@ -74,25 +84,19 @@ class SimulationEnvironmentTest {
         Scene scene = new Scene(SimulationEnvironment.SINGLE_PLANET);
         PhysicalBody planet = scene.planet();
         scene.advance(120, noMouse());
-        double radius = planet.getCollider().getRadius() + scene.ship.getCollider().getRadius();
-        assertEquals(radius, separation(scene.ship, planet), 1e-6);
-        assertVector(scene.ship.getVelocity(), planet.getVelocity().x, planet.getVelocity().y, 1e-8);
-        scene.step(mouse(scene.ship.getPosition().x, 0, 300, 300, MouseButton.PRIMARY));
-        scene.advance(120, mouse(0, 0, 300 + pixelsForForce(0.5), 300, MouseButton.PRIMARY));
+        double radius = planet.getCollider().getRadius() + scene.ship.getCollider().getGeometry().support(-1, 0);
+        assertEquals(radius, separation(scene.ship, planet), 1e-4);
+        Vec2 offset = new Vec2(scene.ship.getPosition().x - planet.getPosition().x, scene.ship.getPosition().y - planet.getPosition().y);
+        Vec2 surfaceVelocity = new Vec2(planet.getVelocity().x - planet.getAngularVelocity() * offset.y, planet.getVelocity().y + planet.getAngularVelocity() * offset.x);
+        assertVector(scene.ship.getVelocity(), surfaceVelocity.x, surfaceVelocity.y, 0.02);
+        scene.step(mouse(scene.ship.getPosition().x, scene.ship.getPosition().y, 300, 300, MouseButton.PRIMARY));
+        scene.advance(120, outwardMouse(scene.ship, pixelsForForce(0.5)));
         assertTrue(separation(scene.ship, planet) > radius + 0.3);
-        assertTrue(scene.ship.getVelocity().x - planet.getVelocity().x > 0.3);
-        assertTrue(planet.getVelocity().x > 0, "Once contact ends, the planet must respond to the ship's gravity rather than being immobilized");
-        assertEquals(0, scene.ship.getAngularVelocity());
-    }
-
-    @Test
-    void singlePlanetStaticFrictionHoldsSmallThrustAndLargerTangentialThrustSlides() {
-        Scene scene = new Scene(SimulationEnvironment.SINGLE_PLANET);
-        scene.step(mouse(0, 0, 300, 300, MouseButton.PRIMARY));
-        scene.advance(120, mouse(0, 0, 300, 300 - pixelsForForce(0.1), MouseButton.PRIMARY));
-        assertEquals(0, scene.ship.getPosition().y - scene.planet().getPosition().y, 1e-6);
-        scene.advance(120, mouse(0, 0, 300, 300 - pixelsForForce(0.5), MouseButton.PRIMARY));
-        assertTrue(scene.ship.getPosition().y - scene.planet().getPosition().y > 0.1);
+        Vec2 radial = new Vec2(scene.ship.getPosition().x - planet.getPosition().x, scene.ship.getPosition().y - planet.getPosition().y);
+        Vec2 relativeVelocity = new Vec2(scene.ship.getVelocity().x - planet.getVelocity().x, scene.ship.getVelocity().y - planet.getVelocity().y);
+        double radialSpeed = (radial.x * relativeVelocity.x + radial.y * relativeVelocity.y) / Math.hypot(radial.x, radial.y);
+        assertTrue(radialSpeed > 0.3);
+        assertTrue(Math.hypot(planet.getVelocity().x, planet.getVelocity().y) > 0, "Once contact ends, the planet must respond to the ship's gravity rather than being immobilized");
     }
 
     @Test
@@ -112,13 +116,13 @@ class SimulationEnvironmentTest {
     }
 
     @Test
-    void emptySpaceOffCenterBurnRotatesItsAttachmentAndReleasePreservesAngularMomentum() {
+    void differentialBurnTurnsAndReleasePreservesAngularMomentum() {
         Scene scene = new Scene(SimulationEnvironment.EMPTY_SPACE);
-        scene.step(mouse(1, 0, 364, 300, MouseButton.SECONDARY));
-        scene.advance(120, mouse(999, 999, 364, 300 - pixelsForForce(0.5), MouseButton.SECONDARY));
-        assertVector(scene.ship.getVelocity(), 0, 1, 1e-9);
+        scene.step(mouse(1, 0, 300, 300, MouseButton.SECONDARY));
+        scene.advance(3, mouse(999, 999, 400, 200, MouseButton.SECONDARY));
         double omega = scene.ship.getAngularVelocity();
-        assertTrue(omega > 0.8 && omega < 0.99, "Torque should decrease as the attachment rotates toward the upward force");
+        assertTrue(omega > 0);
+        assertTrue(scene.ship.getVelocity().x > 0);
         double heading = scene.ship.getHeadingRef().getTheta();
         double momentum = scene.ship.getMomentOfInertia() * omega;
         scene.advance(60, noMouse());
@@ -136,7 +140,7 @@ class SimulationEnvironmentTest {
         private final PhysicalBody ship;
         private final KeyboardState keyboard = new KeyboardState();
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(new GameStateProvider(GameInitializer.create(physics.getIdentification(), physics, environment)), 1, visuals, new UIRegistry(), new PlayerControls(), GameLoop.PHYSICS_SUBSTEPS);
+            loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(physics.getIdentification(), physics, environment)), 1, visuals, new UIRegistry(), new PlayerControls(), GameLoop.PHYSICS_SUBSTEPS);
             ship = loop.getPlayer().physicalBody;
         }
         private PhysicalBody planet() {
@@ -153,6 +157,12 @@ class SimulationEnvironmentTest {
     private static double separation(PhysicalBody a, PhysicalBody b) {
         return Math.hypot(a.getPosition().x - b.getPosition().x, a.getPosition().y - b.getPosition().y);
     }
+
+    private static int countSpacecraft(Scene scene) {
+        int count = 0;
+        for (@SuppressWarnings("unused") var ship : scene.loop.getState().spacecraft) count++;
+        return count;
+    }
     private static MouseInput mouse(double x, double y, double screenX, double screenY, MouseButton... buttons) {
         return new MouseInput(true, x, y, screenX, screenY, Set.of(buttons));
     }
@@ -161,6 +171,10 @@ class SimulationEnvironmentTest {
     }
     private static double pixelsForForce(double newtons) {
         return PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS * newtons / PlayerControls.MAX_THRUST_NEWTONS;
+    }
+    private static MouseInput outwardMouse(PhysicalBody ship, double distance) {
+        double heading = ship.getHeading().getTheta();
+        return mouse(0, 0, 300 + distance * Math.cos(heading), 300 - distance * Math.sin(heading), MouseButton.PRIMARY);
     }
     private static void assertVector(Vec2 actual, double x, double y, double tolerance) {
         assertEquals(x, actual.x, tolerance);

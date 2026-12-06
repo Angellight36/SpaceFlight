@@ -2,17 +2,22 @@ package com.angellight.spacegame.render;
 
 import java.awt.Color;
 import java.util.Objects;
+import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.camera.CameraOrientationTarget;
 
 import com.angellight.engine.geometry.Bounds;
 import com.angellight.engine.geometry.PositionView;
 import com.angellight.engine.render.RenderBounds;
 import com.angellight.engine.render.Renderable;
+import com.angellight.spacegame.world.CelestialBody;
 
-/** Circular body visual whose bounds observe a live physical position in meters. */
-public final class BodyRenderable implements Renderable {
+/** Circular visual whose bounds observe a live position in meters. */
+public final class BodyRenderable implements Renderable, CameraOrientationTarget {
     private final RenderBounds renderBounds;
-    private final double radius;
+    private double radius;
     private Color color;
+    private final long appearanceSeed;
+    private double orientation;
 
     /** Retains the original constructor for existing callers; new geometry can supply a double radius. */
     public BodyRenderable(PositionView position, float radius, Color color) {
@@ -21,15 +26,56 @@ public final class BodyRenderable implements Renderable {
 
     /** Centers the visual on the supplied position using a radius in meters. */
     public BodyRenderable(PositionView position, double radius, Color color) {
-        this.radius = radius;
-        float boundsRadius = (float) radius;
-        renderBounds = new RenderBounds(Objects.requireNonNull(position, "position cannot be null"), -boundsRadius, -boundsRadius, boundsRadius * 2, boundsRadius * 2);
+        this(position, radius, color, 0);
+    }
+
+    /** Creates a stable procedural appearance keyed by persistent entity identity. */
+    public BodyRenderable(PositionView position, double radius, Color color, long appearanceSeed) {
+        renderBounds = new RenderBounds(Objects.requireNonNull(position, "position cannot be null"), 0, 0, 0, 0);
+        this.appearanceSeed = appearanceSeed;
+        setRadius(radius);
         setColor(color);
+    }
+
+    /** Returns the deterministic seed used for client-side surface detail. */
+    public long getAppearanceSeed() { return appearanceSeed; }
+
+    /** Returns inertial body orientation in radians. */
+    public double getOrientation() { return orientation; }
+
+    @Override
+    public double getCameraOrientationRadians() { return orientation; }
+
+    /** Updates orientation without changing the body's local texture coordinates. */
+    public void setOrientation(double orientation) {
+        if (!Double.isFinite(orientation)) throw new IllegalArgumentException("Orientation must be finite");
+        this.orientation = orientation;
     }
 
     /** Retains the geometric radius in doubles; float bounds remain available to existing Engine APIs. */
     public double getRadius() {
         return radius;
+    }
+
+    /** Updates the radius while keeping the same camera and renderer target. */
+    public void setRadius(double radius) {
+        if (!Double.isFinite(radius) || radius <= 0) throw new IllegalArgumentException("Visual radius must be positive and finite");
+        this.radius = radius;
+        float boundsRadius = (float) Math.min(radius, Float.MAX_VALUE / 2d);
+        renderBounds.setOffsetX(-boundsRadius);
+        renderBounds.setOffsetY(-boundsRadius);
+        renderBounds.setWidth(boundsRadius * 2);
+        renderBounds.setHeight(boundsRadius * 2);
+    }
+
+    /** Returns the default rendering palette for celestial bodies. */
+    public static Color defaultColor(CelestialBody.Kind kind) {
+        return switch (kind) {
+            case STAR -> Color.YELLOW;
+            case PLANET -> Color.BLUE;
+            case ASTEROID -> Color.GRAY;
+            case MOON -> Color.LIGHT_GRAY;
+        };
     }
 
     @Override

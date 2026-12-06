@@ -115,6 +115,36 @@ class SnapshotGeneratorTest {
     }
 
     @Test
+    void orbitPredictionUsesInertialRelativeVelocityWhileInspectionUsesRotatingSurfaceVelocity() {
+        Fixture f = new Fixture();
+        f.planet.physicalBody.setPosition(0, 0);
+        f.planet.physicalBody.setVelocity(3, -2);
+        f.planet.physicalBody.setHeading(new Angle2D(Math.PI / 2));
+        f.planet.physicalBody.setAngularVelocity(0.2);
+        double radius = 100;
+        double speed = Math.sqrt(Constants.GravitationalConstant * (f.planet.physicalBody.getMass() + f.player.physicalBody.getMass()) / radius);
+        f.player.physicalBody.setPosition(0, radius);
+        f.player.physicalBody.setVelocity(3 - speed, -2);
+        f.player.physicalBody.setCollider(new CircleCollider(0.5));
+
+        EntitySnapshot player = f.publish(SnapshotVector.ZERO, 1);
+        OrbitSnapshot orbit = null;
+        for (OrbitSnapshot candidate : player.orbits()) {
+            if (candidate.reference().identity().id() == f.planet.getID()) orbit = candidate;
+        }
+        assertNotNull(orbit);
+        assertEquals(radius, orbit.prediction().relativePosition().x(), 1e-12);
+        assertEquals(0, orbit.prediction().relativePosition().y(), 1e-12);
+        assertEquals(0, orbit.prediction().relativeVelocity().x(), 1e-12);
+        assertEquals(speed, orbit.prediction().relativeVelocity().y(), 1e-12);
+        assertEquals(0, orbit.prediction().elements().orElseThrow().eccentricity(), 1e-12);
+
+        EntitySnapshot inspected = SnapshotGenerator.inspect(player, orbit.reference());
+        assertEquals(0, inspected.component(InspectionSnapshot.class).orElseThrow().velocity().x(), 1e-12);
+        assertEquals(speed - 20, inspected.component(InspectionSnapshot.class).orElseThrow().velocity().y(), 1e-12);
+    }
+
+    @Test
     void relativeGravityUsesOnlyMassContractsAndEnergyUsesReducedInertialMass() {
         Fixture f = new Fixture();
         PhysicalBody exotic = new SignedGravity(2, -4);
@@ -147,8 +177,8 @@ class SnapshotGeneratorTest {
         assertEquals(1, moving.context().update());
         assertEquals(0.1, moving.context().simulationSeconds());
         assertTrue(moving.orbits().isEmpty());
-        assertEquals(new SnapshotVector(0, 0.5), moving.physics().appliedForce());
-        assertEquals(0.5, moving.physics().torque(), 2e-6);
+        assertEquals(0.5, moving.physics().appliedForce().length(), 1e-12);
+        assertEquals(0.14, moving.physics().torque(), 1e-12);
         assertEquals(loop.getPlayer().physicalBody.getPositionRef().y, moving.physics().position().y());
         controls.rate = 0;
         loop.step(1, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
@@ -181,7 +211,7 @@ class SnapshotGeneratorTest {
 
     private static final class FixedControls implements SpaceShipControls {
         private float rate = 1;
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) { return new SpaceShipIntent(new Vec2(0, 0.5), new Vec2(1, 0)); }
+        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) { return new SpaceShipIntent(0.1, 0.5); }
         @Override public float collectTimeAcceleration(KeyboardState keyboard) { return rate; }
     }
 

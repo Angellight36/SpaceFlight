@@ -1,0 +1,302 @@
+package com.angellight.spacegame.network;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Color;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+import com.angellight.engine.geometry.Bounds;
+import com.angellight.engine.input.KeyboardKey;
+import com.angellight.engine.input.KeyboardState;
+import com.angellight.engine.input.MouseButton;
+import com.angellight.engine.input.MouseInput;
+import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.GameInitializer;
+import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.inspection.InspectionPanel;
+import com.angellight.spacegame.network.transport.InProcessTransport;
+import com.angellight.spacegame.network.transport.Transport;
+import com.angellight.spacegame.network.transport.TransportEvent;
+import com.angellight.spacegame.network.transport.TransportOptions;
+import com.angellight.spacegame.render.BodyRenderable;
+import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.render.ShipRenderable;
+import com.angellight.spacegame.snapshot.CelestialSnapshot;
+import com.angellight.spacegame.snapshot.EntityIdentity;
+import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.PhysicsSnapshot;
+import com.angellight.spacegame.snapshot.ShipSnapshot;
+import com.angellight.spacegame.ship.PlayerControls;
+import com.angellight.spacegame.snapshot.SnapshotContext;
+import com.angellight.spacegame.snapshot.SnapshotVector;
+import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+class ClientLoopTest {
+    private static final long SHIP = 50;
+    private static final long BODY = 80;
+
+    @Test
+    void appliesOnlyTheNewestPublicationOnTheUpdateThreadAndReusesLiveVisuals() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            long connection = connected(server);
+            var registry = new RenderableRegistry();
+            var camera = new Camera(registry, new WorldScale(1));
+            Bounds followBounds = camera.getFollowBounds();
+            var loop = new ClientLoop(client, registry, camera, new UIRegistry());
+
+            SnapshotContext first = context(1);
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            send(server, connection, new WorldSnapshotPacket(first, List.of(body(first, 8, 15, CelestialBody.Kind.PLANET), ship(first, 1e12, 0))));
+            assertFalse(registry.iterator().hasNext());
+            assertTrue(loop.getAssignment().isEmpty());
+            assertTrue(loop.getLatestSnapshot().isEmpty());
+            step(loop);
+
+            var visuals = registry.iterator();
+            BodyRenderable body = assertInstanceOf(BodyRenderable.class, visuals.next());
+            ShipRenderable ship = assertInstanceOf(ShipRenderable.class, visuals.next());
+            assertSame(ship, camera.getFollowTarget());
+            assertSame(ship, registry.getFollowTarget());
+            assertEquals(1e12, followBounds.getCenterXDouble());
+            assertEquals(64, camera.getWorldScale().getPixelsPerWorldUnit());
+            assertEquals(new PlayerAssignmentPacket(70, SHIP), loop.getAssignment().orElseThrow());
+
+            SnapshotContext skipped = context(2);
+            SnapshotContext recent = context(3);
+            send(server, connection, new WorldSnapshotPacket(skipped, List.of()));
+            send(server, connection, new WorldSnapshotPacket(recent, List.of(body(recent, 11, 25, CelestialBody.Kind.MOON), ship(recent, 1e12 + 0.25, Math.PI / 2))));
+            send(server, connection, new WorldSnapshotPacket(first, List.of()));
+            step(loop);
+
+            visuals = registry.iterator();
+            assertSame(body, visuals.next());
+            assertSame(ship, visuals.next());
+            assertFalse(visuals.hasNext());
+            assertSame(followBounds, camera.getFollowBounds());
+            assertEquals(1e12 + 0.25, followBounds.getCenterXDouble());
+            assertEquals(1, ship.getHeadingSin(), 1e-12);
+            assertEquals(25, body.getRadius());
+            assertEquals(50, body.getRenderBounds().getWidth());
+            assertEquals(Color.LIGHT_GRAY, body.getColor());
+            assertEquals(11, body.getRenderBounds().getCenterXDouble());
+            assertEquals(3, loop.getLatestSnapshot().orElseThrow().context().update());
+            loop.diagnostics().updateRates(System.nanoTime() + 1_000_000_000L);
+            var rates = loop.diagnostics().reading().rates();
+            assertTrue(rates.decoded() > 0);
+            assertEquals(rates.applied(), rates.decoded());
+            assertEquals(rates.applied(), rates.coalesced());
+
+            SnapshotContext fallback = context(4);
+            send(server, connection, new WorldSnapshotPacket(fallback, List.of(ship(fallback, 25, 0))));
+            String malformed = PacketSerializer.serialize(new WorldSnapshotPacket(context(5), List.of())).replace("Entities{", "Unknown{");
+            assertTrue(server.send(connection, malformed));
+            step(loop);
+            assertEquals(4, loop.getLatestSnapshot().orElseThrow().context().update());
+        }
+    }
+
+    @Test
+    void followsWhenAssignmentArrivesAndRemovesDisappearedOrDisconnectedVisuals() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            long connection = connected(server);
+            var registry = new RenderableRegistry();
+            var camera = new Camera(registry, new WorldScale(1));
+            var loop = new ClientLoop(client, registry, camera, new UIRegistry());
+            SnapshotContext first = context(1);
+            send(server, connection, new WorldSnapshotPacket(first, List.of(ship(first, 1, 0))));
+            step(loop);
+            assertNull(camera.getFollowTarget());
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            step(loop);
+            assertSame(registry.iterator().next(), camera.getFollowTarget());
+
+            camera.pan(2, 0);
+            SnapshotContext next = context(2);
+            send(server, connection, new WorldSnapshotPacket(next, List.of(ship(next, 10, 0))));
+            step(loop);
+            assertNull(camera.getFollowTarget());
+            assertEquals(3, camera.getX());
+
+            send(server, connection, new WorldSnapshotPacket(context(3), List.of()));
+            step(loop);
+            assertFalse(registry.iterator().hasNext());
+            assertNull(registry.getFollowTarget());
+            SnapshotContext returned = context(4);
+            send(server, connection, new WorldSnapshotPacket(returned, List.of(ship(returned, 5, 0))));
+            step(loop);
+            assertSame(registry.iterator().next(), camera.getFollowTarget());
+            assertTrue(server.disconnect(connection));
+            step(loop);
+            assertTrue(loop.getAssignment().isEmpty());
+            assertTrue(loop.getLatestSnapshot().isEmpty());
+            assertFalse(registry.iterator().hasNext());
+            assertNull(camera.getFollowTarget());
+            assertEquals(5, camera.getX());
+        }
+    }
+
+    @Test
+    void receivesARealServerAssignmentAndPublication() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
+            var authoritative = new ServerLoop(state, server, 2);
+            var registry = new RenderableRegistry();
+            var camera = new Camera(registry, new WorldScale(1));
+            var loop = new ClientLoop(client, registry, camera, new UIRegistry());
+            HandshakeTestSupport.authenticate(authoritative, loop, 0.125);
+            var player = state.getFirstPlayer();
+            assertEquals(player.getID(), loop.getAssignment().orElseThrow().playerId());
+            assertEquals(player.spacecraft().getID(), loop.getAssignment().orElseThrow().spacecraftId());
+            assertEquals(2, loop.getLatestSnapshot().orElseThrow().entities().size());
+            assertInstanceOf(com.angellight.spacegame.render.GeometryRenderable.class, camera.getFollowTarget());
+            assertEquals(0.125, state.getSimulationSeconds());
+            assertEquals(player.spacecraft().getID(), loop.getInspection().get().identity().id());
+            assertTrue(loop.getInspection().get().inspectedOrbit().isPresent());
+        }
+    }
+
+    @Test
+    void secondaryGestureUsesSnapshotHeadingAndReleaseQueuesZeroIntent() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            long connection = connected(server);
+            var registry = new RenderableRegistry();
+            var camera = new Camera(registry, new WorldScale(1));
+            UIRegistry ui = new UIRegistry();
+            var loop = new ClientLoop(client, registry, camera, ui);
+            new InspectionPanel(ui, loop.getInspection());
+            SnapshotContext context = context(1);
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            send(server, connection, new WorldSnapshotPacket(context, List.of(ship(context, 10, Math.PI / 2))));
+            step(loop);
+
+            KeyboardState keyboard = new KeyboardState();
+            loop.step(0.01, keyboard, new MouseInput(true, 10, 2, 30, 20, Set.of(MouseButton.PRIMARY), -1));
+            loop.step(0.01, keyboard, new MouseInput(true, 10, 2, 500, 300, Set.of(MouseButton.PRIMARY)));
+            assertNull(server.pollEvent());
+            assertEquals(64, camera.getWorldScale().getPixelsPerWorldUnit());
+            step(loop);
+
+            loop.step(0.01, keyboard, new MouseInput(true, 10, 2, 400, 300, Set.of(MouseButton.SECONDARY)));
+            MouseInput drag = new MouseInput(true, 11, 2, 500, 200, Set.of(MouseButton.SECONDARY), -1);
+            loop.step(0.01, keyboard, drag);
+            var intent = assertInstanceOf(SpaceShipIntentPacket.class, readPacket(server)).intent();
+            assertEquals(Math.min(1, Math.hypot(100, 100) / PlayerControls.DEFAULT_THRUST_DISTANCE_PIXELS), intent.power(), 1e-12);
+            assertEquals(Math.PI / 4, intent.desiredHeadingRadians(), 1e-12);
+            assertTrue(camera.getWorldScale().getPixelsPerWorldUnit() > 64);
+            loop.step(0.01, keyboard, drag);
+            assertNull(server.pollEvent());
+            step(loop);
+            assertEquals(0, assertInstanceOf(SpaceShipIntentPacket.class, readPacket(server)).intent().power());
+        }
+    }
+
+    @Test
+    void wreckButtonSendsRespawnWithoutStartingThrust() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = server.connect()) {
+            long connection = connected(server);
+            var registry = new RenderableRegistry();
+            UIRegistry ui = new UIRegistry();
+            var loop = new ClientLoop(client, registry, new Camera(registry, new WorldScale(1)), ui);
+            loop.getInspection().setDetailedForcesEnabled(true);
+            new InspectionPanel(ui, loop.getInspection());
+            SnapshotContext context = context(1);
+            var wreck = new EntitySnapshot(new EntityIdentity(SHIP, "Ship"), context, Map.of(PhysicsSnapshot.class, physics(0, 0), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO, true)), List.of());
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            send(server, connection, new WorldSnapshotPacket(context, List.of(wreck)));
+            step(loop);
+            var image = new java.awt.image.BufferedImage(800, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var drawing = image.createGraphics();
+            try {
+                ui.prepareFrame();
+                ui.drawScreen(drawing, 800, 600);
+            } finally { drawing.dispose(); }
+            assertTrue(new Color(image.getRGB(700, 25)).getBlue() > 0, "Respawn must remain visible beside the expanded inspection panel");
+            loop.step(0.01, new KeyboardState(), new MouseInput(true, 0, 0, 680, 20, Set.of(MouseButton.PRIMARY)));
+            assertEquals(new RespawnRequestPacket(SHIP), assertInstanceOf(RespawnRequestPacket.class, readPacket(server)));
+            assertNull(server.pollEvent());
+        }
+    }
+
+    @Test
+    void timeRequestIsSeparateFromTheAuthoritativeRate() throws InterruptedException {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect();
+                Transport second = server.connect()) {
+            var state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+            var authoritative = new ServerLoop(state, server, 2);
+            var registry = new RenderableRegistry();
+            var loop = new ClientLoop(client, registry, new Camera(registry, new WorldScale(1)), new UIRegistry());
+            long secondConnection = HandshakeTestSupport.connected(second);
+            double halfTick = 0.0625;
+            authoritative.update(halfTick);
+            step(loop);
+            HandshakeTestSupport.respond(second, secondConnection, HandshakeTestSupport.challenge(second));
+            authoritative.update(halfTick);
+            step(loop);
+
+            var keyboard = new KeyboardState();
+            keyboard.setDown(KeyboardKey.OPEN_BRACKET, true);
+            loop.step(0.125, keyboard, new MouseInput(false, 0, 0, Set.of()));
+            assertEquals(2, loop.getRequestedAcceleration());
+            assertEquals(1, loop.getLatestSnapshot().orElseThrow().context().timeAcceleration());
+            authoritative.update(0.125);
+            step(loop);
+            assertEquals(1, loop.getInspection().get().context().timeAcceleration());
+            assertEquals(0.25, state.getSimulationSeconds());
+
+            second.close();
+            authoritative.update(0.125);
+            step(loop);
+            assertEquals(2, loop.getLatestSnapshot().orElseThrow().context().timeAcceleration());
+            assertEquals(0.5, state.getSimulationSeconds());
+        }
+    }
+
+    private static SnapshotContext context(long update) {
+        return new SnapshotContext(update, update / 240d, 1, "single-planet");
+    }
+
+    private static EntitySnapshot ship(SnapshotContext context, double x, double heading) {
+        return new EntitySnapshot(new EntityIdentity(SHIP, "Ship"), context, Map.of(PhysicsSnapshot.class, physics(x, heading), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO)), List.of());
+    }
+
+    private static EntitySnapshot body(SnapshotContext context, double x, double radius, CelestialBody.Kind kind) {
+        return new EntitySnapshot(new EntityIdentity(BODY, "Body"), context, Map.of(PhysicsSnapshot.class, physics(x, 0), CelestialSnapshot.class, new CelestialSnapshot(kind, radius)), List.of());
+    }
+
+    private static PhysicsSnapshot physics(double x, double heading) {
+        SnapshotVector zero = SnapshotVector.ZERO;
+        return new PhysicsSnapshot(1, 1, new SnapshotVector(x, 0), zero, zero, zero, zero, heading, 0, 0, 0, 0, 1, OptionalDouble.empty());
+    }
+
+    private static long connected(Transport server) {
+        return assertInstanceOf(TransportEvent.Connected.class, server.pollEvent()).connectionId();
+    }
+
+    private static void send(Transport server, long connection, Packet<?> packet) {
+        assertTrue(server.send(connection, PacketSerializer.serialize(packet)));
+    }
+
+    private static void step(ClientLoop loop) {
+        loop.step(1d / 240, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
+    }
+
+    private static Packet<?> readPacket(Transport transport) {
+        return PacketSerializer.deserialize(assertInstanceOf(TransportEvent.Message.class, transport.pollEvent()).payload());
+    }
+}

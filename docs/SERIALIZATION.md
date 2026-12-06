@@ -27,9 +27,10 @@ parsed.get("GameState"))` starts a fresh load from an unbound node. Do not reuse
 bound load context to load the same graph twice: duplicate IDs are rejected. Use
 `bind` again for an independent copy.
 
-Each stored class implements `Storable<T>.getCodec()`. `SerializationBuffer.put`
-uses the supplied object's codec. Its generic overload accepts `T extends Storable<T>`;
-the indexed-collection overload accepts `Iterable<T>` for that same supported type.
+Persistent values implement `Storable<T>`, which inherits `getCodec()` from
+`CodecBacked<T>`. `SerializationBuffer.put` uses the supplied object's codec.
+Its generic overload accepts `T extends CodecBacked<T>`. The indexed-collection
+overload accepts `Iterable<T>` for that same supported type.
 Nested objects and collections recursively use their codecs. Number, boolean, char,
 enum, string, nested buffer and explicit `putNull` have separate overloads. There is
 no `put(String, Object)` fallback or conversion of unsupported objects to strings.
@@ -46,6 +47,21 @@ map iteration. Duplicate fields, malformed braces, missing fields, invalid scala
 conversions and invalid collection sizes fail with field/line information.
 
 ## State format and references
+
+### Application packets
+
+`PacketSerializer.serialize` and `PacketSerializer.deserialize` use an envelope
+with a `Type` enum tag and a `Payload` section. The tag selects an explicitly
+registered codec for ship intent, time acceleration, player assignment, or a
+world snapshot. Packet envelopes are independent of the save format.
+
+Player assignment carries the persistent IDs of the player and their craft.
+World snapshots carry one shared context and the ordered entity snapshots for
+that publication. Ship and celestial snapshots use their persistent entity
+IDs. Bare physical bodies use their own IDs. Optional orbital and reference
+values are explicitly nullable, and unknown component types are rejected.
+Packet payloads contain immutable observations and can be encoded without a
+connection or transport.
 
 ### Save files
 
@@ -152,8 +168,9 @@ codec and a format path for that type; this implementation does not dynamically
 discover or instantiate arbitrary subtypes.
 
 Desktop saves use the same human-readable format as the codec API.
-Untrusted save text is data, not code, but there are currently no parser size/depth
-limits; do not use this parser as a network-facing untrusted-input boundary.
+Packet decoding limits section nesting to 32 levels. The TCP transport also
+enforces a payload byte limit. Save loading uses the existing unrestricted
+document parser.
 
 ## Verification
 

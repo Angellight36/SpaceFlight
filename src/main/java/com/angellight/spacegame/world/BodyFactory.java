@@ -2,6 +2,8 @@ package com.angellight.spacegame.world;
 
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.physics.StarterMaterials;
+import com.angellight.spacegame.geometry.Circle;
 
 /**
  * Builds independent celestial bodies from editable presets. Each preset call
@@ -91,6 +93,8 @@ public final class BodyFactory {
     /** Builds a new unregistered body; later factory edits affect only subsequent builds. */
     public CelestialBody build() {
         CelestialBody body = new CelestialBody(identification, kind, mass, radius);
+        body.physicalBody.setMassGeometry(new Circle(radius));
+        StarterMaterials.configure(body);
         body.physicalBody.setPosition(position);
         body.physicalBody.setVelocity(velocity);
         return body;

@@ -91,7 +91,7 @@ public final class ForceDiagnostics {
             SnapshotVector otherObserved = subtract(subtract(observed.force(), gravityObserved), observed.propulsion());
             SnapshotVector otherReference = subtract(subtract(referenceForce, gravityReference), referencePropulsion);
             rows.add(contribution("Other prepared force / rounding residual", Optional.empty(), Kind.OTHER_APPLIED, Origin.INFERRED_RESIDUAL, otherObserved, otherReference, observed, relative, basis));
-            recorded = Optional.of(contribution("Recorded total before contact", Optional.empty(), Kind.SUMMARY, Origin.RECORDED, observed.force(), referenceForce, observed, relative, basis));
+            recorded = Optional.of(contribution("Recorded total before rigid impulses", Optional.empty(), Kind.SUMMARY, Origin.RECORDED, observed.force(), referenceForce, observed, relative, basis));
         }
         Contribution totalGravity = contribution("Total reconstructed gravity", Optional.empty(), Kind.SUMMARY, Origin.RECONSTRUCTED, gravityObserved, gravityReference, observed, relative, basis);
         Contribution central = contribution("Central pair (reference + backreaction)", Optional.empty(), Kind.SUMMARY, Origin.RECONSTRUCTED, centralObserved, centralReference, observed, relative, basis);

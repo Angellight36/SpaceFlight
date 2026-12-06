@@ -58,9 +58,44 @@ class HeadlessRunnerTest {
     }
 
     @Test
+    void diagnosticFrequencyValidationDependsOnExecutionMode() {
+        assertEquals(0.625, HeadlessOptions.parse(new String[] {"--diagnostics-per-second=0.625", "--unrestricted"}).diagnosticsPerSecond());
+        assertEquals(0, HeadlessOptions.parse(new String[] {"--unrestricted", "--diagnostics-per-second=0"}).diagnosticsPerSecond());
+        assertEquals(Double.MAX_VALUE, HeadlessOptions.parse(new String[] {"--unrestricted", "--diagnostics-per-second=" + Double.MAX_VALUE}).diagnosticsPerSecond());
+        for (String invalid : new String[] {"-0.5", "NaN", "Infinity", "-Infinity", "1e309", "bad"}) {
+            assertThrows(IllegalArgumentException.class, new Parse("--unrestricted", "--diagnostics-per-second=" + invalid));
+        }
+        for (String invalid : new String[] {"0", "0.625", "1.0", "1000000001"}) {
+            assertThrows(IllegalArgumentException.class, new Parse("--diagnostics-per-second=" + invalid));
+        }
+        assertEquals(8, HeadlessOptions.parse(new String[] {"--diagnostics-per-second=8"}).diagnosticsPerSecond());
+    }
+
+    @Test
+    void unrestrictedFractionalReportsKeepTheRemainderBetweenUpdates(@TempDir Path directory) throws IOException {
+        Path log = directory.resolve("fractional.txt");
+        HeadlessMain.main(new String[] {"--unrestricted", "--environment=empty-space", "--duration=8.25", "--updates-per-second=4", "--substeps=1", "--diagnostics-per-second=0.625", "--diagnostics-file=" + log});
+
+        var updates = Files.readAllLines(log).stream().filter(HeadlessRunnerTest::isUpdateCount).toList();
+        assertEquals(java.util.List.of("Updates: 7", "Updates: 13", "Updates: 20", "Updates: 26", "Updates: 32", "Updates: 33"), updates);
+    }
+
+    @Test
+    void unrestrictedZeroFrequencyKeepsOnlyTheFinalReport(@TempDir Path directory) throws IOException {
+        Path log = directory.resolve("final-only.txt");
+        HeadlessMain.main(new String[] {"--unrestricted", "--environment=empty-space", "--duration=2", "--updates-per-second=4", "--substeps=1", "--diagnostics-per-second=0", "--diagnostics-file=" + log});
+
+        assertEquals("Simulation seconds: 2.0\nUpdates: 8\nEnvironment: empty-space\nPhysical bodies: 1\n\n", Files.readString(log));
+    }
+
+    private static boolean isUpdateCount(String line) {
+        return line.startsWith("Updates: ");
+    }
+
+    @Test
     void shortenedUpdateUsesConfiguredSubstepsAndLaterCallbacksAreIgnored() {
-        GameState state = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
-        GameState expected = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
+        GameState expected = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
         GameSimulation reference = new GameSimulation(expected);
         Counter completion = new Counter();
         HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 7, OptionalDouble.of(0.125), completion);
@@ -83,7 +118,7 @@ class HeadlessRunnerTest {
 
     @Test
     void omittedDurationLeavesTheLoopRunning() {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         Counter completion = new Counter();
         HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 1, OptionalDouble.empty(), completion);
         loop.update(0.25);
@@ -96,7 +131,7 @@ class HeadlessRunnerTest {
     @Test
     void schedulerResumesAFixedDurationAndWritesFinalStateAndDiagnostics(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
-        GameState initial = GameInitializer.create(SimulationEnvironment.SINGLE_PLANET);
+        GameState initial = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
         new GameSimulation(initial).advance(0.25, 4, Map.of());
         storage.saveNew("start.save", initial);
         Path log = directory.resolve("reports").resolve("diagnostics.txt");
@@ -113,7 +148,7 @@ class HeadlessRunnerTest {
 
     @Test
     void diagnosticsMirrorReportsAndSuppressDuplicateFinalOutput(@TempDir Path directory) throws IOException {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         Counter updates = new Counter();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         Path log = directory.resolve("diagnostics.txt");

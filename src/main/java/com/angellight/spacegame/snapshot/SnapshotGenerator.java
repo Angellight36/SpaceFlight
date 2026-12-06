@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.orbit.OrbitalCalculator;
 import com.angellight.spacegame.physics.ReferenceFrame;
@@ -20,17 +22,18 @@ import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
+import com.angellight.spacegame.combat.Projectile;
 
 /**
  * Captures components and derives orbital observations outside entities. Call on
  * the simulation thread once per outer update; published values are immutable.
- * Stable IDs last for a body's current registration lifetime, not persistence.
+ * Snapshot identities use the persistent owner ID, or the physical ID for bare bodies.
  */
 public final class SnapshotGenerator {
+    private static final Point ORIGIN = new Point(0, 0);
     private final IdentityHashMap<PhysicalBody, EntityIdentity> identities = new IdentityHashMap<>();
     private final IdentityHashMap<PhysicalBody, ForceSampleSnapshot> prepared = new IdentityHashMap<>();
     private volatile Publication latest = new Publication(Map.of(), List.of());
-    private long nextId = 1;
 
     /** Samples matching prepared state without an identified ship or clock; callers needing attribution/timestamps use the overload. No full entity snapshots are generated here. */
     public void capturePreparedForces(PhysicsRegistry registry) {
@@ -44,36 +47,46 @@ public final class SnapshotGenerator {
 
     /** Captures all registered spacecraft identities/known inputs without assigning a simulation-wide primary player. */
     public void capturePreparedForces(GameState state, Map<Long, SpaceShipIntent> intents, double simulationSeconds) {
-        capturePreparedForces(state.physics, spacecraftThrust(state, intents), simulationSeconds);
+        capturePreparedForces(state.physics, spacecraft(state), simulationSeconds);
     }
 
-    private void capturePreparedForces(PhysicsRegistry registry, Map<PhysicalBody, SnapshotVector> shipThrust, double simulationSeconds) {
+    private void capturePreparedForces(PhysicsRegistry registry, Map<PhysicalBody, ShipState> ships, double simulationSeconds) {
         prepared.clear();
         for (PhysicalBody body : registry.bodies) {
-            SnapshotVector propulsion = shipThrust.getOrDefault(body, SnapshotVector.ZERO);
-            prepared.put(body, new ForceSampleSnapshot(simulationSeconds, body.getMass(), body.getGravitationalMass(), SnapshotVector.copyOf(body.getPositionRef()), SnapshotVector.copyOf(body.getVelocityRef()), SnapshotVector.copyOf(body.getAccumulatedForceRef()), body.getAccumulatedTorque(), propulsion));
+            ShipState ship = ships.get(body);
+            SnapshotVector propulsion = ship == null ? SnapshotVector.ZERO : ship.thrust();
+            prepared.put(body, new ForceSampleSnapshot(simulationSeconds, body.getMass(), body.getGravitationalMass(), SnapshotVector.copyOf(body.getPosition()), SnapshotVector.copyOf(body.getVelocity()), SnapshotVector.copyOf(body.getAccumulatedForceRef()), body.getAccumulatedTorque(), propulsion));
         }
     }
 
     /** Publishes the completed outer update; component state and all reference-body states share the same stamp. */
     public void publish(PhysicsRegistry registry, Universe universe, SpaceShip player, SnapshotVector thrust, SnapshotContext context) {
-        publish(registry, universe, singleShip(player, thrust), context);
+        publish(registry, universe, singleShip(player, thrust), Map.of(), context, Map.of());
     }
 
     public void publish(GameState state, Map<Long, SpaceShipIntent> intents, SnapshotContext context) {
-        publish(state.physics, state.universe, spacecraftThrust(state, intents), context);
+        publish(state, intents, context, Map.of());
     }
 
-    private void publish(PhysicsRegistry registry, Universe universe, Map<PhysicalBody, SnapshotVector> shipThrust, SnapshotContext context) {
+    /** Attaches optional authoritative contact measurements to the same entity publication as physics. */
+    public void publish(GameState state, Map<Long, SpaceShipIntent> intents, SnapshotContext context, Map<Long, CollisionSnapshot> contacts) {
+        publish(state.physics, state.universe, spacecraft(state), projectiles(state), context, contacts);
+    }
+
+    private void publish(PhysicsRegistry registry, Universe universe, Map<PhysicalBody, ShipState> ships, Map<PhysicalBody, Projectile> projectiles, SnapshotContext context, Map<Long, CollisionSnapshot> contacts) {
         IdentityHashMap<PhysicalBody, CelestialBody> celestial = new IdentityHashMap<>();
         for (StarSystem system : universe.starSystems) {
             for (CelestialBody body : system.bodies) celestial.put(body.physicalBody, body);
         }
         IdentityHashMap<PhysicalBody, PhysicsSnapshot> physics = new IdentityHashMap<>();
         for (PhysicalBody body : registry.bodies) {
-            if (!identities.containsKey(body)) {
-                String kind = shipThrust.containsKey(body) ? "SHIP" : celestial.containsKey(body) ? celestial.get(body).getKind().name() : "BODY";
-                long id = nextId++;
+            ShipState ship = ships.get(body);
+            CelestialBody owner = celestial.get(body);
+            Projectile projectile = projectiles.get(body);
+            long id = ship != null ? ship.id() : owner != null ? owner.getID() : projectile != null ? projectile.getID() : body.getID();
+            EntityIdentity current = identities.get(body);
+            if (current == null || current.id() != id) {
+                String kind = ship != null ? "SHIP" : owner != null ? owner.getKind().name() : projectile != null ? "PROJECTILE" : "BODY";
                 identities.put(body, new EntityIdentity(id, kind + " #" + id));
             }
             physics.put(body, capturePhysics(body));
@@ -85,7 +98,7 @@ public final class SnapshotGenerator {
             for (CelestialBody body : system.bodies) {
                 PhysicsSnapshot state = physics.get(body.physicalBody);
                 if (state != null) {
-                    references.add(new BodyReference(identities.get(body.physicalBody), state, state.collisionRadius().orElse(body.getRadius())));
+                    references.add(new BodyReference(identities.get(body.physicalBody), state, state.collisionRadius().orElse(body.getRadius()), Optional.ofNullable(colliderGeometry(body.physicalBody))));
                 }
             }
         }
@@ -96,18 +109,30 @@ public final class SnapshotGenerator {
             EntityIdentity identity = identities.get(body);
             Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>();
             components.put(PhysicsSnapshot.class, state);
+            CollisionSnapshot collision = contacts.get(body.getID());
+            if (collision != null) components.put(CollisionSnapshot.class, collision);
+            ColliderGeometrySnapshot collider = colliderGeometry(body);
+            if (collider != null) components.put(ColliderGeometrySnapshot.class, collider);
             if (prepared.containsKey(body)) components.put(ForceSampleSnapshot.class, prepared.get(body));
-            if (shipThrust.containsKey(body)) {
-                components.put(ShipSnapshot.class, new ShipSnapshot(shipThrust.get(body)));
+            ShipState ship = ships.get(body);
+            Projectile projectile = projectiles.get(body);
+            if (ship != null) {
+                components.put(ShipSnapshot.class, new ShipSnapshot(ship.thrust(), ship.wreck(), ship.ship().getMaximumThrust(), ship.ship().getMaximumTorque()));
+                components.put(VisualSnapshot.class, shipVisual(ship.ship()));
+            }
+            if (projectile != null) {
+                double radius = body.getCollider().getRadius();
+                components.put(VisualSnapshot.class, new VisualSnapshot(new Circle(radius), body.getCenterOfMass(), 0xffff6738, 2, true, List.of()));
             }
             if (celestial.containsKey(body)) {
                 CelestialBody metadata = celestial.get(body);
                 components.put(CelestialSnapshot.class, new CelestialSnapshot(metadata.getKind(), metadata.getRadius()));
+                components.put(VisualSnapshot.class, new VisualSnapshot(new Circle(metadata.getRadius()), body.getCenterOfMass(), celestialColor(metadata.getKind()), 0, false, List.of()));
             }
             List<OrbitSnapshot> orbits = new ArrayList<>();
             for (BodyReference reference : references) {
                 if (reference.identity().id() != identity.id()) {
-                    orbits.add(OrbitalCalculator.calculate(state, reference));
+                    orbits.add(OrbitalCalculator.calculate(state, Optional.ofNullable(collider), reference));
                 }
             }
             orbits.sort(new NearestSurface());
@@ -118,20 +143,56 @@ public final class SnapshotGenerator {
         latest = new Publication(Collections.unmodifiableMap(publication), List.copyOf(entities));
     }
 
-    private static Map<PhysicalBody, SnapshotVector> singleShip(SpaceShip player, SnapshotVector thrust) {
-        IdentityHashMap<PhysicalBody, SnapshotVector> result = new IdentityHashMap<>();
-        if (player != null) result.put(player.physicalBody, thrust);
+    private static Map<PhysicalBody, ShipState> singleShip(SpaceShip player, SnapshotVector thrust) {
+        IdentityHashMap<PhysicalBody, ShipState> result = new IdentityHashMap<>();
+        if (player != null) result.put(player.physicalBody, new ShipState(player, player.isWreck() ? SnapshotVector.ZERO : thrust));
         return result;
     }
 
-    private static Map<PhysicalBody, SnapshotVector> spacecraftThrust(GameState state, Map<Long, SpaceShipIntent> intents) {
-        IdentityHashMap<PhysicalBody, SnapshotVector> result = new IdentityHashMap<>();
-        for (SpaceShip ship : state.spacecraft) result.put(ship.physicalBody, SnapshotVector.ZERO);
-        for (GameState.Player player : state.players) {
-            SpaceShipIntent intent = intents.get(player.id());
-            if (intent != null) result.put(player.spacecraft().physicalBody, SnapshotVector.copyOf(intent.getForce()));
+    private static Map<PhysicalBody, ShipState> spacecraft(GameState state) {
+        IdentityHashMap<PhysicalBody, ShipState> result = new IdentityHashMap<>();
+        for (SpaceShip ship : state.spacecraft) {
+            SnapshotVector thrust = ship.isWreck() ? SnapshotVector.ZERO : SnapshotVector.copyOf(ship.getThrust());
+            result.put(ship.physicalBody, new ShipState(ship, thrust));
         }
         return result;
+    }
+
+    private static Map<PhysicalBody, Projectile> projectiles(GameState state) {
+        IdentityHashMap<PhysicalBody, Projectile> result = new IdentityHashMap<>();
+        for (Projectile projectile : state.projectiles) result.put(projectile.getPhysicalBody(), projectile);
+        return result;
+    }
+
+    private static VisualSnapshot shipVisual(SpaceShip ship) {
+        List<VisualSnapshot.Emitter> emitters = new ArrayList<>();
+        for (var thruster : ship.getThrusters()) {
+            emitters.add(new VisualSnapshot.Emitter(thruster.mount(), thruster.direction(), ship.isWreck() ? 0 : thruster.throttle()));
+        }
+        int hullColor = ship.isWreck() ? 0xff88817a : 0xffffc800;
+        return new VisualSnapshot(ship.getVisualGeometry(), ship.physicalBody.getCenterOfMass(), hullColor, 8, true, emitters);
+    }
+
+    private static ColliderGeometrySnapshot colliderGeometry(PhysicalBody body) {
+        if (body.getCollider() == null) return null;
+        var geometry = body.getCollider().getGeometry();
+        Point center = body.getCenterOfMass();
+        if (geometry instanceof Circle && center.equals(ORIGIN)) return null;
+        return new ColliderGeometrySnapshot(geometry, center);
+    }
+
+    private static int celestialColor(CelestialBody.Kind kind) {
+        return switch (kind) {
+            case STAR -> 0xffffff00;
+            case PLANET -> 0xff0000ff;
+            case ASTEROID -> 0xff808080;
+            case MOON -> 0xffc0c0c0;
+        };
+    }
+
+    private record ShipState(SpaceShip ship, SnapshotVector thrust) {
+        long id() { return ship.getID(); }
+        boolean wreck() { return ship.isWreck(); }
     }
 
     public Optional<EntitySnapshot> snapshotOf(PhysicalBody body) {
@@ -153,7 +214,7 @@ public final class SnapshotGenerator {
                     break;
                 }
             }
-            if (orbit.isEmpty()) orbit = Optional.of(OrbitalCalculator.calculate(entity.physics(), reference));
+            if (orbit.isEmpty()) orbit = Optional.of(OrbitalCalculator.calculate(entity.physics(), entity.component(ColliderGeometrySnapshot.class), reference));
         }
         OptionalDouble separation = orbit.isPresent() ? orbit.get().surfaceSeparation() : OptionalDouble.empty();
         InspectionSnapshot inspection = new InspectionSnapshot(Optional.ofNullable(reference), frame.getPos(entity.physics()), frame.getVel(entity.physics()), frame.getAccel(entity.physics()), separation, orbit);
@@ -164,14 +225,16 @@ public final class SnapshotGenerator {
 
     private PhysicsSnapshot capturePhysics(PhysicalBody body) {
         double mass = body.getMass();
-        Vec2 velocity = body.getVelocityRef();
+        Vec2 position = body.getPosition();
+        Vec2 velocity = body.getVelocity();
         ForceSampleSnapshot sample = prepared.get(body);
         SnapshotVector force = sample == null ? SnapshotVector.copyOf(body.getAccumulatedForceRef()) : sample.force();
         double torque = sample == null ? body.getAccumulatedTorque() : sample.torque();
-        double heading = Math.atan2(body.getHeadingRef().getSin(), body.getHeadingRef().getCos());
+        double heading = body.getHeading().getTheta();
         if (heading < 0) heading += Math.PI * 2;
-        OptionalDouble radius = body.getCollider() == null ? OptionalDouble.empty() : OptionalDouble.of(body.getCollider().getRadius());
-        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(body.getPositionRef()), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(body.getAccelerationRef()), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, body.getAngularVelocity(), body.getAngularAcceleration(), torque, body.getMomentOfInertia() * body.getAngularVelocity(), body.getMomentOfInertia(), radius);
+        Point center = body.getCenterOfMass();
+        OptionalDouble radius = body.getCollider() == null || body.getCollider().isFailed() ? OptionalDouble.empty() : OptionalDouble.of(body.getCollider().getRadius() + Math.hypot(center.x(), center.y()));
+        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(body.getAcceleration()), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, body.getAngularVelocity(), body.getAngularAcceleration(), torque, body.getMomentOfInertia() * body.getAngularVelocity(), body.getMomentOfInertia(), radius);
     }
 
     private record Publication(Map<PhysicalBody, EntitySnapshot> byBody, List<EntitySnapshot> entities) {

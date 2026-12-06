@@ -34,8 +34,10 @@ match values in another independent state. Players are added through
 `GameState.addPlayer(...)`; their `id()` and `spacecraft()` accessors identify the
 control key and the associated ship. Player objects use identity semantics.
 
-Inspection `EntityIdentity` values remain session-local observation labels. They
-are not persistent object identities, and no inspection/control routing was changed.
+Inspection and world snapshots use the spacecraft or celestial body's persistent
+ID as the `EntityIdentity`. A physical body with no entity owner uses its own
+persistent ID. Snapshot creation does not allocate IDs. Independent worlds can
+still have overlapping numeric IDs.
 
 ## Deliberate exclusions
 
@@ -113,7 +115,7 @@ graph. There is no networking or lifecycle system. See
 `IdentificationTest` checks uniqueness across all eight types within a world and
 independence between worlds, constructor paths, shared references, registration idempotence, mutation/lifetime
 stability, temporary-object exclusions and concurrent construction. It also advances
-all three environments through standalone physics and the desktop adapter, including
+all four startup environments through standalone physics and the desktop adapter, including
 pause, force diagnostics and actual image rendering, while asserting an unchanged
 allocation count. The existing regression suite continues to compare physical
 results and snapshots against the original simulation pipeline.

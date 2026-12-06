@@ -26,6 +26,7 @@ import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.serialization.SerializationRegistry;
 import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.ship.SpaceShip;
+import com.angellight.spacegame.ship.FlightController;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
@@ -36,11 +37,21 @@ class GameSerializationTest {
     private static final IDGenerator TEST_IDS = new IDGenerator();
 
     @Test
+    void configuredFlightControllerGainsSurviveGameStateRoundTrip() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        FlightController.Configuration configuration = new FlightController.Configuration(7.5, 4.25);
+        SpaceShip ship = new SpaceShip(state.identification, state.physics, configuration);
+        state.addPlayer(1, ship);
+        GameState restored = load(save(state));
+        assertEquals(configuration, restored.getPlayer(1).spacecraft().getFlightControllerConfiguration());
+    }
+
+    @Test
     void completeRoundTripsPreserveEveryWorldAndSimulationContinuesExactly() {
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             GameState original = GameInitializer.create(environment);
             SpaceShip ship = original.getPlayer(1).spacecraft();
-            SpaceShipIntent burn = new SpaceShipIntent(new Vec2(0.13, -0.27), new Vec2(0.3, -0.25));
+            SpaceShipIntent burn = new SpaceShipIntent(0.026000000000000002, -0.5);
             GameSimulation initial = new GameSimulation(original);
             initial.advance(0.03, 17, Map.of(1L, burn));
             ship.physicalBody.addForce(0.12, -0.04);
@@ -97,7 +108,7 @@ class GameSerializationTest {
         assertEquals(save(original), save(restored));
         GameSimulation a = new GameSimulation(original);
         GameSimulation b = new GameSimulation(restored);
-        Map<Long, SpaceShipIntent> commands = Map.of(1L, new SpaceShipIntent(new Vec2(0, 0.1), new Vec2(0.1, 0)), 55L, new SpaceShipIntent(new Vec2(-0.2, 0.1), new Vec2(1, 0)));
+        Map<Long, SpaceShipIntent> commands = Map.of(1L, new SpaceShipIntent(0.02, 0.5), 55L, new SpaceShipIntent(0.04, 0.5));
         a.advance(0.04, 11, commands);
         b.advance(0.04, 11, commands);
         assertState(original, restored);
@@ -411,12 +422,20 @@ class GameSerializationTest {
         for (StarSystem system : state.universe.starSystems) {
             assertSame(state.identification, system.getIdentification());
             assertSame(state.physics, system.getPhysicsRegistry());
+            CelestialBody star = null;
+            CelestialBody planet = null;
+            CelestialBody moon = null;
             for (CelestialBody body : system.bodies) {
                 assertSame(state.identification, body.getIdentification());
                 assertSame(state.identification, body.physicalBody.getIdentification());
                 assertSame(system, body.getStarSystem());
                 if (contains(state.physics.bodies, body.physicalBody)) assertSame(body.physicalBody, find(state.physics.bodies, body.physicalBody.getID()));
+                if (body.getKind() == CelestialBody.Kind.STAR) star = body;
+                if (body.getKind() == CelestialBody.Kind.PLANET) planet = body;
+                if (body.getKind() == CelestialBody.Kind.MOON) moon = body;
             }
+            if (star != null && planet != null) assertSame(star.physicalBody.getCoordinateFrame(), planet.physicalBody.getReferenceFrame());
+            if (planet != null && moon != null) assertSame(planet.physicalBody.getCoordinateFrame(), moon.physicalBody.getReferenceFrame());
         }
         for (SpaceShip ship : state.spacecraft) {
             assertSame(state.identification, ship.getIdentification());

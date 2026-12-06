@@ -1,5 +1,5 @@
 package com.angellight.spacegame.snapshot;
 
-/** Session-local entity identity and display name, without a reference to a mutable entity. */
+/** Persistent identity within one world, with a display name and no live entity reference. */
 public record EntityIdentity(long id, String name) {
 }

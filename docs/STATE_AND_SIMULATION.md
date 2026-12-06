@@ -8,28 +8,25 @@ components stay authoritative, and simulation proceeds through readable, ordered
 phases. That game currently uses static registries and still performs its physics
 inside its Engine loop; it does not already provide a standalone simulation class.
 SpaceFlight keeps the registry/phase conventions while making state instance-owned
-and extracting one `GameSimulation` class. There is no ECS, global state singleton,
-new scheduler framework, transport, or save format.
+and extracting one `GameSimulation` class. The desktop and authoritative server
+use the existing Engine schedulers.
 
 | Class | Responsibility |
 | --- | --- |
 | `GameState` | Owns the ID generator and adopts the universe, physical registry, spacecraft membership, player/craft associations, environment metadata and elapsed simulation seconds. |
-| `GameStateProvider` | Holds the active state and its runtime replacement revision. Each running game has its own provider. |
+| `GameStateProvider` | Holds an instance of game state for execution adapters such as the headless runner. |
 | `GameInitializer` | Explicit new-game creation: invokes the existing generator, registers the starter player/craft and applies the existing surface spawn. |
 | `GameSimulation` | Advances an existing state using explicit simulated duration and player intents, with caller-selected physics intervals. Owns stateless-between-steps gravity/contact solver instances. |
-| `GameLoop` | Engine/client adapter: runs orbit, grid and camera handlers, samples one local player's intent and time acceleration, invokes simulation, then refreshes presentation and publishes snapshots. |
-| `WorldPresentation` | Client-only registration of existing entity visuals, including the local ship's initial follow flag. Tracks attached views without reattaching client-hidden visuals. |
-| `SnapshotGenerator` | Client-owned immutable publications and optional final-force sampling, including metadata for all registered spacecraft. |
+| `ServerLoop` | Owns authoritative physics, assignments, and local save/load commands on the server thread. |
+| `ClientLoop` | Sends input and maintains a snapshot-driven camera, UI, and presentation on the desktop thread. |
+| `SnapshotGenerator` | Captures immutable publications and optional final-force samples for all registered spacecraft. |
 | Camera, inspection, diagnostic caches, HUD/overlay | Client presentation and selection; none controls or owns authoritative world state. |
 
 SurviveOneNight and Engine remain unchanged.
 
-The public `Engine` facade receives `GameLoop` as its `SimulationLoop`. The loop creates its camera after
-initial presentation registration so the existing local-ship follow target is
-available, and exposes the same camera, grid and orbit overlay to the frame. The
-three presentation input handlers remain separate from `GameSimulation`; camera
-panning uses the real engine step even when simulation time is accelerated or paused.
-
+The desktop launcher connects `ClientLoop` and `ServerLoop` with in-process
+transport. The same client also supports TCP. Camera input uses real elapsed time
+while simulation time follows server requests.
 
 ## Ownership and registration
 
@@ -47,7 +44,7 @@ entity registration. `addPlayer(id, ship)` also establishes the player associati
 Craft must target the same physical registry; a conflicting registry, player ID,
 or second controlling player for an already assigned craft is rejected before
 registration changes. Player `id()` values remain positive state-local control
-keys, not registry indexes or session-local inspection labels. `getID()` supplies
+keys. `getID()` supplies
 the separate persistent object identity from the state-owned allocator; see
 [persistent identification](PERSISTENT_IDENTIFICATION.md). The player association
 is now an immutable class with privately allocated identity rather than a record.
@@ -82,7 +79,7 @@ their ownership contracts. There is no general entity transfer/despawn system ye
 GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
 GameSimulation simulation = new GameSimulation(state);
 long playerId = state.getFirstPlayer().id();
-SpaceShipIntent intent = new SpaceShipIntent(new Vec2(0.25, 0.1), new Vec2(0.3, -0.2));
+SpaceShipIntent intent = new SpaceShipIntent(0.25, 0.1);
 
 // Exactly one physics interval selected by the caller.
 simulation.step(0.001, Map.of(playerId, intent));
@@ -92,29 +89,29 @@ simulation.advance(0.1, 100, Map.of(playerId, intent));
 ```
 
 The map keys identify players in this state. Values reuse the existing immutable
-intent: world-axis force and ship-local force application offset. Missing intents
+intent: normalized forward power, a world-space heading target, and the target
+frame's angular reference rate. Missing intents
 mean no commanded thrust; momentum, gravity and contacts still operate. An intent
 for an unknown player is rejected before physics changes. Multiple entries route
 to independent registered spacecraft; the iteration order of the command map
 does not choose force-preparation order. There is no keyboard, mouse, window,
 render registry, snapshot generator or diagnostic cache needed to call these APIs.
 
-Every interval preserves the original sequence:
+Each interval uses this sequence:
 
 1. Prepare each registered spacecraft's forces from its explicit intent.
 2. Prepare universe/system/body forces.
 3. Add shared pairwise gravity.
-4. Integrate velocities, accelerations and rotation; consume force accumulators.
-5. Resolve contacts.
-6. Integrate positions/headings.
-7. Resolve contacts again.
-8. Advance the authoritative simulation clock to the completed interval.
+4. Optionally sample instantaneous forces, including compliant forces, before
+   the final interval consumes them.
+5. Advance translation through swept contact events, integrate rotation once,
+   consume the force accumulators, and rebuild effective contact planes.
+6. Advance the authoritative simulation clock to the completed interval.
 
-Gravity calculations, collider configuration, friction/contact response,
-integration algorithms and celestial parameters are unchanged. No numerical
-stabilization or adaptive timestep selection was introduced. Durations must be
-positive/finite, subdivision positive, and the resulting interval/clock must be
-representable. Pause is a client decision not to invoke physics.
+The [contact model](CONTACT_MODEL.md) describes compliant and rigid response.
+Durations must be positive and finite, subdivision must be positive, and the
+resulting interval and clock must be representable. The caller decides when to
+pause simulation advancement.
 
 `GameSimulation` does not reference `PHYSICS_SUBSTEPS`, a desktop frequency or a
 snapshot rate. The independent Engine scheduler supplies the headless intervals and
@@ -127,59 +124,28 @@ single-addition final timestamp exactly.
 
 ## Client adapter and observations
 
-The normal client explicitly creates new state through `GameInitializer`, wraps it
-in a `GameStateProvider`, then attaches
-`GameLoop(provider, playerId, renderables, uiRegistry, controls, physicsSubsteps)`.
-The player ID selects the local association. Attaching an existing state never
-runs generation or surface placement.
+`ServerLoop` consumes connection and gameplay events before it invokes
+`GameSimulation.advance`. For the local desktop, the server schedules 240
+updates per second and uses 10 physics substeps per update by default. At zero time
+acceleration it still publishes snapshots while preserving physical state.
 
-The desktop passes `GameLoop.PHYSICS_SUBSTEPS = 1000`; another caller may pass
-a different subdivision. Input is sampled once per outer update in its
-original order, then the duration is multiplied by requested time acceleration
-and passed to `GameSimulation.advance`. At zero time acceleration it continues
-sampling controls and publishing snapshots while leaving authoritative time,
-forces, positions and momentum unchanged. Camera input still receives real time.
+The optional `DoubleConsumer` hook samples prepared forces immediately before
+the final physics interval integrates them. `SnapshotGenerator` combines that
+sample with the completed outer update. Standalone simulation does not generate
+snapshots. The inspection benchmark runs the same simulation and sampling
+directly, without transport or a desktop.
 
-One optional `DoubleConsumer` observation hook is available immediately after the
-final interval prepares forces and before it consumes them. `GameLoop` supplies a
-named observer that retains the last prepared force and calls the existing force
-sample capture. It runs once per client batch, **not once per intermediate physics
-interval**. Standalone simulation does not require or allocate any snapshots.
-Observers must only observe state; there is no event bus or callback-driven game
-logic. The completed outer publication remains separate from this sample phase.
-
-`SnapshotGenerator` recognizes every state-registered spacecraft and its known
-explicit propulsion, rather than treating one simulation-wide player as the only
-ship. Compatibility overloads remain for existing single-ship fixtures/callers.
-The HUD, inspection, orbital prediction and force breakdown retain their previous
-immutable publication consistency, including retaining previously applied
-propulsion while a new input command is collected during pause.
-
-`WorldPresentation` attaches derived views at publication boundaries. Rendering
-uses the same position/heading components and never creates another physical body.
-Its attachment cache is client-owned; changing follow flags or explicitly hiding
-a visual is not undone by state membership refresh. Visual removal tied to future
-entity despawning is not implemented here.
+`ClientLoop` renders the latest complete publication and maintains visuals by
+persistent identity. Inspection, the HUD, and the orbit overlay share that
+publication without using live physical objects.
 
 ## Resuming and persistence
 
-To attach an already constructed state to a running client, call
-`GameLoop.requestStateReplacement(candidate)`. It checks the client's local
-control key and physical registration before queuing the candidate. The caller
-hands over ownership after the request. If more than one valid request is pending,
-the latest one wins.
-
-At the start of the committing tick, `GameLoop` cancels pointer interactions,
-rebuilds `GameSimulation` against the replacement physical registry, and attaches
-the new entity visuals. The same camera follows the loaded ship at the loaded
-environment's default scale. The loop publishes a fresh snapshot, resets
-inspection to the player and automatic reference, and advances the provider's
-revision. Physics resumes on a subsequent tick. A held pointer button stays
-suppressed until release and diagnostic preferences and time acceleration carry
-over. The provider revision belongs to the running client and is outside the save
-format. The replacement API accepts in-memory states. Its receipt completes
-successfully after installation. The desktop save panel uses that receipt to
-report when a load has taken effect.
+The desktop Save games panel queues a `LocalSaves` request. The local server
+writes or reads the state between simulation advances, and a successful load
+reassigns the retained local player, clears old commands, and publishes the
+replacement world. The client then rebinds its camera and inspection. See
+[the local transport flow](TRANSPORT.md#in-process-single-player).
 
 The current solvers have no required persistent state between intervals beyond
 the physical bodies themselves. Replacing `GameSimulation` with another instance
@@ -192,11 +158,10 @@ The custom codecs preserve universe membership, entity/component
 identity, player/craft associations, registration order, elapsed seconds and
 physical/rotational/collider state. Heading
 coefficients matter for exact physical continuation. Commands, local player
-selection, time-acceleration preference, camera/zoom, render registries, snapshot
-IDs, force samples and diagnostic caches are client/transient data, not a second
-authoritative save model. A newly attached client starts fresh observation IDs
-and has no historical prepared-force sample until physics next advances; ordinary
-physical continuation does not require that history.
+selection, time-acceleration preference, camera/zoom, render registries, force
+samples and diagnostic caches are transient. Snapshot identity comes from the
+persistent entity ID (or a bare body's ID). A newly attached client gets its
+first prepared-force sample after physics advances.
 
 For compatibility, existing entities still expose lightweight derived visual
 adapters, and legacy two-registry constructors may bind them directly. The new
@@ -228,13 +193,14 @@ optional once-per-batch force sampling, explicit client player selection, attach
 presentation without regeneration, dynamic visual membership and client hiding.
 
 `LegacyGameLoopReference` preserves the pre-refactor pipeline in test sources
-and uses the same desktop configuration. Across all three environments and a
-sequence of thrust, off-center rotation, pause and time-acceleration changes, the
+and uses the same desktop configuration. It compares the original solar,
+single-planet and empty-space environments over a sequence of thrust, off-center
+rotation, pause and time-acceleration changes. The
 refactored adapter matches **all physical values and complete immutable entity
 snapshots exactly**, including force-sampling times and control sample counts.
 
 `GameSimulationHeadlessTest` launches a separate JVM with `java.awt.headless=true`.
-Its test-only probe initializes all three environments and advances them using
+Its test-only probe initializes all four environments and advances them using
 explicit 1 ms intervals. Class-load assertions verify that Engine input/window,
 game snapshots/inspection and `GameLoop` classes were not loaded; no AWT event
 thread starts. The process log is generated under `build/reports`. Lightweight

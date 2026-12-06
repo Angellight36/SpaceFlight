@@ -7,6 +7,7 @@ import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalBody;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.physics.StarterMaterials;
 import com.angellight.spacegame.render.RenderableRegistry;
 
 /**
@@ -38,7 +39,7 @@ public class UniverseGenerator {
         private static void generateContents(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
                 java.util.Objects.requireNonNull(environment, "environment");
                 if (universe.getIdentification() != identification || physicsRegistry.getIdentification() != identification) throw new IllegalArgumentException("Universe and physics registry must share the supplied IDGenerator");
-                if (environment == SimulationEnvironment.EMPTY_SPACE) {
+                if (environment == SimulationEnvironment.EMPTY_SPACE || environment == SimulationEnvironment.COMBAT_TEST) {
                         return;
                 }
                 // TODO Replace the starter system with complete universe generation.
@@ -52,15 +53,21 @@ public class UniverseGenerator {
                 CelestialBody star = bodies.star().mass(1e24).radius(1e7).spawn();
                 CelestialBody planet = spawnStarterPlanet(bodies, 1e8);
                 CelestialBody moon = bodies.moon().mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn();
+                StarterMaterials.configureRotation(star);
+                StarterMaterials.configureRotation(moon);
                 initOrbit(planet.physicalBody, moon.physicalBody);
                 OrbitalSystem planetMoonSystem = new OrbitalSystem(planet.physicalBody, moon.physicalBody);
                 initOrbit(star.physicalBody, planetMoonSystem);
                 OrbitalSystem wholeSystem = new OrbitalSystem(star.physicalBody, planetMoonSystem);
                 wholeSystem.setVelocity(new Vec2(0, 0));
+                planet.physicalBody.setReferenceFrame(star.physicalBody.getCoordinateFrame());
+                moon.physicalBody.setReferenceFrame(planet.physicalBody.getCoordinateFrame());
         }
 
         private static CelestialBody spawnStarterPlanet(SystemBodyFactory bodies, double x) {
-                return bodies.planet().mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn();
+                CelestialBody planet = bodies.planet().mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn();
+                StarterMaterials.configureRotation(planet);
+                return planet;
         }
 
         /**

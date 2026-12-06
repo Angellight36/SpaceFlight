@@ -16,6 +16,8 @@ import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
+import com.angellight.spacegame.combat.Projectile;
+import com.angellight.spacegame.combat.StarterProjectileLauncher;
 
 /**
  * Owns one simulation's world, entity registrations, player associations and SI
@@ -32,9 +34,12 @@ public final class GameState implements Identification, Storable<GameState> {
     public final PhysicsRegistry physics;
     private final Registry<SpaceShip> registeredSpacecraft = new Registry<>();
     private final Registry<Player> registeredPlayers = new Registry<>();
+    private final Registry<Projectile> registeredProjectiles = new Registry<>();
     /** Read-only live membership; use registerSpacecraft/addPlayer to preserve physical registration. */
     public final Iterable<SpaceShip> spacecraft = registeredSpacecraft;
     public final Iterable<Player> players = registeredPlayers;
+    /** Read-only live projectile membership; projectiles remain physical until their explicit lifetime expires. */
+    public final Iterable<Projectile> projectiles = registeredProjectiles;
     private final SimulationEnvironment environment;
     private double simulationSeconds;
 
@@ -114,6 +119,45 @@ public final class GameState implements Identification, Storable<GameState> {
         throw new IllegalArgumentException("Player does not belong to this state: " + id);
     }
 
+    /** Registers a newly created projectile together with its existing physical body. */
+    public Projectile registerProjectile(Projectile projectile) {
+        Objects.requireNonNull(projectile, "projectile");
+        if (projectile.getPhysicsRegistry() != physics || projectile.getPhysicalBody().getIdentification() != identification) throw new IllegalArgumentException("Projectile must use the state's physical registry and IDGenerator");
+        if (!physics.bodies.add(projectile.getPhysicalBody())) throw new IllegalArgumentException("Projectile body is already registered");
+        if (!registeredProjectiles.add(projectile)) {
+            physics.bodies.remove(projectile.getPhysicalBody());
+            throw new IllegalArgumentException("Projectile is already registered");
+        }
+        return projectile;
+    }
+
+    /** Returns active simulated rounds. */
+    public int projectileCount() { return registeredProjectiles.size(); }
+
+    /** Advances lifetime and removes expired projectiles at the completed physics interval boundary. */
+    void advanceProjectiles(double seconds) {
+        List<Projectile> expired = new ArrayList<>();
+        for (Projectile projectile : projectiles) {
+            projectile.advanceAge(seconds);
+            if (projectile.getAgeSeconds() >= StarterProjectileLauncher.LIFETIME_SECONDS) expired.add(projectile);
+        }
+        for (Projectile projectile : expired) {
+            registeredProjectiles.remove(projectile);
+            physics.bodies.remove(projectile.getPhysicalBody());
+        }
+    }
+
+    /** Reassigns an existing player while retaining the previous spacecraft in the world. */
+    public void replacePlayerSpacecraft(Player player, SpaceShip replacement) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(replacement, "replacement");
+        if (getPlayer(player.id()) != player) throw new IllegalArgumentException("Player belongs to another state");
+        if (!player.spacecraft.isWreck()) throw new IllegalStateException("Only an uncontrollable ship can be replaced");
+        for (SpaceShip existing : spacecraft) if (existing == replacement) throw new IllegalArgumentException("Replacement spacecraft is already registered");
+        registerSpacecraft(replacement);
+        player.spacecraft = replacement;
+    }
+
     /** Convenience selection for the existing one-local-player client, not a simulation-wide primary-player rule. */
     public Player getFirstPlayer() {
         if (registeredPlayers.size() == 0)
@@ -144,7 +188,7 @@ public final class GameState implements Identification, Storable<GameState> {
         private static final Codec CODEC = new Codec();
         private final long persistentID;
         private final long id;
-        private final SpaceShip spacecraft;
+        private SpaceShip spacecraft;
 
         private Player(IDGenerator identification, long id, SpaceShip spacecraft) {
             this(id, spacecraft, identification.nextID());
@@ -223,12 +267,18 @@ public final class GameState implements Identification, Storable<GameState> {
                 if (owners.put(ship.physicalBody, Boolean.TRUE) != null) throw new IllegalStateException("Physical body has multiple entity owners");
                 addBody(ship.physicalBody, bodies, seen);
             }
+            for (Projectile projectile : state.projectiles) {
+                PhysicalBody body = projectile.getPhysicalBody();
+                if (owners.put(body, Boolean.TRUE) != null) throw new IllegalStateException("Physical body has multiple entity owners");
+                addBody(body, bodies, seen);
+            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", state.id);
             data.put("Identification", state.identification);
             data.put("PhysicsRegistry", state.physics.getCodec().serialize(state.physics, bodies));
             data.put("Universe", state.universe);
             data.put("SpaceCraft", state.registeredSpacecraft);
+            data.put("Projectiles", state.registeredProjectiles);
             data.put("Players", state.registeredPlayers);
             data.put("Environment", state.environment);
             data.put("SimulationSeconds", state.simulationSeconds);
@@ -236,7 +286,11 @@ public final class GameState implements Identification, Storable<GameState> {
         }
 
         private static void addBody(PhysicalBody body, List<PhysicalBody> bodies, IdentityHashMap<PhysicalBody, Boolean> seen) {
-            if (seen.put(body, Boolean.TRUE) == null) bodies.add(body);
+            PhysicalBody current = body;
+            while (current != null && seen.put(current, Boolean.TRUE) == null) {
+                bodies.add(current);
+                current = current.getReferenceFrame().getOwner();
+            }
         }
 
         @Override
@@ -245,6 +299,11 @@ public final class GameState implements Identification, Storable<GameState> {
             IDGenerator identification = data.get("Identification").asObject(IDGenerator.class);
             data.context().setService(IDGenerator.class, identification);
             PhysicsRegistry physics = data.get("PhysicsRegistry").asObject(PhysicsRegistry.class);
+            List<PhysicalBody> definitions = new ArrayList<>();
+            for (DataNode entry : data.get("PhysicsRegistry").get("Bodies").entries()) {
+                definitions.add(data.context().require(entry.get("ID").asLong(), PhysicalBody.class));
+            }
+            PhysicalBody.resolveReferenceFrames(definitions);
             Universe universe = data.get("Universe").asObject(Universe.class);
             SimulationEnvironment environment = data.get("Environment").asEnum(SimulationEnvironment.class);
             GameState state = new GameState(identification, universe, physics, environment, data.get("SimulationSeconds").asDouble(), identification.requireIssued(id));
@@ -253,6 +312,13 @@ public final class GameState implements Identification, Storable<GameState> {
                 SpaceShip ship = entry.asObject(SpaceShip.class);
                 if (ship.getPhysicsRegistry() != physics) throw new IllegalArgumentException("Spacecraft references a different physical registry");
                 if (!state.registeredSpacecraft.add(ship)) throw new IllegalArgumentException("Duplicate spacecraft");
+            }
+            if (data.children().containsKey("Projectiles")) {
+                for (DataNode entry : data.get("Projectiles").entries()) {
+                    Projectile projectile = entry.asObject(Projectile.class);
+                    if (!containsBody(state.physics, projectile.getPhysicalBody())) throw new IllegalArgumentException("Projectile body is not a member of the physical registry");
+                    if (!state.registeredProjectiles.add(projectile)) throw new IllegalArgumentException("Duplicate projectile");
+                }
             }
             for (DataNode entry : data.get("Players").entries()) {
                 Player player = entry.asObject(Player.class);
@@ -265,6 +331,11 @@ public final class GameState implements Identification, Storable<GameState> {
                 state.registeredPlayers.add(player);
             }
             return state;
+        }
+
+        private static boolean containsBody(PhysicsRegistry physics, PhysicalBody expected) {
+            for (PhysicalBody body : physics.bodies) if (body == expected) return true;
+            return false;
         }
     }
 }

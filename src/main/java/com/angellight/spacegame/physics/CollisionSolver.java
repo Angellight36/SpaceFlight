@@ -1,113 +1,372 @@
 package com.angellight.spacegame.physics;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.DoubleConsumer;
+import java.util.function.Consumer;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.snapshot.CollisionSnapshot;
 
-/** Resolves translation-only circle contacts over the existing physical registry, without entity-specific rules. */
+/** Advances circle contacts over an authoritative interval and owns their derived geometry and diagnostics. */
 public final class CollisionSolver {
-    private static final int ITERATIONS = 8;
-    private final PhysicsRegistry physicsRegistry;
+    private final PhysicsRegistry physics;
+    private final List<MaterialFailure> failures = new ArrayList<>();
+    private final List<PendingFailure> pendingFailures = new ArrayList<>();
+    private final Set<PhysicalBody> pendingFailureBodies = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<PhysicalBody> wreckBodies = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<PhysicalBody, CollisionMaterial> pendingFailureMaterials = new IdentityHashMap<>();
+    private final Set<Collider> compressed = new HashSet<>();
+    private CollisionDiagnostics diagnostics;
+    private ContactInterval interval;
+    private Consumer<MaterialFailure> failureHandler;
+    private long trajectoryChecks;
+    private long events;
+    private long analyticalSegments;
+    private long numericalSegments;
+    private long rejectedSegments;
+    private long forceEvaluations;
+    private long sweepLimitHits;
+    private long constraintIterations;
+    private long frictionIterations;
+    private long staticFrictionTrials;
+    private long kineticFrictionTrials;
+    private long frictionTransitions;
+    private long contactBegins;
+    private long separations;
 
-    public CollisionSolver(PhysicsRegistry physicsRegistry) {
-        this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry cannot be null");
+    public CollisionSolver(PhysicsRegistry physics) {
+        this.physics = Objects.requireNonNull(physics, "physics");
+        for (PhysicalBody body : physics.bodies) {
+            if (body.getCollider() != null) body.getCollider().clearContactPlanes();
+        }
+        rebuildGeometry();
+    }
+
+    /** Receives failures after their containing physics interval has committed. */
+    public void setFailureHandler(Consumer<MaterialFailure> handler) { failureHandler = handler; }
+
+    /** Keeps a failed spacecraft surface active because its failure handler converts it into a wreck. */
+    public void preserveSurfaceAfterFailure(PhysicalBody body) {
+        wreckBodies.add(Objects.requireNonNull(body, "body"));
+    }
+
+    /** Starts a new reporting window. Observation never changes solver choices. */
+    public void beginUpdate(boolean observeContacts) {
+        trajectoryChecks = events = analyticalSegments = numericalSegments = rejectedSegments = 0;
+        forceEvaluations = sweepLimitHits = constraintIterations = frictionIterations = staticFrictionTrials = kineticFrictionTrials = frictionTransitions = contactBegins = separations = 0;
+        if (observeContacts && diagnostics == null) diagnostics = new CollisionDiagnostics();
+        if (!observeContacts) diagnostics = null;
+        if (diagnostics != null) diagnostics.beginUpdate();
+    }
+
+    /** Counts candidate/event work across the latest outer update. */
+    public Work work() {
+        return new Work(trajectoryChecks, events, analyticalSegments, numericalSegments, rejectedSegments, forceEvaluations, sweepLimitHits, constraintIterations, frictionIterations, staticFrictionTrials, kineticFrictionTrials, frictionTransitions, contactBegins, separations);
     }
 
     /**
-     * Separates overlaps using inverse inertial mass and applies equal/opposite
-     * inelastic normal and friction impulses. Position correction never adds
-     * velocity. Call after velocity integration to support resting contact before
-     * movement, and again after position integration to catch new overlaps.
-     * Bodies without colliders do not participate. No angular state is changed.
+     * Counts accepted integration work and search cost. Friction trials/transitions
+     * include rejected RK stages; contact begins/separations count accepted states.
+     * Sweep limits are conservative-search continuations, not missed collisions.
      */
+    public record Work(long trajectoryChecks, long events, long analyticalSegments, long numericalSegments, long rejectedSegments, long forceEvaluations, long sweepLimitHits, long constraintIterations, long frictionIterations, long staticFrictionTrials, long kineticFrictionTrials, long frictionTransitions, long contactBegins, long separations) { }
+
+    void forceEvaluation() { forceEvaluations++; }
+    void sweepLimit() { sweepLimitHits++; }
+    void constraintIteration() { constraintIterations++; }
+    void frictionIteration() { frictionIterations++; }
+    void frictionTrial(boolean sliding, boolean changed) {
+        if (sliding) kineticFrictionTrials++;
+        else staticFrictionTrials++;
+        if (changed) frictionTransitions++;
+    }
+    void contactChanged(boolean touching) {
+        if (touching) contactBegins++;
+        else separations++;
+    }
+
+    /**
+     * Samples the instantaneous prepared forces without consuming them. The continuous
+     * solver integrates compliant forces later, together with the held external load.
+     */
+    public void observePreparedForces(double dt, double time, DoubleConsumer observer) {
+        if (!mayTouch(0)) {
+            observer.accept(time);
+            return;
+        }
+        ContactInterval current = interval();
+        try {
+            current.observe(dt, time, observer);
+        } catch (CollisionResolutionException failure) {
+            throw failure;
+        } catch (IllegalStateException | ArithmeticException failure) {
+            throw current.numericalFailure("prepared-force observation", failure);
+        }
+    }
+
+    /** Consumes the prepared external forces and advances translation and rotation once. */
+    public void advance(double seconds) {
+        if (!Double.isFinite(seconds) || seconds <= 0) throw new IllegalArgumentException("Collision timestep must be positive and finite");
+        if (diagnostics != null) diagnostics.beginForcePass();
+        if (!mayTouch(seconds)) {
+            clearGeometry();
+            physics.update(seconds);
+            return;
+        }
+        ContactInterval current = interval();
+        beginFailureTransaction();
+        try {
+            current.advance(seconds);
+        } catch (CollisionResolutionException failure) {
+            abortFailureTransaction();
+            throw failure;
+        } catch (IllegalStateException | ArithmeticException failure) {
+            abortFailureTransaction();
+            throw current.numericalFailure("continuous contact integration", failure);
+        }
+        commitFailureTransaction();
+        rebuildGeometry();
+    }
+
+    /** Enforces existing hard overlaps and closing constraints without advancing time. */
     public void resolve() {
-        for (int iteration = 0; iteration < ITERATIONS; iteration++) {
-            boolean changed = false;
-            for (int i = 0; i < physicsRegistry.bodies.size(); i++) {
-                PhysicalBody a = physicsRegistry.bodies.get(i);
-                if (a.getCollider() == null) {
-                    continue;
-                }
-                for (int j = i + 1; j < physicsRegistry.bodies.size(); j++) {
-                    PhysicalBody b = physicsRegistry.bodies.get(j);
-                    if (b.getCollider() != null) {
-                        if (resolvePair(a, b)) {
-                            changed = true;
-                        }
-                    }
-                }
+        ContactInterval current = interval();
+        beginFailureTransaction();
+        try {
+            current.resolveExisting();
+        } catch (RuntimeException failure) {
+            abortFailureTransaction();
+            throw failure;
+        }
+        commitFailureTransaction();
+        rebuildGeometry();
+    }
+
+    private ContactInterval interval() {
+        if (interval == null || !interval.matches(physics)) interval = new ContactInterval(this, physics);
+        interval.reset();
+        return interval;
+    }
+
+    /** Returns each material failure once; the registered handler may preserve its surface. */
+    public List<MaterialFailure> drainFailures() {
+        List<MaterialFailure> result = List.copyOf(failures);
+        failures.clear();
+        return result;
+    }
+
+    /** Returns final geometry and material observations from the latest observed update. */
+    public Map<Long, CollisionSnapshot> captureDiagnostics() {
+        if (diagnostics == null) return Map.of();
+        List<CollisionDiagnostics.Geometry> active = new ArrayList<>();
+        for (int i = 0; i < physics.bodies.size(); i++) {
+            PhysicalBody a = physics.bodies.get(i);
+            if (!participates(a)) continue;
+            for (int j = i + 1; j < physics.bodies.size(); j++) {
+                PhysicalBody b = physics.bodies.get(j);
+                if (!participates(b)) continue;
+                if (a.getID() > b.getID()) addCurrentGeometry(active, b, a);
+                else addCurrentGeometry(active, a, b);
             }
-            if (!changed) {
-                break;
+        }
+        return diagnostics.capture(physics, active);
+    }
+
+    private static void addCurrentGeometry(List<CollisionDiagnostics.Geometry> active, PhysicalBody a, PhysicalBody b) {
+        CollisionDiagnostics.Geometry geometry = currentGeometry(a, b);
+        if (geometry != null) active.add(geometry);
+    }
+
+    private static CollisionDiagnostics.Geometry currentGeometry(PhysicalBody a, PhysicalBody b) {
+        double x = b.getPosition().x - a.getPosition().x;
+        double y = b.getPosition().y - a.getPosition().y;
+        double distance = Math.hypot(x, y);
+        double depth = radius(a, b) - distance;
+        if (depth < -tolerance(a, b)) return null;
+        if (centeredCircle(a) && centeredCircle(b)) return geometry(a, b, distance == 0 ? 1 : x / distance, distance == 0 ? 0 : y / distance, depth);
+        return ContactInterval.currentGeometry(a, b);
+    }
+
+    private static boolean centeredCircle(PhysicalBody body) {
+        return body.getCollider().getGeometry() instanceof Circle && body.getCenterOfMass().x() == 0 && body.getCenterOfMass().y() == 0;
+    }
+
+    private boolean mayTouch(double dt) {
+        for (int i = 0; i < physics.bodies.size(); i++) {
+            PhysicalBody a = physics.bodies.get(i);
+            if (!participates(a)) continue;
+            for (int j = i + 1; j < physics.bodies.size(); j++) {
+                PhysicalBody b = physics.bodies.get(j);
+                if (!participates(b)) continue;
+                checked();
+                double radius = radius(a, b) + tolerance(a, b);
+                var pa = a.getPosition();
+                var pb = b.getPosition();
+                var va = a.getVelocity();
+                var vb = b.getVelocity();
+                var fa = a.getAccumulatedForceRef();
+                var fb = b.getAccumulatedForceRef();
+                // Includes both the continuous flight and the unchanged free-flight Euler endpoint.
+                double reachX = (Math.abs(vb.x - va.x) + Math.abs(fb.x / b.getMass() - fa.x / a.getMass()) * dt) * dt;
+                if (Math.abs(pb.x - pa.x) > radius + reachX) continue;
+                double reachY = (Math.abs(vb.y - va.y) + Math.abs(fb.y / b.getMass() - fa.y / a.getMass()) * dt) * dt;
+                if (Math.abs(pb.y - pa.y) <= radius + reachY) return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean participates(PhysicalBody body) {
+        Collider collider = body.getCollider();
+        return collider != null && !collider.isFailed();
+    }
+
+    boolean participatesInCurrentInterval(PhysicalBody body) {
+        return participates(body) && (!pendingFailureBodies.contains(body) || wreckBodies.contains(body));
+    }
+
+    static double tolerance(PhysicalBody a, PhysicalBody b) {
+        var p = a.getPosition();
+        var q = b.getPosition();
+        double coordinate = Math.max(Math.max(Math.ulp(p.x), Math.ulp(p.y)), Math.max(Math.ulp(q.x), Math.ulp(q.y)));
+        return Math.max(1e-9, 2 * Math.max(coordinate, Math.ulp(radius(a, b))));
+    }
+
+    static double radius(PhysicalBody a, PhysicalBody b) {
+        var ca = a.getCenterOfMass();
+        var cb = b.getCenterOfMass();
+        double sum = a.getCollider().getRadius() + b.getCollider().getRadius() + Math.hypot(ca.x(), ca.y()) + Math.hypot(cb.x(), cb.y());
+        if (!Double.isFinite(sum)) throw new IllegalStateException("Combined collision radius must be finite");
+        return sum;
+    }
+
+    static double shareOfA(CollisionMaterial a, CollisionMaterial b) {
+        if (a.maxCompression() == 0) return 0;
+        if (b.maxCompression() == 0) return 1;
+        double scale = Math.max(a.stiffness(), b.stiffness());
+        double ka = a.stiffness() / scale;
+        double kb = b.stiffness() / scale;
+        return kb / (ka + kb);
+    }
+
+    static double compressionA(CollisionMaterial a, CollisionMaterial b, double depth) {
+        double total = Math.max(0, Math.min(depth, a.maxCompression() + b.maxCompression()));
+        return Math.max(total - b.maxCompression(), Math.min(total * shareOfA(a, b), a.maxCompression()));
+    }
+
+    static double elastic(CollisionMaterial a, CollisionMaterial b, double depth) {
+        double x = compressionA(a, b, depth);
+        double y = Math.max(0, Math.min(depth, a.maxCompression() + b.maxCompression())) - x;
+        return 0.5 * a.stiffness() * x * x + 0.5 * b.stiffness() * y * y;
+    }
+
+    static CollisionDiagnostics.Geometry geometry(PhysicalBody a, PhysicalBody b, double nx, double ny, double depth) {
+        Collider ca = a.getCollider();
+        Collider cb = b.getCollider();
+        double ax = compressionA(ca.getMaterial(), cb.getMaterial(), depth);
+        double bx = Math.max(0, Math.min(depth, ca.getMaterial().maxCompression() + cb.getMaterial().maxCompression())) - ax;
+        return new CollisionDiagnostics.Geometry(new CollisionDiagnostics.Pair(a.getID(), b.getID()), nx, ny, ax, bx, nx * (ca.getRadius() - ax), ny * (ca.getRadius() - ax), -nx * (cb.getRadius() - bx), -ny * (cb.getRadius() - bx));
+    }
+
+    void fail(PhysicalBody body, PhysicalBody other, double demand, double available, CollisionDiagnostics.Geometry geometry) {
+        if (body.getCollider().isFailed() || !pendingFailureBodies.add(body)) return;
+        CollisionMaterial material = body.getCollider().getMaterial();
+        pendingFailureMaterials.put(body, new CollisionMaterial(material.stiffness(), material.damping(), material.maxCompression(), false, material.restitution()));
+        pendingFailures.add(new PendingFailure(body, other, Math.max(demand, available), available, geometry));
+    }
+
+    CollisionMaterial materialFor(PhysicalBody body) {
+        CollisionMaterial pending = pendingFailureMaterials.get(body);
+        return pending == null ? body.getCollider().getMaterial() : pending;
+    }
+
+    boolean failurePending(PhysicalBody body) { return pendingFailureBodies.contains(body); }
+
+    private void beginFailureTransaction() {
+        pendingFailures.clear();
+        pendingFailureBodies.clear();
+        pendingFailureMaterials.clear();
+    }
+
+    private void abortFailureTransaction() {
+        pendingFailures.clear();
+        pendingFailureBodies.clear();
+        pendingFailureMaterials.clear();
+    }
+
+    private void commitFailureTransaction() {
+        List<PendingFailure> committed = List.copyOf(pendingFailures);
+        beginFailureTransaction();
+        for (PendingFailure pending : committed) {
+            if (pending.body().getCollider().isFailed()) continue;
+            pending.body().getCollider().fail();
+            MaterialFailure failure = new MaterialFailure(pending.body().getID(), pending.other().getID(), pending.demand(), pending.available());
+            failures.add(failure);
+            if (diagnostics != null) diagnostics.recordFailure(pending.geometry(), failure);
+            if (failureHandler != null) failureHandler.accept(failure);
+        }
+    }
+
+    boolean observing() { return diagnostics != null; }
+
+    void force(CollisionDiagnostics.Geometry geometry, double fx, double fy, double materialLoss, double frictionLoss) {
+        if (diagnostics != null) diagnostics.recordForce(geometry, fx, fy, materialLoss, frictionLoss);
+    }
+
+    void frictionDissipation(CollisionDiagnostics.Geometry geometry, double energy) {
+        if (diagnostics != null) diagnostics.recordFrictionDissipation(geometry, energy);
+    }
+
+    void impulse(CollisionDiagnostics.Geometry geometry, double x, double y, double normalLoss, double frictionLoss) {
+        if (diagnostics != null) diagnostics.recordImpulse(geometry, x, y, normalLoss, frictionLoss);
+    }
+
+    void checked() { trajectoryChecks++; }
+    void event() { events++; }
+    void analytical() { analyticalSegments++; }
+    void numerical() { numericalSegments++; }
+    void rejected() { rejectedSegments++; }
+
+    private void clearGeometry() {
+        for (Collider collider : compressed) collider.clearContactPlanes();
+        compressed.clear();
+    }
+
+    private void rebuildGeometry() {
+        clearGeometry();
+        for (int i = 0; i < physics.bodies.size(); i++) {
+            PhysicalBody a = physics.bodies.get(i);
+            if (!participates(a)) continue;
+            for (int j = i + 1; j < physics.bodies.size(); j++) {
+                PhysicalBody b = physics.bodies.get(j);
+                if (!participates(b)) continue;
+                var ma = a.getCollider().getMaterial();
+                var mb = b.getCollider().getMaterial();
+                if (ma.maxCompression() + mb.maxCompression() == 0) continue;
+                var geometry = currentGeometry(a, b);
+                if (geometry == null) continue;
+                addPlane(a, geometry.nx(), geometry.ny(), geometry.compressionA());
+                addPlane(b, -geometry.nx(), -geometry.ny(), geometry.compressionB());
             }
         }
     }
 
-    private boolean resolvePair(PhysicalBody a, PhysicalBody b) {
-        CircleCollider colliderA = a.getCollider();
-        CircleCollider colliderB = b.getCollider();
-        Vec2 positionA = a.getPositionRef();
-        Vec2 positionB = b.getPositionRef();
-        double dx = positionB.x - positionA.x;
-        double dy = positionB.y - positionA.y;
-        double distance = Math.hypot(dx, dy);
-        double radius = colliderA.getRadius() + colliderB.getRadius();
-        if (!Double.isFinite(radius)) {
-            throw new IllegalStateException("Combined collision radius must be finite");
-        }
-        double coordinateUlp = Math.max(Math.max(Math.ulp(positionA.x), Math.ulp(positionA.y)), Math.max(Math.ulp(positionB.x), Math.ulp(positionB.y)));
-        double tolerance = Math.max(1e-9, 2 * Math.max(coordinateUlp, Math.ulp(radius)));
-        if (distance > radius + tolerance) {
-            return false;
-        }
+    private record PendingFailure(PhysicalBody body, PhysicalBody other, double demand, double available, CollisionDiagnostics.Geometry geometry) { }
 
-        // Coincident centers have no geometric normal; choose a deterministic axis.
-        double normalX = distance > 0 ? dx / distance : 1;
-        double normalY = distance > 0 ? dy / distance : 0;
-        double inverseMassA = 1 / a.getMass();
-        double inverseMassB = 1 / b.getMass();
-        double inverseMass = inverseMassA + inverseMassB;
-        double penetration = radius - distance;
-        if (penetration > 0) {
-            double correctionA = penetration * (inverseMassA / inverseMass);
-            double correctionB = penetration * (inverseMassB / inverseMass);
-            positionA.x -= normalX * correctionA;
-            positionA.y -= normalY * correctionA;
-            positionB.x += normalX * correctionB;
-            positionB.y += normalY * correctionB;
-        }
-
-        Vec2 velocityA = a.getVelocityRef();
-        Vec2 velocityB = b.getVelocityRef();
-        double relativeX = velocityB.x - velocityA.x;
-        double relativeY = velocityB.y - velocityA.y;
-        double normalVelocity = relativeX * normalX + relativeY * normalY;
-        if (normalVelocity >= 0) {
-            return penetration > 0;
-        }
-
-        // Restitution is fixed at zero: remove closing speed without adding bounce.
-        double normalImpulse = -normalVelocity / inverseMass;
-        applyImpulse(velocityA, velocityB, normalX * normalImpulse, normalY * normalImpulse, inverseMassA, inverseMassB);
-
-        double tangentX = -normalY;
-        double tangentY = normalX;
-        double tangentVelocity = (velocityB.x - velocityA.x) * tangentX + (velocityB.y - velocityA.y) * tangentY;
-        double frictionImpulse = -tangentVelocity / inverseMass;
-        double staticFriction = Math.sqrt(colliderA.getStaticFriction()) * Math.sqrt(colliderB.getStaticFriction());
-        if (Math.abs(frictionImpulse) > staticFriction * normalImpulse) {
-            double kineticFriction = Math.sqrt(colliderA.getKineticFriction()) * Math.sqrt(colliderB.getKineticFriction());
-            double magnitude = Math.min(Math.abs(frictionImpulse), kineticFriction * normalImpulse);
-            frictionImpulse = Math.copySign(magnitude, frictionImpulse);
-        }
-        applyImpulse(velocityA, velocityB, tangentX * frictionImpulse, tangentY * frictionImpulse, inverseMassA, inverseMassB);
-        return true;
-    }
-
-    private void applyImpulse(Vec2 velocityA, Vec2 velocityB, double impulseX, double impulseY, double inverseMassA, double inverseMassB) {
-        velocityA.x -= impulseX * inverseMassA;
-        velocityA.y -= impulseY * inverseMassA;
-        velocityB.x += impulseX * inverseMassB;
-        velocityB.y += impulseY * inverseMassB;
+    private void addPlane(PhysicalBody body, double nx, double ny, double depth) {
+        if (depth <= 0) return;
+        Collider collider = body.getCollider();
+        compressed.add(collider);
+        var heading = body.getHeading();
+        double x = heading.getCos() * nx + heading.getSin() * ny;
+        double y = -heading.getSin() * nx + heading.getCos() * ny;
+        collider.addContactPlane(new Collider.ContactPlane(x, y, depth, collider.getGeometry().support(x, y)));
     }
 }

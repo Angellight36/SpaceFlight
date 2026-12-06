@@ -4,7 +4,8 @@ package com.angellight.spacegame.world;
 public enum SimulationEnvironment {
     SOLAR_SYSTEM("solar-system", 4e-6),
     SINGLE_PLANET("single-planet", 64),
-    EMPTY_SPACE("empty-space", 64);
+    EMPTY_SPACE("empty-space", 64),
+    COMBAT_TEST("combat-test", 32);
 
     private final String argument;
     private final double initialScale;
@@ -22,7 +23,7 @@ public enum SimulationEnvironment {
         return initialScale;
     }
 
-    /** No arguments preserves the solar system; other modes use --environment=single-planet or --environment=empty-space. */
+    /** No arguments preserves the solar system; modes use --environment=<environment-name>. */
     public static SimulationEnvironment fromArguments(String[] arguments) {
         if (arguments.length == 0) {
             return SOLAR_SYSTEM;
@@ -34,6 +35,6 @@ public enum SimulationEnvironment {
                 }
             }
         }
-        throw new IllegalArgumentException("Use --environment=solar-system, --environment=single-planet, or --environment=empty-space");
+        throw new IllegalArgumentException("Use --environment=solar-system, --environment=single-planet, --environment=empty-space, or --environment=combat-test");
     }
 }

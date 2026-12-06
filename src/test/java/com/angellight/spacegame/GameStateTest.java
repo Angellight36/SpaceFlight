@@ -26,11 +26,12 @@ class GameStateTest {
         assertTrue(copy(empty.spacecraft).isEmpty());
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             GameState state = GameInitializer.create(environment);
-            int expected = environment == SimulationEnvironment.SOLAR_SYSTEM ? 4 : environment == SimulationEnvironment.SINGLE_PLANET ? 2 : 1;
+            int expected = environment == SimulationEnvironment.SOLAR_SYSTEM ? 4 : environment == SimulationEnvironment.SINGLE_PLANET ? 2 : environment == SimulationEnvironment.COMBAT_TEST ? 4 : 1;
             assertEquals(expected, state.physics.bodies.size());
             assertEquals(1, copy(state.players).size());
-            assertEquals(1, copy(state.spacecraft).size());
-            assertSame(copy(state.spacecraft).get(0), state.getPlayer(1).spacecraft());
+            List<SpaceShip> stateShips = copy(state.spacecraft);
+            assertEquals(environment == SimulationEnvironment.COMBAT_TEST ? 4 : 1, stateShips.size());
+            assertTrue(stateShips.contains(state.getPlayer(1).spacecraft()));
             SpaceShip ship = state.getPlayer(1).spacecraft();
             assertSame(ship.physicalBody, state.physics.bodies.get(expected - 1));
             assertEquals(0, state.getSimulationSeconds());

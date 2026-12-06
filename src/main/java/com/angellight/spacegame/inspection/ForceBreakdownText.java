@@ -15,9 +15,9 @@ final class ForceBreakdownText {
         StringBuilder text = new StringBuilder();
         text.append(data.observed().name()).append(" relative to ").append(data.reference().isPresent() ? data.reference().orElseThrow().name() : "Universe").append('\n');
         text.append(String.format(Locale.ROOT, "Update %d; sample t=%.9g s; published t=%.9g s\n", data.context().update(), data.sampleSimulationSeconds(), data.context().simulationSeconds()));
-        text.append(data.preparedPhase() ? "Phase: final force preparation, before integration/contact.\n" : "Phase: published state; no aligned recorded force sample.\n");
+        text.append(data.preparedPhase() ? "Phase: final force preparation, before integration and rigid impulses.\n" : "Phase: published state; no aligned recorded force sample.\n");
         text.append("Gravity: instantaneous reconstruction, NOT source-force history.\n");
-        text.append("Contact impulses: not recorded; totals EXCLUDE contact response.\n");
+        text.append("Totals include compliant forces and exclude rigid impulses.\n");
         text.append("Axes: +radial outward; +tangent CCW; +along-v increases speed.\n");
         text.append("N/A = no valid direction (Universe/self/coincident/zero speed).\n\n");
         summary(text, data.centralGravity());

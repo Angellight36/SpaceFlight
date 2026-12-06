@@ -63,31 +63,50 @@ public final class Frame implements RenderFrameSupplier, RenderFrame {
     @Override
     public void draw(Graphics2D graphics, double cameraX, double cameraY) {
         WorldScale scale = getWorldScale();
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        try {
+            drawing.rotate(-camera.getOrientationRadians());
         // Draw celestial and other background visuals.
         for (Renderable renderable : renderables) {
-            if (!(renderable instanceof Square)) {
-                renderDispatch.dispatch(graphics, renderable, cameraX, cameraY);
+            if (renderable instanceof GeometryRenderable shape) {
+                if (!shape.isForeground()) drawGeometry(drawing, shape, cameraX, cameraY, scale);
+            } else if (!(renderable instanceof Square)) {
+                renderDispatch.dispatch(drawing, renderable, cameraX, cameraY);
             }
         }
 
-        uiElements.drawWorld(graphics, cameraX, cameraY, scale);
+        uiElements.drawWorld(drawing, cameraX, cameraY, scale);
 
         // Keep ship markers above the world UI.
         for (Renderable renderable : renderables) {
-            if (renderable instanceof Square square) {
+            if (renderable instanceof GeometryRenderable shape) {
+                if (shape.isForeground()) drawGeometry(drawing, shape, cameraX, cameraY, scale);
+            } else if (renderable instanceof Square square) {
                 // Keep the starter ship visible at orbital zoom without changing its geometry.
                 Bounds bounds = square.getRenderBounds();
                 double size = Math.max(bounds.getWidth(), scale.pixelsToWorld(8d));
-                graphics.setColor(square.getColor());
+                drawing.setColor(square.getColor());
                 double centerX = bounds.getRelativeX(cameraX) + bounds.getWidth() / 2d;
                 double centerY = bounds.getRelativeY(cameraY) + bounds.getHeight() / 2d;
-                graphics.fill(new Rectangle2D.Double(centerX - size / 2, centerY - size / 2, size, size));
+                drawing.fill(new Rectangle2D.Double(centerX - size / 2, centerY - size / 2, size, size));
                 if (square instanceof ShipRenderable ship) {
-                    drawHeading(graphics, ship, centerX, centerY, size / 2, scale);
+                    drawHeading(drawing, ship, centerX, centerY, size / 2, scale);
                 }
             }
         }
-        uiElements.drawWorldAnnotations(graphics, cameraX, cameraY, scale);
+        uiElements.drawWorldAnnotations(drawing, cameraX, cameraY, scale);
+        } finally {
+            drawing.dispose();
+        }
+    }
+
+    private static void drawGeometry(Graphics2D graphics, GeometryRenderable shape, double cameraX, double cameraY, WorldScale scale) {
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        try {
+            shape.draw(drawing, cameraX, cameraY, scale);
+        } finally {
+            drawing.dispose();
+        }
     }
 
     private void drawHeading(Graphics2D graphics, ShipRenderable ship, double centerX, double centerY, double radius, WorldScale scale) {

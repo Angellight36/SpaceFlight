@@ -56,6 +56,8 @@ final class LegacyGameLoopReference implements SimulationLoop {
         gravitySolver = new GravitySolver(physicsRegistry);
         collisionSolver = new CollisionSolver(physicsRegistry);
         universe = new Universe(physicsRegistry.getIdentification());
+        // Match the adopted GameState's ID allocation before comparing entity snapshots.
+        physicsRegistry.getIdentification().nextID();
         UniverseGenerator.generate(physicsRegistry.getIdentification(), universe, physicsRegistry, renderables, environment);
         player = new SpaceShip(physicsRegistry.getIdentification(), physicsRegistry, renderables).spawn();
         placePlayerOnSurface();
@@ -67,9 +69,14 @@ final class LegacyGameLoopReference implements SimulationLoop {
             for (CelestialBody body : system.bodies) {
                 if (body.getKind() == CelestialBody.Kind.PLANET) {
                     Vec2 position = body.physicalBody.getPosition();
-                    double separation = body.physicalBody.getCollider().getRadius() + player.physicalBody.getCollider().getRadius();
+                    double separation = body.physicalBody.getCollider().getRadius() + player.physicalBody.getCollider().getGeometry().support(-1, 0);
+                    player.physicalBody.setReferenceFrame(body.physicalBody.getCoordinateFrame());
                     player.physicalBody.setPosition(position.x + separation, position.y);
-                    player.physicalBody.setVelocity(body.physicalBody.getVelocity());
+                    player.physicalBody.setHeading(new com.angellight.spacegame.math.Angle2D(0));
+                    player.physicalBody.setAngularVelocity(body.physicalBody.getAngularVelocity());
+                    Vec2 velocity = body.physicalBody.getVelocity();
+                    velocity.y += body.physicalBody.getAngularVelocity() * separation;
+                    player.physicalBody.setVelocity(velocity);
                     return;
                 }
             }
@@ -131,10 +138,9 @@ final class LegacyGameLoopReference implements SimulationLoop {
             throw new IllegalArgumentException("Time acceleration must be finite and nonnegative");
         }
         timeAcceleration = requestedTimeAcceleration;
-        Vec2 thrust = intent.getForce();
-        playerThrust.x = thrust.x;
-        playerThrust.y = thrust.y;
         if (timeAcceleration == 0) {
+            player.clearThrust();
+            playerThrust.x = playerThrust.y = 0;
             snapshotUpdate++;
             publishSnapshots();
             return;
@@ -144,6 +150,9 @@ final class LegacyGameLoopReference implements SimulationLoop {
         // Prepare forces, constrain contact, and integrate each substep.
         for (int i = 0; i < PHYSICS_SUBSTEPS; i++) {
             player.updateForces(intent);
+            Vec2 thrust = player.getThrust();
+            playerThrust.x = thrust.x;
+            playerThrust.y = thrust.y;
             universe.updateForces();
             gravitySolver.updateForces();
             Vec2 force = player.physicalBody.getAccumulatedForceRef();

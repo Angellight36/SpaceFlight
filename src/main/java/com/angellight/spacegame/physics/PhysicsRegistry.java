@@ -7,6 +7,8 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.serialization.Storable;
+import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.math.Vec2;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -84,7 +86,7 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      * Advances physical state once, after ship and universe forces have been
      * prepared. Uses semi-implicit Euler: acceleration updates velocity and
      * consumes forces, then velocity updates position. This convenience method
-     * performs no collision solving; GameSimulation uses the split phases below.
+     * performs no collision solving. The collision solver uses it for screened free flight.
      *
      * @throws IllegalArgumentException if secondsPerStep is not positive and
      *                                  finite;
@@ -102,8 +104,24 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      */
     public void updateVelocities(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);
+        List<VelocityUpdate> updates = new ArrayList<>();
         for (PhysicalBody body : bodies) {
-            integrateVelocity(body, secondsPerStep);
+            Vec2 oldVelocity = body.getVelocity();
+            Vec2 force = body.getAccumulatedForceRef();
+            Vec2 acceleration = new Vec2(force.x / body.getMass(), force.y / body.getMass());
+            Vec2 velocity = new Vec2(oldVelocity.x + acceleration.x * secondsPerStep, oldVelocity.y + acceleration.y * secondsPerStep);
+            double angularAcceleration = body.getAccumulatedTorque() / body.getMomentOfInertia();
+            double angularVelocity = body.getAngularVelocity() + angularAcceleration * secondsPerStep;
+            updates.add(new VelocityUpdate(body, acceleration, velocity, angularAcceleration, angularVelocity));
+        }
+        sortByFrameDepth(updates);
+        for (VelocityUpdate update : updates) {
+            PhysicalBody body = update.body();
+            body.setVelocity(update.velocity());
+            body.setAcceleration(update.acceleration());
+            body.setAngularVelocity(update.angularVelocity());
+            body.setAngularAcceleration(update.angularAcceleration());
+            body.clearForces();
         }
     }
 
@@ -113,15 +131,24 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      */
     public void updatePositions(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);
+        List<PositionUpdate> updates = new ArrayList<>();
         for (PhysicalBody body : bodies) {
-            var position = body.getPositionRef();
-            var velocity = body.getVelocityRef();
+            Vec2 position = body.getPosition();
+            Vec2 velocity = body.getVelocity();
+            Angle2D heading = body.getHeading();
+            double angularVelocity = body.getAngularVelocity();
             position.x += velocity.x * secondsPerStep;
             position.y += velocity.y * secondsPerStep;
-            var angularVelocity = body.getAngularVelocity();
-            if (angularVelocity != 0) {
-                body.getHeadingRef().addAngle(angularVelocity * secondsPerStep);
-            }
+            heading.addAngle(angularVelocity * secondsPerStep);
+            updates.add(new PositionUpdate(body, position, heading, velocity, body.getAcceleration()));
+        }
+        sortByFrameDepth(updates);
+        for (PositionUpdate update : updates) {
+            update.body().setPosition(update.position());
+            update.body().setHeading(update.heading());
+            // Reexpress the captured inertial derivatives after the parent's final pose.
+            update.body().setVelocity(update.velocity());
+            update.body().setAcceleration(update.acceleration());
         }
     }
 
@@ -131,23 +158,22 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
         }
     }
 
-    private void integrateVelocity(PhysicalBody body, double secondsPerStep) {
-        var acceleration = body.getAccelerationRef();
-        var velocity = body.getVelocityRef();
-        var force = body.getAccumulatedForceRef();
-        var mass = body.getMass();
-
-        acceleration.x = force.x / mass;
-        acceleration.y = force.y / mass;
-
-        velocity.x += acceleration.x * secondsPerStep;
-        velocity.y += acceleration.y * secondsPerStep;
-
-        double angularAcceleration = body.getAccumulatedTorque() / body.getMomentOfInertia();
-
-        body.setAngularAcceleration(angularAcceleration);
-        body.setAngularVelocity(body.getAngularVelocity() + angularAcceleration * secondsPerStep);
-
-        body.clearForces();
+    private static <T extends BodyUpdate> void sortByFrameDepth(List<T> updates) {
+        for (int i = 1; i < updates.size(); i++) {
+            T value = updates.get(i);
+            int depth = value.body().getCoordinateFrame().getDepth();
+            int j = i - 1;
+            while (j >= 0 && updates.get(j).body().getCoordinateFrame().getDepth() > depth) {
+                updates.set(j + 1, updates.get(j));
+                j--;
+            }
+            updates.set(j + 1, value);
+        }
     }
+
+    private interface BodyUpdate { PhysicalBody body(); }
+
+    private record VelocityUpdate(PhysicalBody body, Vec2 acceleration, Vec2 velocity, double angularAcceleration, double angularVelocity) implements BodyUpdate { }
+
+    private record PositionUpdate(PhysicalBody body, Vec2 position, Angle2D heading, Vec2 velocity, Vec2 acceleration) implements BodyUpdate { }
 }

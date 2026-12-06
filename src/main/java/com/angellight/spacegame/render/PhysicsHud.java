@@ -9,6 +9,7 @@ import java.awt.geom.Line2D;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalDouble;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import com.angellight.spacegame.orbit.OrbitalElements;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
@@ -18,15 +19,25 @@ import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.ui.UIComponent;
 import com.angellight.spacegame.snapshot.InspectionSnapshot;
+import com.angellight.spacegame.navigation.NavigationCalculator;
+import com.angellight.spacegame.navigation.NavigationReadout;
+import com.angellight.spacegame.navigation.VelocityRepresentation;
 
 /** Draws immutable observations in fixed screen pixels; the source can later select any inspected entity. */
 public final class PhysicsHud implements UIComponent {
     private static final int WIDTH = 346;
-    private static final int HEIGHT = 378;
+    private static final int HEIGHT = 414;
     private final Supplier<EntitySnapshot> source;
+    private final DoubleSupplier requestedAcceleration;
 
     public PhysicsHud(Supplier<EntitySnapshot> source) {
+        this(source, null);
+    }
+
+    /** Displays the client's time request alongside the server rate from the observation. */
+    public PhysicsHud(Supplier<EntitySnapshot> source, DoubleSupplier requestedAcceleration) {
         this.source = Objects.requireNonNull(source, "source");
+        this.requestedAcceleration = requestedAcceleration;
     }
 
     @Override
@@ -68,7 +79,19 @@ public final class PhysicsHud implements UIComponent {
             hud.drawRoundRect(0, 0, WIDTH - 1, HEIGHT - 1, 14, 14);
             hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
             hud.setColor(Color.WHITE);
-            hud.drawString(String.format(Locale.ROOT, "%s · %s · %.3gx", entity.identity().name(), entity.context().environment(), entity.context().timeAcceleration()), 14, 23);
+            if (requestedAcceleration == null) {
+                hud.drawString(String.format(Locale.ROOT, "%s · %s · %.3gx", entity.identity().name(), entity.context().environment(), entity.context().timeAcceleration()), 14, 23);
+            } else {
+                hud.drawString(entity.identity().name() + " · " + entity.context().environment(), 14, 23);
+                hud.drawString(String.format(Locale.ROOT, "Requested %.3gx · Server %.3gx", requestedAcceleration.getAsDouble(), entity.context().timeAcceleration()), 145, 42);
+            }
+            if (entity.context().numericalFailurePaused()) {
+                hud.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
+                hud.setColor(new Color(105, 30, 35));
+                hud.fillRoundRect(WIDTH - 151, 7, 140, 20, 8, 8);
+                hud.setColor(new Color(255, 225, 225));
+                hud.drawString("NUMERICAL FAILURE PAUSE", WIDTH - 147, 21);
+            }
             SnapshotVector force = body.appliedForce();
             double magnitude = force.length();
             double range = Math.max(0.5, magnitude);
@@ -93,7 +116,7 @@ public final class PhysicsHud implements UIComponent {
             hud.drawString("Total applied force", 145, 58);
             hud.drawString("+X right / +Y up", 145, 78);
             hud.drawString(String.format(Locale.ROOT, "50 px = %.3g N", range), 145, 98);
-            hud.drawString("F before contact N: " + vector(force), 14, 142);
+            hud.drawString("F before impulse N: " + vector(force), 14, 142);
             ShipSnapshot ship = entity.component(ShipSnapshot.class).orElse(null);
             hud.drawString("Thrust N: " + (ship == null ? "N/A" : vector(ship.appliedThrust())), 14, 159);
             hud.drawString("a (forces) m/s²: " + vector(body.acceleration()), 14, 176);
@@ -109,6 +132,10 @@ public final class PhysicsHud implements UIComponent {
             hud.drawString("Eccentricity: " + (elements == null ? "N/A" : String.format(Locale.ROOT, "%.7g", elements.eccentricity())), 14, 346);
             hud.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
             hud.drawString(orbit == null ? unavailable : orbit.prediction().classification() + " / " + orbit.prediction().type(), 14, 363);
+            NavigationReadout navigation = inspection == null ? null : NavigationCalculator.calculate(entity.identity().id(), body, entity.component(ShipSnapshot.class), inspection.reference(), VelocityRepresentation.TARGET_UNIVERSE_AXES);
+            hud.drawString("Closing m/s: " + (navigation == null ? "N/A" : number(navigation.closingSpeed())) + " | CPA m: " + (navigation == null ? "N/A" : number(navigation.closestApproachDistance())), 14, 382);
+            hud.setColor(navigation != null && navigation.brakingWarning() ? new Color(255, 105, 85) : new Color(225, 232, 240));
+            hud.drawString("Brake m: " + (navigation == null ? "N/A" : number(navigation.turnAndBrakeDistance())) + (navigation != null && navigation.brakingWarning() ? "  BRAKE NOW" : ""), 14, 401);
         } finally {
             hud.dispose();
         }

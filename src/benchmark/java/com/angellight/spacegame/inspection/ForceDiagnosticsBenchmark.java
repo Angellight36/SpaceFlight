@@ -1,7 +1,8 @@
 package com.angellight.spacegame.inspection;
 
-import com.angellight.spacegame.GameStateProvider;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.GameSimulation;
+import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.network.ServerLoop;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
@@ -12,19 +13,13 @@ import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
+import java.util.function.DoubleConsumer;
 import java.util.function.LongSupplier;
-import java.util.function.Supplier;
-import com.angellight.engine.input.KeyboardState;
-import com.angellight.engine.input.MouseInput;
-import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
-import com.angellight.spacegame.ship.SpaceShipView;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
@@ -35,6 +30,7 @@ import com.angellight.spacegame.world.Universe;
 
 /** Rendering-free paired pipeline timings plus isolated diagnostic/formatting costs; reports noise rather than asserting speed. */
 public final class ForceDiagnosticsBenchmark {
+    private static final int SUBSTEPS = ServerLoop.DEFAULT_PHYSICS_SUBSTEPS;
     private static final ThreadMXBean CPU = ManagementFactory.getThreadMXBean();
     @SuppressWarnings("unused")
     private static volatile Object sink;
@@ -48,7 +44,7 @@ public final class ForceDiagnosticsBenchmark {
         if (frames < 1 || repeats < 1) throw new IllegalArgumentException("Frame and repeat counts must be positive");
         if (!CPU.isCurrentThreadCpuTimeSupported()) throw new IllegalStateException("Current-thread CPU timing unavailable on this JVM");
         if (!CPU.isThreadCpuTimeEnabled()) CPU.setThreadCpuTimeEnabled(true);
-        System.out.printf(Locale.ROOT, "JVM %s; %s; %d substeps; %d updates/trial at nominal 240 Hz; diagnostics 10 Hz%n", System.getProperty("java.version"), System.getProperty("os.arch"), GameLoop.PHYSICS_SUBSTEPS, frames);
+        System.out.printf(Locale.ROOT, "JVM %s; %s; %d substeps; %d updates/trial at nominal 240 Hz; diagnostics 10 Hz%n", System.getProperty("java.version"), System.getProperty("os.arch"), SUBSTEPS, frames);
         for (int mode = 0; mode < 3; mode++) pipeline(mode, 480);
         double[][] cpu = new double[3][repeats];
         double[][] wall = new double[3][repeats];
@@ -72,17 +68,21 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private static Measurement pipeline(int mode, int frames) {
-        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM)), 1, new RenderableRegistry(), new UIRegistry(), new IdleControls(), GameLoop.PHYSICS_SUBSTEPS);
+        GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameSimulation simulation = new GameSimulation(state);
+        SnapshotGenerator snapshots = new SnapshotGenerator();
+        Map<Long, SpaceShipIntent> intents = Map.of();
+        DoubleConsumer samples = new ForceSample(state, snapshots, intents);
+        snapshots.publish(state, intents, new SnapshotContext(0, 0, 1, state.getEnvironment().getArgument()));
         Clock clock = new Clock();
-        EntityInspection inspection = new EntityInspection(new Source(loop), loop.getPlayerSnapshot().identity(), clock);
+        EntityInspection inspection = new EntityInspection(snapshots::snapshots, snapshots.snapshotOf(state.getFirstPlayer().spacecraft().physicalBody).orElseThrow().identity(), clock);
         inspection.setDetailedForcesEnabled(mode != 0);
-        KeyboardState keyboard = new KeyboardState();
-        MouseInput mouse = new MouseInput(false, 0, 0, Set.of());
         ForceBreakdownSnapshot previous = null;
         long cpu = CPU.getCurrentThreadCpuTime();
         long wall = System.nanoTime();
         for (int frame = 0; frame < frames; frame++) {
-            loop.step(1d / 240, keyboard, mouse);
+            simulation.advance(1d / 240, SUBSTEPS, intents, samples);
+            snapshots.publish(state, intents, new SnapshotContext(frame + 1, state.getSimulationSeconds(), 1, state.getEnvironment().getArgument()));
             clock.nanos = Math.round((frame + 1) * 1e9 / 240);
             sink = inspection.get();
             ForceBreakdownSnapshot result = inspection.getForceBreakdown().orElse(null);
@@ -136,10 +136,7 @@ public final class ForceDiagnosticsBenchmark {
         private long nanos;
         @Override public long getAsLong() { return nanos; }
     }
-    private record Source(GameLoop loop) implements Supplier<List<EntitySnapshot>> {
-        @Override public List<EntitySnapshot> get() { return loop.getEntitySnapshots(); }
-    }
-    private static final class IdleControls implements SpaceShipControls {
-        @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView player) { return SpaceShipIntent.NONE; }
+    private record ForceSample(GameState state, SnapshotGenerator snapshots, Map<Long, SpaceShipIntent> intents) implements DoubleConsumer {
+        @Override public void accept(double seconds) { snapshots.capturePreparedForces(state, intents, seconds); }
     }
 }

@@ -48,16 +48,14 @@ public final class OrbitOverlay implements UIComponent {
     public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         detailLimited = false;
         OrbitSnapshot orbit = getOrbit();
-        Shape clip = graphics.getClip();
-        if (orbit == null || clip == null) return;
-        SnapshotVector focus = focus(orbit, cameraX, cameraY);
-        AffineTransform transform = graphics.getTransform();
-        double deviceScale = (Math.hypot(transform.getScaleX() + transform.getScaleY(), transform.getShearY() - transform.getShearX()) + Math.hypot(transform.getScaleX() - transform.getScaleY(), transform.getShearY() + transform.getShearX())) / 2;
-        Rectangle2D bounds = clip.getBounds2D();
-        OrbitGeometry.Geometry geometry = OrbitGeometry.build(orbit.prediction(), focus, bounds, deviceScale);
-        detailLimited = geometry.limited();
-        Graphics2D drawing = (Graphics2D) graphics.create();
+        if (orbit == null || graphics.getClip() == null) return;
+        Graphics2D drawing = referenceGraphics(graphics, orbit, cameraX, cameraY);
         try {
+            AffineTransform transform = drawing.getTransform();
+            double deviceScale = (Math.hypot(transform.getScaleX() + transform.getScaleY(), transform.getShearY() - transform.getShearX()) + Math.hypot(transform.getScaleX() - transform.getScaleY(), transform.getShearY() + transform.getShearX())) / 2;
+            Rectangle2D bounds = drawing.getClip().getBounds2D();
+            OrbitGeometry.Geometry geometry = OrbitGeometry.build(orbit.prediction(), SnapshotVector.ZERO, bounds, deviceScale);
+            detailLimited = geometry.limited();
             drawing.setColor(color(orbit));
             drawing.setStroke(new BasicStroke((float) scale.pixelsToWorld(1.5)));
             drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -77,19 +75,17 @@ public final class OrbitOverlay implements UIComponent {
     @Override
     public void drawWorldAnnotations(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         OrbitSnapshot orbit = getOrbit();
-        Shape clip = graphics.getClip();
-        if (orbit == null || clip == null || orbit.prediction().type() == OrbitType.CIRCULAR || orbit.prediction().elements().isEmpty()) return;
-        SnapshotVector focus = focus(orbit, cameraX, cameraY);
-        Rectangle2D bounds = clip.getBounds2D();
-        Graphics2D drawing = (Graphics2D) graphics.create();
+        if (orbit == null || graphics.getClip() == null || orbit.prediction().type() == OrbitType.CIRCULAR || orbit.prediction().elements().isEmpty()) return;
+        Graphics2D drawing = referenceGraphics(graphics, orbit, cameraX, cameraY);
         try {
+            Rectangle2D bounds = drawing.getClip().getBounds2D();
             drawing.setColor(color(orbit));
             drawing.setStroke(new BasicStroke((float) scale.pixelsToWorld(1.5)));
             drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             OrbitalElements elements = orbit.prediction().elements().get();
-            marker(drawing, bounds, focus, elements.periapsisDirection(), elements.periapsis(), scale, "Pe", elements.periapsisAltitude());
+            marker(drawing, bounds, elements.periapsisDirection(), elements.periapsis(), scale, "Pe", elements.periapsisAltitude());
             if (elements.apoapsis().isPresent() && elements.apoapsisAltitude().isPresent()) {
-                marker(drawing, bounds, focus, elements.periapsisDirection(), -elements.apoapsis().getAsDouble(), scale, "Ap", elements.apoapsisAltitude().getAsDouble());
+                marker(drawing, bounds, elements.periapsisDirection(), -elements.apoapsis().getAsDouble(), scale, "Ap", elements.apoapsisAltitude().getAsDouble());
             }
         } finally {
             drawing.dispose();
@@ -116,16 +112,18 @@ public final class OrbitOverlay implements UIComponent {
         }
     }
 
-    private void marker(Graphics2D graphics, Rectangle2D clip, SnapshotVector focus, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {
-        double x = Math.fma(radius, direction.x(), focus.x());
-        double y = Math.fma(radius, direction.y(), focus.y());
+    private void marker(Graphics2D graphics, Rectangle2D clip, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {
+        double x = radius * direction.x();
+        double y = radius * direction.y();
         if (!Double.isFinite(x) || !Double.isFinite(y)) return;
         double unit = scale.pixelsToWorld(1d);
         double half = 3 * unit;
         String text = String.format(Locale.ROOT, "%s %+.5g m", name, altitude);
         Shape glyphs = LABEL_FONT.createGlyphVector(LABEL_CONTEXT, text).getOutline();
-        var labelTransform = AffineTransform.getTranslateInstance(x + 8 * unit, y + 8 * unit);
-        // Flip the glyph outlines into Y-up coordinates and keep their visible size stable.
+        var labelTransform = AffineTransform.getTranslateInstance(x, y);
+        // Cancel reference and camera rotation for the glyphs and their screen offset.
+        labelTransform.rotate(Math.atan2(graphics.getTransform().getShearY(), graphics.getTransform().getScaleX()));
+        labelTransform.translate(8 * unit, 8 * unit);
         labelTransform.scale(unit, -unit);
         Shape label = labelTransform.createTransformedShape(glyphs);
         if (clip.intersects(x - 7 * unit, y - 4 * unit, 14 * unit, 8 * unit)) {
@@ -135,8 +133,13 @@ public final class OrbitOverlay implements UIComponent {
         if (clip.intersects(label.getBounds2D())) graphics.fill(label);
     }
 
-    private static SnapshotVector focus(OrbitSnapshot orbit, double cameraX, double cameraY) {
-        return new SnapshotVector(orbit.reference().physics().position().x() - cameraX, orbit.reference().physics().position().y() - cameraY);
+    /** Restores captured reference axes before Frame's shared world-to-camera transform. */
+    private static Graphics2D referenceGraphics(Graphics2D graphics, OrbitSnapshot orbit, double cameraX, double cameraY) {
+        Graphics2D drawing = (Graphics2D) graphics.create();
+        var reference = orbit.reference().physics();
+        drawing.translate(reference.position().x() - cameraX, reference.position().y() - cameraY);
+        drawing.rotate(reference.heading());
+        return drawing;
     }
 
     private static Color color(OrbitSnapshot orbit) {

@@ -30,8 +30,8 @@ public final class GravitySolver {
     }
 
     private void applyGravity(PhysicalBody a, PhysicalBody b) {
-        Vec2 positionA = a.getPositionRef();
-        Vec2 positionB = b.getPositionRef();
+        Vec2 positionA = a.getPosition();
+        Vec2 positionB = b.getPosition();
         if (calculateForce(a.getGravitationalMass(), b.getGravitationalMass(), positionB.x - positionA.x, positionB.y - positionA.y, pairForce)) {
             a.addForce(pairForce.x, pairForce.y);
             b.addForce(-pairForce.x, -pairForce.y);

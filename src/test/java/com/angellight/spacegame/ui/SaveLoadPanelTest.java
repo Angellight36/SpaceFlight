@@ -19,15 +19,20 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.spacegame.GameInitializer;
-import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.GameStateProvider;
+import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.network.ClientLoop;
+import com.angellight.spacegame.network.HandshakeTestSupport;
+import com.angellight.spacegame.network.LocalSaves;
+import com.angellight.spacegame.network.ServerLoop;
+import com.angellight.spacegame.network.transport.InProcessTransport;
+import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.render.Frame;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SaveStorage;
 import com.angellight.spacegame.serialization.SerializationBuffer;
-import com.angellight.spacegame.ship.PlayerControls;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class SaveLoadPanelTest {
@@ -38,7 +43,7 @@ class SaveLoadPanelTest {
     void capturesAtTheTickBoundaryAndReportsLoadAfterCommit(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         Desktop desktop = new Desktop(storage);
-        String initial = serialized(desktop.loop.getState());
+        String initial = serialized(desktop.server.getState());
         desktop.click(470, 110);
         String filename = storage.listSaves().get(0);
         assertTrue(filename.matches("flight-[0-9]{8}-[0-9]{6}-[0-9]{3}Z-[0-9a-f]{8}\\.save"));
@@ -46,23 +51,25 @@ class SaveLoadPanelTest {
         assertEquals("Saved " + filename, desktop.panel.getStatus());
 
         for (int i = 0; i < 2; i++) {
-            GameState before = desktop.loop.getState();
+            GameState before = desktop.server.getState();
             desktop.step(550, 110, 0, MouseButton.PRIMARY);
             desktop.paint();
-            assertSame(before, desktop.loop.getState());
+            assertSame(before, desktop.server.getState());
             assertEquals("Loading " + filename, desktop.panel.getStatus());
 
+            desktop.advanceServer();
             desktop.step(550, 110, 0);
             desktop.paint();
-            assertNotSame(before, desktop.loop.getState());
-            assertEquals(i + 1, desktop.states.getRevision());
+            assertNotSame(before, desktop.server.getState());
             assertEquals("Loaded " + filename, desktop.panel.getStatus());
-            assertEquals(initial, serialized(desktop.loop.getState()));
+            assertEquals(initial, serialized(desktop.server.getState()));
+            assertEquals(1, desktop.loop.getEntitySnapshots().size());
+            assertEquals(desktop.loop.getAssignment().orElseThrow().spacecraftId(), desktop.loop.getInspection().get().identity().id());
 
             GameState expected = storage.load(filename);
             new GameSimulation(expected).advance(TICK_SECONDS, SUBSTEPS, Map.of());
-            desktop.step(550, 110, 0);
-            assertEquals(serialized(expected), serialized(desktop.loop.getState()));
+            desktop.advanceServer();
+            assertEquals(serialized(expected), serialized(desktop.server.getState()));
         }
     }
 
@@ -81,7 +88,7 @@ class SaveLoadPanelTest {
         desktop.click(630, 110);
         assertEquals(initial, serialized(storage.load(filename)));
 
-        String expected = serialized(desktop.loop.getState());
+        String expected = serialized(desktop.server.getState());
         desktop.click(630, 110);
         assertEquals("Saved " + filename, desktop.panel.getStatus());
         assertEquals(expected, serialized(storage.load(filename)));
@@ -92,26 +99,27 @@ class SaveLoadPanelTest {
     void invalidAndIncompatibleSavesLeaveTheGameRunningAndAllowRetry(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         Files.writeString(directory.resolve("bad.save"), "invalid");
-        storage.save("empty.save", new GameState(SimulationEnvironment.EMPTY_SPACE));
+        GameState incompatible = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        incompatible.physics.bodies.remove(incompatible.getFirstPlayer().spacecraft().physicalBody);
+        storage.save("empty.save", incompatible);
         storage.save("valid.save", GameInitializer.create(SimulationEnvironment.SINGLE_PLANET));
         Desktop desktop = new Desktop(storage);
-        GameState original = desktop.loop.getState();
+        GameState original = desktop.server.getState();
 
         desktop.selectRow(0);
         desktop.click(550, 110);
         assertTrue(desktop.panel.getStatus().startsWith("Could not load bad.save."));
-        assertSame(original, desktop.loop.getState());
+        assertSame(original, desktop.server.getState());
         desktop.selectRow(1);
         desktop.click(550, 110);
-        assertTrue(desktop.panel.getStatus().contains("Player does not belong"));
-        assertSame(original, desktop.loop.getState());
+        assertTrue(desktop.panel.getStatus().contains("missing from the physics registry"));
+        assertSame(original, desktop.server.getState());
         assertTrue(original.getSimulationSeconds() > 0);
-        assertEquals(0, desktop.states.getRevision());
 
         desktop.selectRow(2);
         desktop.click(550, 110);
         assertEquals("Loaded valid.save", desktop.panel.getStatus());
-        assertEquals(SimulationEnvironment.SINGLE_PLANET, desktop.loop.getEnvironment());
+        assertEquals(SimulationEnvironment.SINGLE_PLANET, desktop.server.getState().getEnvironment());
     }
 
     @Test
@@ -119,10 +127,10 @@ class SaveLoadPanelTest {
         Path directory = Files.writeString(root.resolve("saves"), "blocked");
         SaveStorage storage = new SaveStorage(directory);
         Desktop desktop = new Desktop(storage);
-        GameState original = desktop.loop.getState();
+        GameState original = desktop.server.getState();
         desktop.click(470, 110);
         assertTrue(desktop.panel.getStatus().startsWith("Could not save"));
-        assertSame(original, desktop.loop.getState());
+        assertSame(original, desktop.server.getState());
         assertEquals("blocked", Files.readString(directory));
 
         Files.delete(directory);
@@ -137,17 +145,18 @@ class SaveLoadPanelTest {
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         for (int i = 10; i < 24; i++) storage.save("flight-" + i + ".save", state);
         Desktop desktop = new Desktop(storage);
-        double originalScale = desktop.loop.getCamera().getWorldScale().getPixelsPerWorldUnit();
+        double originalScale = desktop.camera.getWorldScale().getPixelsPerWorldUnit();
 
         desktop.click(470, 82);
         desktop.step(470, 109, 3);
         desktop.click(470, 109);
         assertEquals("Selected flight-13.save", desktop.panel.getStatus());
-        assertEquals(originalScale, desktop.loop.getCamera().getWorldScale().getPixelsPerWorldUnit());
+        assertEquals(originalScale, desktop.camera.getWorldScale().getPixelsPerWorldUnit());
         desktop.step(470, 24, 0, MouseButton.SECONDARY);
         desktop.step(100, 300, 0, MouseButton.SECONDARY);
-        assertEquals(0, desktop.loop.getPlayerThrust().x);
-        assertEquals(0, desktop.loop.getPlayerThrust().y);
+        desktop.advanceServer();
+        assertEquals(0, desktop.server.getState().getFirstPlayer().spacecraft().physicalBody.getVelocity().x);
+        assertEquals(0, desktop.server.getState().getFirstPlayer().spacecraft().physicalBody.getVelocity().y);
     }
 
     private static String serialized(GameState state) {
@@ -158,24 +167,34 @@ class SaveLoadPanelTest {
 
     private static final class Desktop {
         private final KeyboardState keyboard = new KeyboardState();
-        private final GameStateProvider states = new GameStateProvider(GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM));
-        private final GameLoop loop;
+        private final ServerLoop server;
+        private final ClientLoop loop;
+        private final Camera camera;
         private final Frame frame;
         private final SaveLoadPanel panel;
 
         private Desktop(SaveStorage storage) {
             UIRegistry registry = new UIRegistry();
             RenderableRegistry visuals = new RenderableRegistry();
-            loop = new GameLoop(states, 1, visuals, registry, new PlayerControls(), SUBSTEPS);
-            panel = new SaveLoadPanel(registry, loop, storage);
-            frame = new Frame(visuals, registry, loop.getCamera());
+            InProcessTransport transport = InProcessTransport.listen(TransportOptions.DEFAULT);
+            server = new ServerLoop(GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE), transport, SUBSTEPS);
+            camera = new Camera(visuals, new WorldScale(64));
+            loop = new ClientLoop(transport.connect(), visuals, camera, registry);
+            panel = new SaveLoadPanel(registry, new LocalSaves(server, loop, storage));
+            frame = new Frame(visuals, registry, camera);
+            HandshakeTestSupport.authenticate(server, loop, TICK_SECONDS);
             paint();
         }
 
         private void click(int x, int y) {
             step(x, y, 0, MouseButton.PRIMARY);
+            advanceServer();
             step(x, y, 0);
             paint();
+        }
+
+        private void advanceServer() {
+            server.update(TICK_SECONDS);
         }
 
         private void selectRow(int row) {

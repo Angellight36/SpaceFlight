@@ -137,11 +137,11 @@ class GameStateReplacementTest {
     }
 
     @Test
-    void heldOffCenterThrustAndItsPressAnchorDoNotCarryAcrossLoad() {
+    void heldDifferentialThrustAndItsPressAnchorDoNotCarryAcrossLoad() {
         Desktop desktop = new Desktop(GameInitializer.create(SimulationEnvironment.EMPTY_SPACE));
         MouseInput.Press oldPress = new MouseInput.Press(0, 1, 300, 300);
         desktop.step(secondary(300, oldPress));
-        desktop.step(secondary(400, oldPress));
+        desktop.step(new MouseInput(true, 0, 0, 400, 250, Set.of(MouseButton.SECONDARY), 0, Map.of(MouseButton.SECONDARY, oldPress)));
         assertTrue(desktop.loop.getPlayerThrust().x > 0);
         assertNotEquals(0, desktop.loop.getPlayer().physicalBody.getAngularVelocity());
 

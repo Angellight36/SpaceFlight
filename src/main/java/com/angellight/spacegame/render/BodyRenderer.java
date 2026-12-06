@@ -25,6 +25,7 @@ public final class BodyRenderer implements RenderHandler {
         double centerX = bounds.getPositionView().getXDouble() - cameraX;
         double centerY = bounds.getPositionView().getYDouble() - cameraY;
         CircleRenderer.fill(graphics, centerX, centerY, body.getRadius());
+        PlanetTextureRenderer.draw(graphics, body, centerX, centerY);
         return true;
     }
 }

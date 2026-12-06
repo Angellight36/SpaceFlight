@@ -70,8 +70,9 @@ class InspectionPanelTest {
         assertFalse(scene.inspection.isDetailedForcesEnabled());
         assertTrue(scene.inspection.getForceBreakdown().isEmpty());
 
+        scene.loop.getPlayer().physicalBody.getHeadingRef().setAngle(Math.PI);
         scene.tick(850, 200, -1, MouseButton.PRIMARY);
-        scene.tick(60, 126, 0, MouseButton.PRIMARY);
+        scene.tick(60, 200, 0, MouseButton.PRIMARY);
         assertTrue(scene.loop.getPlayerThrust().x < 0);
         assertFalse(scene.inspection.isDetailedForcesEnabled());
         assertEquals(scale * 1.2, scene.loop.getCamera().getWorldScale().getPixelsPerWorldUnit(), 1e-12);
@@ -85,6 +86,15 @@ class InspectionPanelTest {
 
         private Scene(SimulationEnvironment environment) {
             loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), ui, new PlayerControls(), 10);
+            var bodies = loop.getState().universe.starSystems.get(0).bodies.iterator();
+            bodies.next();
+            var planet = bodies.next();
+            var planetPosition = planet.physicalBody.getPositionRef();
+            var shipBody = loop.getPlayer().physicalBody;
+            double rearSupport = shipBody.getCollider().getGeometry().support(-1, 0);
+            shipBody.setPosition(planetPosition.x + planet.physicalBody.getCollider().getRadius() + rearSupport + 1e-4, planetPosition.y);
+            shipBody.setVelocity(planet.physicalBody.getVelocityRef());
+            shipBody.getHeadingRef().setAngle(0);
             inspection = new EntityInspection(loop::getEntitySnapshots, loop.getPlayerSnapshot().identity(), clock);
             new InspectionPanel(ui, inspection);
             paint();

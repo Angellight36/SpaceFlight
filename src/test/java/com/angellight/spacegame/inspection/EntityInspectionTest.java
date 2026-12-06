@@ -20,6 +20,7 @@ import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.ReferenceFrame;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShipControls;
@@ -51,9 +52,10 @@ class EntityInspectionTest {
                 InspectionSnapshot state = relative(scene);
                 assertSame(observed.physics(), result.physics());
                 assertEquals(reference.identity(), state.reference().orElseThrow().identity());
-                assertDifference(observed.physics().position(), reference.physics().position(), state.position());
-                assertDifference(observed.physics().velocity(), reference.physics().velocity(), state.velocity());
-                assertDifference(observed.physics().acceleration(), reference.physics().acceleration(), state.acceleration());
+                ReferenceFrame.State referenceFrame = ReferenceFrame.capture(reference.physics());
+                assertEquals(referenceFrame.getPos(observed.physics()), state.position());
+                assertEquals(referenceFrame.getVel(observed.physics()), state.velocity());
+                assertEquals(referenceFrame.getAccel(observed.physics()), state.acceleration());
                 assertEquals(observed.identity().id() != reference.identity().id(), result.inspectedOrbit().isPresent());
             }
         }
@@ -86,7 +88,7 @@ class EntityInspectionTest {
             assertTrue(self.inspectedOrbit().isEmpty());
             assertTrue(relative(scene).surfaceSeparation().isEmpty());
             scene.inspection.relativeToNearest();
-            assertEquals(environment != SimulationEnvironment.EMPTY_SPACE, scene.inspection.get().inspectedOrbit().isPresent());
+            assertEquals(environment == SimulationEnvironment.SOLAR_SYSTEM || environment == SimulationEnvironment.SINGLE_PLANET, scene.inspection.get().inspectedOrbit().isPresent());
         }
     }
 
@@ -110,7 +112,7 @@ class EntityInspectionTest {
         assertEquals(0, first.context().update());
         assertNotEquals(initial.position(), relative(scene).position());
         assertSame(next, scene.inspection.get(), "No repeated derivation during multiple paints of the same update");
-        assertEquals(next.physics().position().x() - relative(scene).reference().orElseThrow().physics().position().x(), relative(scene).position().x());
+        assertEquals(ReferenceFrame.capture(relative(scene).reference().orElseThrow().physics()).getPos(next.physics()), relative(scene).position());
     }
 
     @Test
@@ -217,11 +219,6 @@ class EntityInspectionTest {
         throw new AssertionError("Missing " + kind);
     }
 
-    private static void assertDifference(SnapshotVector observed, SnapshotVector reference, SnapshotVector actual) {
-        assertEquals(observed.x() - reference.x(), actual.x());
-        assertEquals(observed.y() - reference.y(), actual.y());
-    }
-
     private static final class MutableSource implements Supplier<List<EntitySnapshot>> {
         private List<EntitySnapshot> values;
         private MutableSource(List<EntitySnapshot> values) { this.values = values; }
@@ -239,7 +236,7 @@ class EntityInspectionTest {
         private SpaceShipView player;
         @Override public SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView ship) {
             player = ship;
-            return new SpaceShipIntent(new Vec2(1, 0.5), new Vec2(0.2, -0.1));
+            return new SpaceShipIntent(0.2, 0.5);
         }
     }
 
@@ -250,8 +247,8 @@ class EntityInspectionTest {
         private final GameLoop loop;
         private final EntityInspection inspection;
         private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(new GameStateProvider(GameInitializer.create(registry.getIdentification(), registry, environment)), 1, visuals, new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
-            inspection = new EntityInspection(loop);
+            loop = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(registry.getIdentification(), registry, environment)), 1, visuals, new UIRegistry(), controls, GameLoop.PHYSICS_SUBSTEPS);
+            inspection = new EntityInspection(loop::getEntitySnapshots, loop.getPlayerSnapshot().identity());
         }
     }
 }

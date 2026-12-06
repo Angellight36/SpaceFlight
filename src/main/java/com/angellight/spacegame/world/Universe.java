@@ -4,7 +4,7 @@ import com.angellight.engine.Registry;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.CircleCollider;
+import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;
@@ -44,8 +44,8 @@ public class Universe implements Identification, Storable<Universe> {
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (StarSystem system : starSystems) {
             for (CelestialBody body : system.bodies) {
-                Vec2 center = body.physicalBody.getPositionRef();
-                CircleCollider collider = body.physicalBody.getCollider();
+                Vec2 center = body.physicalBody.getPosition();
+                Collider collider = body.physicalBody.getCollider();
                 double radius = collider == null ? body.getRadius() : collider.getRadius();
                 double distance = Math.hypot(position.x - center.x, position.y - center.y) - radius;
                 if (nearest == null || distance < nearestDistance) {

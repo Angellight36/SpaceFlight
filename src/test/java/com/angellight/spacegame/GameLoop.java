@@ -35,6 +35,7 @@ import com.angellight.spacegame.ui.InteractiveUIComponent;
 import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
+import com.angellight.spacegame.network.ServerLoop;
 
 /**
  * Engine/client adapter that coordinates desktop input,
@@ -43,7 +44,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 public final class GameLoop implements SimulationLoop {
 
     /** Default physics subdivision for the desktop simulation. */
-    public static final int PHYSICS_SUBSTEPS = 1000;
+    public static final int PHYSICS_SUBSTEPS = ServerLoop.DEFAULT_PHYSICS_SUBSTEPS;
 
     private final GameStateProvider stateProvider;
     private final long localPlayerKey;
@@ -102,7 +103,7 @@ public final class GameLoop implements SimulationLoop {
         publishSnapshots(state);
 
         camera = new Camera(renderables, new WorldScale(state.getEnvironment().getInitialPixelsPerWorldUnit()));
-        inspection = new EntityInspection(this);
+        inspection = new EntityInspection(this::getEntitySnapshots, getPlayerSnapshot().identity());
         InspectionObservation observation = new InspectionObservation(inspection);
         grid = new WorldGrid();
         orbit = new OrbitOverlay(observation);
@@ -228,11 +229,6 @@ public final class GameLoop implements SimulationLoop {
      * Records the local player's intent and requested thrust.
      */
     private void updatePlayerIntent(SpaceShipIntent intent) {
-        Vec2 thrust = intent.getForce();
-
-        playerThrust.x = thrust.x;
-        playerThrust.y = thrust.y;
-
         playerIntents = Map.of(localPlayer.id(), intent);
     }
 
@@ -243,7 +239,12 @@ public final class GameLoop implements SimulationLoop {
     private void advanceSimulation(double secondsPerStep) {
         if (timeAcceleration != 0) {
             simulation.advance(secondsPerStep * timeAcceleration, physicsSubsteps, playerIntents, preparedForces);
+        } else {
+            getPlayer().clearThrust();
         }
+        Vec2 thrust = getPlayer().getThrust();
+        playerThrust.x = thrust.x;
+        playerThrust.y = thrust.y;
     }
 
     /**
@@ -302,7 +303,7 @@ public final class GameLoop implements SimulationLoop {
     }
 
     public CelestialBody getNearestCelestialBody() {
-        return getState().universe.findNearestBody(getPlayer().physicalBody.getPositionRef());
+        return getState().universe.findNearestBody(getPlayer().physicalBody.getPosition());
     }
 
     /**

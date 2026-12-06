@@ -11,6 +11,8 @@ import com.angellight.engine.input.MouseButton;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
+import com.angellight.spacegame.navigation.NavigationReadout;
+import com.angellight.spacegame.navigation.VelocityRepresentation;
 import com.angellight.spacegame.ui.ActionButton;
 import com.angellight.spacegame.ui.Dropdown;
 import com.angellight.spacegame.ui.Label;
@@ -32,11 +34,13 @@ public final class InspectionPanel extends Panel {
     private final EntityInspection inspection;
     private final Dropdown<Choice> observed;
     private final Dropdown<Choice> reference;
+    private final Dropdown<RepresentationChoice> velocityAxes;
     private final ToggleButton details;
     private final NumericSelector rate;
     private final ScrollableText readout = new ScrollableText();
     private final ActionButton copy;
     private ForceBreakdownSnapshot displayed;
+    private NavigationReadout displayedNavigation;
     private List<EntitySnapshot> publication;
     private List<Choice> bodyChoices = List.of();
     private List<Choice> referenceChoices = List.of(AUTOMATIC, UNIVERSE);
@@ -48,7 +52,8 @@ public final class InspectionPanel extends Panel {
         this.inspection = Objects.requireNonNull(inspection, "inspection");
         observed = new Dropdown<>(this::selectObserved, this::closeReference);
         reference = new Dropdown<>(this::selectReference, this::closeObserved);
-        details = new ToggleButton(0, 0, 0, 0, true, "Show force breakdown", this::setDetails);
+        velocityAxes = new Dropdown<>(this::selectVelocityRepresentation, this::closeReference);
+        details = new ToggleButton(0, 0, 0, 0, true, "Show diagnostics", this::setDetails);
         rate = new NumericSelector(0.1, 60, inspection.getDiagnosticRefreshHz(), inspection::setDiagnosticRefreshHz);
         copy = new ActionButton(0, 0, 0, 0, true, "Copy readout", this::copyReadout);
         details.setSelected(inspection.isDetailedForcesEnabled());
@@ -61,6 +66,7 @@ public final class InspectionPanel extends Panel {
         // Popups are drawn and hit above the details area.
         registry.register(observed);
         registry.register(reference);
+        registry.register(velocityAxes);
     }
 
     @Override
@@ -87,17 +93,27 @@ public final class InspectionPanel extends Panel {
             case BODY -> bodyChoice(inspection.getReferenceBody().orElseThrow().id());
         };
         reference.setChoices(referenceChoices, selectedReference);
+        List<RepresentationChoice> representations = new ArrayList<>();
+        RepresentationChoice selectedRepresentation = null;
+        for (VelocityRepresentation representation : VelocityRepresentation.values()) {
+            RepresentationChoice choice = new RepresentationChoice(representation);
+            representations.add(choice);
+            if (representation == inspection.getVelocityRepresentation()) selectedRepresentation = choice;
+        }
+        velocityAxes.setChoices(representations, selectedRepresentation);
         details.setSelected(inspection.isDetailedForcesEnabled());
-        details.setCaption(details.isSelected() ? "Hide force breakdown" : "Show force breakdown");
+        details.setCaption(details.isSelected() ? "Hide diagnostics" : "Show diagnostics");
         rate.setValue(inspection.getDiagnosticRefreshHz());
         if (!details.isSelected()) {
             displayed = null;
             return;
         }
         ForceBreakdownSnapshot current = inspection.getForceBreakdown().orElse(null);
+        NavigationReadout navigation = inspection.getNavigationReadout().orElse(null);
         if (current == null) readout.setText("No observed body in the current publication.");
-        else if (current != displayed) readout.setText(ForceBreakdownText.format(current));
+        else if (current != displayed || !java.util.Objects.equals(navigation, displayedNavigation)) readout.setText(ForceBreakdownText.format(current) + ContactDiagnosticsText.format(inspection.get()) + (navigation == null ? "" : NavigationText.format(navigation)));
         displayed = current;
+        displayedNavigation = navigation;
     }
 
     private Choice bodyChoice(long id) {
@@ -130,6 +146,11 @@ public final class InspectionPanel extends Panel {
 
     private void closeObserved() { observed.close(); }
     private void closeReference() { reference.close(); }
+    private void selectVelocityRepresentation(RepresentationChoice choice) {
+        inspection.setVelocityRepresentation(choice.representation());
+        closeObserved();
+        closeReference();
+    }
 
     private void setDetails(boolean enabled) {
         inspection.setDetailedForcesEnabled(enabled);
@@ -158,6 +179,7 @@ public final class InspectionPanel extends Panel {
     public void cancelPointerInput() {
         publication = null;
         displayed = null;
+        displayedNavigation = null;
         readout.setText("");
         copy.setCaption("Copy readout");
     }
@@ -170,7 +192,10 @@ public final class InspectionPanel extends Panel {
         super.drawScreen(graphics, width, height);
         Label.drawIn(graphics, "Observed body", LEFT + INSET, 18, width() - 2 * INSET, 18);
         Label.drawIn(graphics, "Reference body", LEFT + INSET, 62, width() - 2 * INSET, 18);
-        if (details.isSelected()) Label.drawIn(graphics, "Diagnostic refresh", LEFT + INSET, 156, width() - 2 * INSET, 18);
+        if (details.isSelected()) {
+            Label.drawIn(graphics, "Diagnostic refresh", LEFT + INSET, 156, width() - 2 * INSET, 18);
+            Label.drawIn(graphics, "Velocity display axes", LEFT + INSET, 220, width() - 2 * INSET, 18);
+        }
     }
 
     private void layout() {
@@ -185,6 +210,8 @@ public final class InspectionPanel extends Panel {
         reference.setBounds(x, 80, contentWidth, rowHeight(80));
         observed.layoutPopup(106, viewportHeight);
         reference.layoutPopup(106, viewportHeight);
+        velocityAxes.setBounds(x, 240, contentWidth, rowHeight(240));
+        velocityAxes.layoutPopup(266, viewportHeight);
         details.setPosition(x, 116);
         details.setSize(contentWidth, rowHeight(116));
         details.setVisible(contentWidth > 0 && rowHeight(116) > 0);
@@ -195,7 +222,7 @@ public final class InspectionPanel extends Panel {
         copy.setPosition(x + rateWidth + 8, 176);
         copy.setSize(copyWidth, rowHeight(176));
         copy.setVisible(expanded && copyWidth > 0 && rowHeight(176) > 0);
-        readout.setBounds(x, 208, contentWidth, expanded ? Math.max(0, LEFT + height - INSET - 208) : 0);
+        readout.setBounds(x, 280, contentWidth, expanded ? Math.max(0, LEFT + height - INSET - 280) : 0);
     }
 
     private double rowHeight(int top) {
@@ -204,5 +231,9 @@ public final class InspectionPanel extends Panel {
 
     private record Choice(String label, EntityInspection.ReferenceMode mode, long id) {
         @Override public String toString() { return label; }
+    }
+
+    private record RepresentationChoice(VelocityRepresentation representation) {
+        @Override public String toString() { return representation.displayName(); }
     }
 }

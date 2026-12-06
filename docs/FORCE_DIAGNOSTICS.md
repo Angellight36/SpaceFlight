@@ -35,7 +35,7 @@ acceleration is subtracted separately. The large absolute planetary acceleration
 of both bodies is therefore not confused with its smaller differential effect.
 
 The overview separates central gravity, external gravity, their sum, noncentral
-acceleration including applied forces, and the recorded total before contact.
+acceleration including applied forces, and the recorded total before rigid impulses.
 Propulsion is the force actually prepared for the controlled ship, wherever that
 ship appears in the selection. Other applied force is an aggregate residual
 after subtracting reconstructed gravity and known propulsion. It can include
@@ -152,7 +152,7 @@ acceleration at large coordinates, exact cancellation, radial/tangent/velocity
 projections, Universe/self/coincident/zero-speed cases, sampling-phase alignment,
 immutability, reference-ship propulsion, throttle/invalidation, and paused input.
 Simulation state compares exactly with diagnostics enabled and disabled across
-all three environments. Five hundred numerical comparisons preserve the original
+all four startup environments. Five hundred numerical comparisons preserve the original
 gravity expression's double-bit results. Panel and widget tests exercise
 expansion, selection, diagnostic refresh, scrolling, and input isolation.
 The desktop launcher test verifies that the panel and HUD paint together.
@@ -197,11 +197,12 @@ classes added to the game runtime distribution. Raw logs can be saved under
 
 ## Remaining limitations
 
-Contact normal/friction impulses are not retained by `CollisionSolver`. They are
-explicitly unavailable here; force acceleration is before contact and is not
+Rigid normal and friction impulses are published separately in the
+[collision diagnostics](CONTACT_MODEL.md#collision-diagnostics). Force acceleration
+includes prepared compliant forces and is sampled before rigid response. It is not
 measured from contact-corrected velocity differences. Position correction is not
-converted into a force. No contact producer logging has been introduced solely
-for inspection.
+converted into a force. Contact force measurements are separate from the
+reconstructed gravity rows.
 
 The other-force residual cannot identify unknown individual force generators and
 may contain floating-point addition/subtraction error. Reconstruction assumes

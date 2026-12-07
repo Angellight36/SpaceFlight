@@ -42,13 +42,17 @@ public final class GameSimulation {
     /** Reads active rigid contacts and solved support forces without invoking the compliant solver. */
     public Map<Long, CollisionSnapshot> collisionDiagnostics() { return collisionDiagnosticsEnabled ? rigidCollisions.captureDiagnostics() : Map.of(); }
 
-    /** Returns compatibility work counters; applied rigid impacts are available from {@link #rigidCollisionAdvance()}. */
+    /** Returns legacy-shaped work counters populated from active rigid collision processing. */
     public CollisionSolver.Work collisionWork() {
-        return new CollisionSolver.Work(0, rigidAdvanceResult.impactsApplied(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        RigidCollisionAdvancer.Work work = rigidCollisions.work();
+        return new CollisionSolver.Work(work.trajectoryChecks(), work.impactEvents(), 0, work.integrationSegments(), 0, 0, work.searchLimitHits(), work.constraintIterations(), work.frictionIterations(), 0, 0, 0, 0, 0);
     }
 
     /** Returns impact-search completion for the latest fully completed advance call. */
     public RigidCollisionAdvancer.AdvanceResult rigidCollisionAdvance() { return rigidAdvanceResult; }
+
+    /** Returns active rigid solver searches, constraints, corrections and failures for the latest advance call. */
+    public RigidCollisionAdvancer.Work rigidCollisionWork() { return rigidCollisions.work(); }
 
     /** Advances one caller-sized physics interval; missing player intents mean no thrust. */
     public void step(double seconds, Map<Long, SpaceShipIntent> playerIntents) {
@@ -78,6 +82,7 @@ public final class GameSimulation {
         Map<Long, SpaceShipIntent> commands = Map.copyOf(Objects.requireNonNull(playerIntents, "playerIntents"));
         IdentityHashMap<SpaceShip, SpaceShipIntent> intents = new IdentityHashMap<>();
         for (var command : commands.entrySet()) intents.put(state.getPlayer(command.getKey()).spacecraft(), command.getValue());
+        rigidCollisions.beginWorkWindow();
         int impactsApplied = 0;
         double uncheckedCollisionSeconds = 0;
         RigidCollisionAdvancer.LimitReason limitReason = RigidCollisionAdvancer.LimitReason.NONE;

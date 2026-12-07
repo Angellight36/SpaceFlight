@@ -13,6 +13,17 @@ public final class RigidCollisionDetector {
     private static final int MAX_ITERATIONS = 200000;
     private static final double RELATIVE_DISTANCE_TOLERANCE = 1e-9;
     private static final double NORMAL_SPEED_TOLERANCE = 1e-9;
+    private final RigidCollisionWork work;
+
+    /** Creates a detector whose searches are not included in another solver's workload window. */
+    public RigidCollisionDetector() {
+        this(new RigidCollisionWork());
+    }
+
+    /** Shares active-advancer counters across current-state checks and swept trajectory searches. */
+    RigidCollisionDetector(RigidCollisionWork work) {
+        this.work = Objects.requireNonNull(work, "work");
+    }
 
     /** Describes the contact at the beginning of the query or at the first predicted impact. */
     public enum Kind { OVERLAPPING, APPROACHING, TOUCHING, SEPARATING }
@@ -83,7 +94,8 @@ public final class RigidCollisionDetector {
                     continue;
                 }
                 double limit = earliest.isEmpty() ? duration : Math.min(duration, earliestTime + timeTolerance);
-                Contact contact = searchImpact(a, trajectories[i], b, trajectories[j], limit);
+                work.trajectoryCheck();
+                Contact contact = searchImpact(a, trajectories[i], b, trajectories[j], limit, work);
                 if (contact == null || contact.kind() != Kind.APPROACHING) {
                     continue;
                 }
@@ -136,9 +148,10 @@ public final class RigidCollisionDetector {
                     continue;
                 }
                 double limit = earliest == null ? duration : earliest.time();
+                work.trajectoryCheck();
                 Contact contact = impactsOnly
-                        ? searchImpact(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit)
-                        : search(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit);
+                        ? searchImpact(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit, work)
+                        : search(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit, work);
                 if (contact != null && (!impactsOnly || contact.kind() == Kind.APPROACHING) && (earliest == null || contact.time() < earliest.time())) {
                     earliest = contact;
                 }
@@ -172,6 +185,7 @@ public final class RigidCollisionDetector {
                 }
                 PhysicalBody a = registry.bodies.get(i);
                 PhysicalBody b = registry.bodies.get(j);
+                work.trajectoryCheck();
                 MotionTrajectory.State stateA = trajectories[i].at(0);
                 MotionTrajectory.State stateB = trajectories[j].at(0);
                 double tolerance = distanceTolerance(a, stateA, b, stateB);
@@ -206,7 +220,8 @@ public final class RigidCollisionDetector {
         if (!active(a) || !active(b)) {
             return Optional.empty();
         }
-        return Optional.ofNullable(search(a, trajectoryA, b, trajectoryB, duration));
+        work.trajectoryCheck();
+        return Optional.ofNullable(search(a, trajectoryA, b, trajectoryB, duration, work));
     }
 
     /** Checks the undeformed collider's eligibility without changing its material or contact cuts. */
@@ -227,15 +242,15 @@ public final class RigidCollisionDetector {
      * A small spatial tolerance catches grazing contacts; exhaustion is reported rather than
      * silently treating an unresolved query as collision-free.
      */
-    private static Contact search(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration) {
-        return searchFrom(a, ta, b, tb, 0, duration);
+    private static Contact search(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration, RigidCollisionWork work) {
+        return searchFrom(a, ta, b, tb, 0, duration, work);
     }
 
     /** Skips an initial non-closing contact only after its trajectory has clearly separated. */
-    private static Contact searchImpact(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration) {
+    private static Contact searchImpact(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration, RigidCollisionWork work) {
         double startTime = 0;
         for (int attempt = 0; attempt < 8 && startTime < duration; attempt++) {
-            Contact contact = searchFrom(a, ta, b, tb, startTime, duration);
+            Contact contact = searchFrom(a, ta, b, tb, startTime, duration, work);
             if (contact == null || contact.kind() == Kind.APPROACHING) {
                 return contact;
             }
@@ -284,7 +299,7 @@ public final class RigidCollisionDetector {
     }
 
     /** Conservatively advances a pair query beginning at an elapsed time within the trajectory. */
-    private static Contact searchFrom(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double startTime, double duration) {
+    private static Contact searchFrom(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double startTime, double duration, RigidCollisionWork work) {
         MotionTrajectory.State startA = ta.at(startTime);
         MotionTrajectory.State startB = tb.at(startTime);
         MotionTrajectory.State endA = ta.at(duration);
@@ -311,6 +326,7 @@ public final class RigidCollisionDetector {
         }
         double time = startTime;
         for (int i = 0; i < MAX_ITERATIONS; i++) {
+            work.sweepIteration();
             Contact contact = sample(a, ta.at(time), b, tb.at(time), time, tolerance);
             if (contact.separation() <= tolerance) {
                 return contact;
@@ -321,10 +337,12 @@ public final class RigidCollisionDetector {
             double step = contact.separation() / speed;
             double next = Math.min(duration, time + step);
             if (next <= time) {
+                work.searchLimitHit();
                 throw new SearchLimitException("Collision query cannot make numerical progress at t=" + time);
             }
             time = next;
         }
+        work.searchLimitHit();
         throw new SearchLimitException("Collision query did not converge within its search budget at t=" + time);
     }
 

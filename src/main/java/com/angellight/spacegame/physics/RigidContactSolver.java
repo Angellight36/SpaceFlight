@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.snapshot.CollisionSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotVector;
@@ -19,18 +20,26 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 final class RigidContactSolver {
     private static final int MAX_POSITION_ITERATIONS = 128;
     private static final int MAX_CONSTRAINT_ITERATIONS = 1024;
-    private static final double POSITION_RELAXATION = 0.4;
+    private static final double POSITION_RELAXATION = 0.8;
+    // Over-relaxes the coupled pose solve to avoid slow alternating corrections between opposed contacts.
+    private static final double POSITION_SOLVER_RELAXATION = 1.4;
     private static final double CONSTRAINT_RELAXATION = 1.9;
     private static final double FRICTION_RELAXATION = 0.8;
     private static final double NORMAL_SPEED_TOLERANCE = 1e-9;
     private static final double STATIC_SPEED_TOLERANCE = 0.05;
     private static final double ACCELERATION_TOLERANCE = 1e-10;
-    private final RigidCollisionDetector detector = new RigidCollisionDetector();
+    private final RigidCollisionWork work;
+    private final RigidCollisionDetector detector;
     private Map<RigidCollisionDetector.BodyPair, Vec2> latestSupportForces = Map.of();
+
+    RigidContactSolver(RigidCollisionWork work) {
+        this.work = Objects.requireNonNull(work, "work");
+        detector = new RigidCollisionDetector(work);
+    }
 
     /** Captures current rigid contacts and the support force solved in the latest trajectory segment. */
     Map<Long, CollisionSnapshot> captureDiagnostics(PhysicsRegistry registry) {
-        List<RigidCollisionDetector.Contact> contacts = detector.contactsAtCurrentState(registry);
+        List<RigidCollisionDetector.Contact> contacts = new RigidCollisionDetector().contactsAtCurrentState(registry);
         Map<Long, List<CollisionSnapshot.Contact>> contactsByBody = new HashMap<>();
         for (RigidCollisionDetector.Contact contact : contacts) {
             Vec2 forceOnB = latestSupportForces.get(new RigidCollisionDetector.BodyPair(contact.a(), contact.b()));
@@ -150,7 +159,7 @@ final class RigidContactSolver {
     }
 
     /** Applies non-restitution normal correction and bounded static impulses to established contacts. */
-    private static void applyVelocityConstraints(PhysicsRegistry registry, List<RigidCollisionDetector.Contact> contacts, List<ConstraintRow> supportRows, double segmentDuration) {
+    private void applyVelocityConstraints(PhysicsRegistry registry, List<RigidCollisionDetector.Contact> contacts, List<ConstraintRow> supportRows, double segmentDuration) {
         List<ConstraintRow> rows = new ArrayList<>();
         for (RigidCollisionDetector.Contact contact : contacts) {
             ConstraintRow support = normalRowFor(supportRows, contact);
@@ -181,10 +190,14 @@ final class RigidContactSolver {
     }
 
     /** Solves unilateral normal and Coulomb-bounded near-zero-slip velocity constraints. */
-    private static void solveVelocities(List<ConstraintRow> rows) {
+    private void solveVelocities(List<ConstraintRow> rows) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
         for (int iteration = 0; iteration < MAX_CONSTRAINT_ITERATIONS; iteration++) {
+            work.constraintIteration();
+            if (hasFrictionRows(rows)) {
+                work.frictionIteration();
+            }
             for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
                 ConstraintRow row = rows.get(rowIndex);
                 double diagonal = matrix[rowIndex][rowIndex];
@@ -210,8 +223,19 @@ final class RigidContactSolver {
         }
         double residual = maximumVelocityViolation(rows, matrix);
         if (residual > NORMAL_SPEED_TOLERANCE * 8) {
+            work.convergenceFailure();
             throw new ContactResolutionException("Persistent contact velocity constraints did not converge; residual=" + residual);
         }
+    }
+
+    /** Returns whether one of the contact rows has a Coulomb tangent constraint. */
+    private static boolean hasFrictionRows(List<ConstraintRow> rows) {
+        for (ConstraintRow row : rows) {
+            if (row.normalPartner() != null || row.tangentPartner() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Measures contact complementarity while allowing an impulse at the friction bound to initiate slip. */
@@ -266,53 +290,161 @@ final class RigidContactSolver {
         commitMotionsParentFirst(motions);
     }
 
-    /** Projects deep overlap out in small non-energy-producing translations, iterating all pairs. */
+    /** Projects deep overlap through center translation and rotation without altering velocity. */
     private void correctOverlaps(PhysicsRegistry registry, Set<RigidCollisionDetector.BodyPair> persistentPairs) {
         for (int iteration = 0; iteration < MAX_POSITION_ITERATIONS; iteration++) {
             List<RigidCollisionDetector.Contact> contacts = detector.contactsAtCurrentState(registry);
-            IdentityHashMap<PhysicalBody, Vec2> positions = new IdentityHashMap<>();
-            for (PhysicalBody body : registry.bodies) {
-                positions.put(body, body.getPosition());
-            }
-            boolean moved = false;
+            List<ConstraintRow> rows = new ArrayList<>();
+            List<Double> tolerances = new ArrayList<>();
             for (RigidCollisionDetector.Contact contact : contacts) {
                 double tolerance = detector.spatialTolerance(contact.a(), contact.b());
-                double penetration = -contact.separation() - 0.1 * tolerance;
+                double penetration = -contact.separation() - tolerance;
                 if (penetration <= 0) {
                     continue;
                 }
                 persistentPairs.add(pair(contact));
-                double inverseMassA = 1 / contact.a().getMass();
-                double inverseMassB = 1 / contact.b().getMass();
-                double inverseMassSum = inverseMassA + inverseMassB;
-                if (!Double.isFinite(inverseMassSum) || inverseMassSum <= 0) {
-                    throw new ContactResolutionException("Overlapping contact has no finite translational mass");
-                }
-                double correction = POSITION_RELAXATION * penetration;
-                Vec2 positionA = positions.get(contact.a());
-                Vec2 positionB = positions.get(contact.b());
-                positionA.x -= contact.normalX() * correction * inverseMassA / inverseMassSum;
-                positionA.y -= contact.normalY() * correction * inverseMassA / inverseMassSum;
-                positionB.x += contact.normalX() * correction * inverseMassB / inverseMassSum;
-                positionB.y += contact.normalY() * correction * inverseMassB / inverseMassSum;
-                moved = true;
+                rows.add(new ConstraintRow(contact, contact.normalX(), contact.normalY(), -POSITION_RELAXATION * penetration));
+                tolerances.add(tolerance * 0.1);
             }
-            if (!moved) {
+            if (rows.isEmpty()) {
                 return;
             }
-            commitPositionsParentFirst(registry, positions);
+
+            solveOverlapRows(rows, inverseMassMatrix(rows), tolerances);
+            IdentityHashMap<PhysicalBody, Vec2> currentPositions = new IdentityHashMap<>();
+            IdentityHashMap<PhysicalBody, Vec2> correctedPositions = new IdentityHashMap<>();
+            IdentityHashMap<PhysicalBody, Double> correctedHeadings = new IdentityHashMap<>();
+            for (PhysicalBody body : registry.bodies) {
+                Vec2 position = body.getPosition();
+                currentPositions.put(body, position);
+                correctedPositions.put(body, new Vec2(position));
+                correctedHeadings.put(body, body.getHeading().getTheta());
+            }
+            for (ConstraintRow row : rows) {
+                double correctionImpulse = row.lambda();
+                if (correctionImpulse <= 0) {
+                    continue;
+                }
+                RigidCollisionDetector.Contact contact = row.contact();
+                PhysicalBody bodyA = contact.a();
+                PhysicalBody bodyB = contact.b();
+                double inverseMassA = 1 / bodyA.getMass();
+                double inverseMassB = 1 / bodyB.getMass();
+                double inverseInertiaA = 1 / bodyA.getMomentOfInertia();
+                double inverseInertiaB = 1 / bodyB.getMomentOfInertia();
+                Vec2 currentA = currentPositions.get(bodyA);
+                Vec2 currentB = currentPositions.get(bodyB);
+                double armAX = contact.pointX() - currentA.x;
+                double armAY = contact.pointY() - currentA.y;
+                double armBX = contact.pointX() - currentB.x;
+                double armBY = contact.pointY() - currentB.y;
+                double angularArmA = armAX * row.axisY() - armAY * row.axisX();
+                double angularArmB = armBX * row.axisY() - armBY * row.axisX();
+                Vec2 positionA = correctedPositions.get(bodyA);
+                Vec2 positionB = correctedPositions.get(bodyB);
+                positionA.x -= row.axisX() * correctionImpulse * inverseMassA;
+                positionA.y -= row.axisY() * correctionImpulse * inverseMassA;
+                positionB.x += row.axisX() * correctionImpulse * inverseMassB;
+                positionB.y += row.axisY() * correctionImpulse * inverseMassB;
+                correctedHeadings.put(bodyA, correctedHeadings.get(bodyA) - angularArmA * correctionImpulse * inverseInertiaA);
+                correctedHeadings.put(bodyB, correctedHeadings.get(bodyB) + angularArmB * correctionImpulse * inverseInertiaB);
+                work.overlapCorrection();
+            }
+            commitPosesParentFirst(registry, correctedPositions, correctedHeadings);
         }
 
         for (RigidCollisionDetector.Contact contact : detector.contactsAtCurrentState(registry)) {
             double tolerance = detector.spatialTolerance(contact.a(), contact.b());
             if (contact.separation() < -8 * tolerance) {
-                throw new ContactResolutionException("Overlapping contact correction did not converge for pair " + contact.a().getID() + "/" + contact.b().getID() + "; separation=" + contact.separation() + "; tolerance=" + tolerance);
+                work.convergenceFailure();
+                throw new ContactResolutionException("Overlapping contact correction did not converge for pair " + contact.a().getID() + "/" + contact.b().getID() + "; separation=" + contact.separation() + "; tolerance=" + tolerance + "; " + describeBody(contact.a()) + "; " + describeBody(contact.b()) + "; overlaps=" + describeOverlaps(detector.contactsAtCurrentState(registry)));
             }
         }
     }
 
-    /** Captures and commits world positions parent-first so frame changes do not displace other bodies. */
-    private static void commitPositionsParentFirst(PhysicsRegistry registry, IdentityHashMap<PhysicalBody, Vec2> positions) {
+    /** Solves coupled unilateral pose corrections so one body can move out of conflicting contacts. */
+    private void solveOverlapRows(List<ConstraintRow> rows, double[][] matrix, List<Double> tolerances) {
+        for (int iteration = 0; iteration < MAX_POSITION_ITERATIONS; iteration++) {
+            for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+                ConstraintRow row = rows.get(rowIndex);
+                double diagonal = matrix[rowIndex][rowIndex];
+                if (!Double.isFinite(diagonal) || diagonal <= 0) {
+                    work.convergenceFailure();
+                    throw new ContactResolutionException("Overlapping contact has no finite effective mass");
+                }
+                double residual = row.baseValue();
+                for (int otherIndex = 0; otherIndex < rows.size(); otherIndex++) {
+                    residual += matrix[rowIndex][otherIndex] * rows.get(otherIndex).lambda();
+                }
+                if (!Double.isFinite(residual)) {
+                    work.convergenceFailure();
+                    throw new ContactResolutionException("Overlapping contact correction produced a non-finite residual");
+                }
+                double next = Math.max(0, row.lambda() - POSITION_SOLVER_RELAXATION * residual / diagonal);
+                if (!Double.isFinite(next)) {
+                    work.convergenceFailure();
+                    throw new ContactResolutionException("Overlapping contact correction produced a non-finite pose change");
+                }
+                row.setLambda(next);
+            }
+            if (maximumOverlapCorrectionViolation(rows, matrix, tolerances) == 0) {
+                return;
+            }
+        }
+        work.convergenceFailure();
+        throw new ContactResolutionException("Coupled overlapping-contact correction did not converge; residual=" + maximumOverlapCorrectionViolation(rows, matrix, tolerances));
+    }
+
+    /** Checks all coupled pose constraints against their scale-aware positional tolerances. */
+    private static double maximumOverlapCorrectionViolation(List<ConstraintRow> rows, double[][] matrix, List<Double> tolerances) {
+        double maximum = 0;
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            ConstraintRow row = rows.get(rowIndex);
+            double residual = row.baseValue();
+            for (int otherIndex = 0; otherIndex < rows.size(); otherIndex++) {
+                residual += matrix[rowIndex][otherIndex] * rows.get(otherIndex).lambda();
+            }
+            if (!Double.isFinite(residual)) {
+                return Double.POSITIVE_INFINITY;
+            }
+            double violation = row.lambda() > 0 ? Math.abs(residual) : Math.max(0, -residual);
+            if (!Double.isFinite(violation)) {
+                return Double.POSITIVE_INFINITY;
+            }
+            double threshold = tolerances.get(rowIndex);
+            if (violation > threshold) {
+                maximum = Math.max(maximum, violation - threshold);
+            }
+        }
+        return maximum;
+    }
+
+    /** Summarizes a body's inertial state and owning frame for a rare solver convergence report. */
+    private static String describeBody(PhysicalBody body) {
+        Vec2 position = body.getPosition();
+        Vec2 velocity = body.getVelocity();
+        return "body " + body.getID() + "[mass=" + body.getMass() + ", frame=" + body.getReferenceFrame().getOwnerID() + ", position=" + position + ", velocity=" + velocity + ", heading=" + body.getHeading().getTheta() + ", angularVelocity=" + body.getAngularVelocity() + "]";
+    }
+
+    /** Lists simultaneous overlap constraints that may be geometrically incompatible. */
+    private static String describeOverlaps(List<RigidCollisionDetector.Contact> contacts) {
+        StringBuilder description = new StringBuilder("[");
+        boolean first = true;
+        for (RigidCollisionDetector.Contact contact : contacts) {
+            if (contact.separation() >= 0) {
+                continue;
+            }
+            if (!first) {
+                description.append(", ");
+            }
+            first = false;
+            description.append(contact.a().getID()).append('/').append(contact.b().getID()).append(" separation=").append(contact.separation());
+        }
+        return description.append(']').toString();
+    }
+
+    /** Captures and commits corrected world poses parent-first so frame changes do not displace bodies. */
+    private static void commitPosesParentFirst(PhysicsRegistry registry, IdentityHashMap<PhysicalBody, Vec2> positions, IdentityHashMap<PhysicalBody, Double> headings) {
         List<PhysicalBody> bodies = new ArrayList<>();
         for (PhysicalBody body : registry.bodies) {
             bodies.add(body);
@@ -321,6 +453,9 @@ final class RigidContactSolver {
         for (PhysicalBody body : bodies) {
             Vec2 position = positions.get(body);
             body.setPosition(position.x, position.y);
+            Angle2D heading = new Angle2D();
+            heading.setAngle(headings.get(body));
+            body.setHeading(heading);
         }
     }
 
@@ -386,10 +521,14 @@ final class RigidContactSolver {
     }
 
     /** Solves unilateral normal and Coulomb-bounded tangent support with projected Gauss-Seidel iterations. */
-    private static void solveForces(List<ConstraintRow> rows) {
+    private void solveForces(List<ConstraintRow> rows) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
         for (int iteration = 0; iteration < MAX_CONSTRAINT_ITERATIONS; iteration++) {
+            work.constraintIteration();
+            if (hasFrictionRows(rows)) {
+                work.frictionIteration();
+            }
             for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
                 ConstraintRow row = rows.get(rowIndex);
                 double diagonal = matrix[rowIndex][rowIndex];
@@ -415,6 +554,7 @@ final class RigidContactSolver {
                 break;
             }
             if (iteration == MAX_CONSTRAINT_ITERATIONS - 1) {
+                work.convergenceFailure();
                 throw new ContactResolutionException("Persistent contact force constraints did not converge; residual=" + maximumAccelerationViolation(rows, matrix));
             }
         }

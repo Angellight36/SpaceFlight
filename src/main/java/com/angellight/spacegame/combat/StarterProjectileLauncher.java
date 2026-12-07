@@ -3,7 +3,13 @@ package com.angellight.spacegame.combat;
 import java.util.Objects;
 
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.Collider;
+import com.angellight.spacegame.physics.MotionTrajectory;
+import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.RigidCollisionDetector;
 import com.angellight.spacegame.ship.SpaceShip;
 
 /** Server-side fixed-mount starter weapon; ammunition storage and energy are not simulated yet. */
@@ -19,7 +25,7 @@ public final class StarterProjectileLauncher {
 
     private StarterProjectileLauncher() { }
 
-    /** Creates a body just outside the ship's true forward support, applies its muzzle impulse and equal recoil. */
+    /** Creates a projectile only if its muzzle is clear, then applies its equal-and-opposite recoil. */
     public static Projectile fire(GameState state, SpaceShip ship) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(ship, "ship");
@@ -40,6 +46,12 @@ public final class StarterProjectileLauncher {
         Vec2 inheritedPointVelocity = new Vec2(shipVelocity.x - angularVelocity * mount.y, shipVelocity.y + angularVelocity * mount.x);
         Vec2 muzzleVelocity = new Vec2(direction.x * MUZZLE_SPEED_METERS_PER_SECOND, direction.y * MUZZLE_SPEED_METERS_PER_SECOND);
 
+        PhysicalBody probe = muzzleProbe(launchPosition);
+        MuzzleObstruction obstruction = muzzleObstruction(state, probe);
+        if (obstruction != null) {
+            throw new IllegalStateException("Projectile muzzle overlaps physical body #" + obstruction.body().getID() + " by " + obstruction.penetrationMeters() + " m");
+        }
+
         Projectile projectile = new Projectile(state.identification, state.physics, PROJECTILE_MASS_KILOGRAMS, PROJECTILE_RADIUS_METERS);
         projectile.getPhysicalBody().setPosition(launchPosition);
         projectile.getPhysicalBody().setHeading(directionAngle);
@@ -51,4 +63,46 @@ public final class StarterProjectileLauncher {
         state.registerProjectile(projectile);
         return projectile;
     }
+
+    /** Builds the exact circular projectile volume for a read-only muzzle clearance query. */
+    private static PhysicalBody muzzleProbe(Vec2 launchPosition) {
+        IDGenerator probeIdentification = new IDGenerator();
+        PhysicalBody probe = new PhysicalBody(probeIdentification, PROJECTILE_MASS_KILOGRAMS);
+        probe.setCollider(new Collider(new Circle(PROJECTILE_RADIUS_METERS)));
+        probe.setMassGeometry(new Circle(PROJECTILE_RADIUS_METERS));
+        probe.setPosition(launchPosition);
+        return probe;
+    }
+
+    /** Finds the first currently overlapping collider along the proposed launch origin. */
+    private static MuzzleObstruction muzzleObstruction(GameState state, PhysicalBody probe) {
+        RigidCollisionDetector detector = new RigidCollisionDetector();
+        MotionTrajectory probeTrajectory = MotionTrajectory.capture(probe);
+        for (PhysicalBody body : state.physics.bodies) {
+            if (body.getCollider() == null || body.getCollider().isFailed()) {
+                continue;
+            }
+            if (isActiveProjectile(state, body)) {
+                continue;
+            }
+            var contact = detector.query(probe, probeTrajectory, body, MotionTrajectory.capture(body), 0);
+            if (contact.isPresent() && contact.orElseThrow().kind() == RigidCollisionDetector.Kind.OVERLAPPING) {
+                return new MuzzleObstruction(body, -contact.orElseThrow().separation());
+            }
+        }
+        return null;
+    }
+
+    /** Allows multiple launched rounds to share the weapon's instantaneous muzzle volume. */
+    private static boolean isActiveProjectile(GameState state, PhysicalBody body) {
+        for (Projectile projectile : state.projectiles) {
+            if (projectile.getPhysicalBody() == body) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Names the first overlapping rigid body and the penetration depth at the proposed muzzle. */
+    private record MuzzleObstruction(PhysicalBody body, double penetrationMeters) { }
 }

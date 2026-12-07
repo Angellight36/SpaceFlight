@@ -240,8 +240,8 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             return;
         }
         lastSlowPhysicsWarning = now;
-        var work = simulation.collisionWork();
-        LOGGER.log(System.Logger.Level.WARNING, "Slow physics: {0} ms for {1} ms tick budget; {2} subdivisions, {3} bodies, {4} trajectory checks, {5} accepted/{6} rejected trials, {7} sweep continuations", elapsedNanos / 1e6, tickSeconds * 1000, substeps, getState().physics.bodies.size(), work.trajectoryChecks(), work.numericalSegments(), work.rejectedSegments(), work.sweepLimitHits());
+        var work = simulation.rigidCollisionWork();
+        LOGGER.log(System.Logger.Level.WARNING, "Slow physics: {0} ms for {1} ms tick budget; {2} subdivisions, {3} bodies, {4} collision trajectory checks, {5} sweep iterations, {6} impact events, {7} constraint iterations ({8} friction), {9} overlap corrections, {10} convergence failures, {11} search limits, {12} integration segments", elapsedNanos / 1e6, tickSeconds * 1000, substeps, getState().physics.bodies.size(), work.trajectoryChecks(), work.sweepIterations(), work.impactEvents(), work.constraintIterations(), work.frictionIterations(), work.overlapCorrections(), work.convergenceFailures(), work.searchLimitHits(), work.integrationSegments());
     }
 
     /** Handles connection events immediately and appends messages without reordering them. */

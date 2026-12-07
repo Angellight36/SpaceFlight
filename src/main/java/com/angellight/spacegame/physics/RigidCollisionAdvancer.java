@@ -12,9 +12,10 @@ public final class RigidCollisionAdvancer {
     private static final int MAX_CONTACT_EVENTS_PER_INTERVAL = 4096;
 
     private final PhysicsRegistry physics;
-    private final RigidCollisionDetector detector = new RigidCollisionDetector();
+    private final RigidCollisionWork work = new RigidCollisionWork();
+    private final RigidCollisionDetector detector;
     private final RigidCollisionResponse response = new RigidCollisionResponse();
-    private final RigidContactSolver contactSolver = new RigidContactSolver();
+    private final RigidContactSolver contactSolver;
     private final Set<RigidCollisionDetector.BodyPair> persistentPairs = new HashSet<>();
 
     /** Legacy completion metadata; this advancer either completes or throws before skipping a candidate. */
@@ -23,9 +24,25 @@ public final class RigidCollisionAdvancer {
     /** Outcome for one fully advanced interval; completed intervals report no unchecked collision time. */
     public record AdvanceResult(int impactsApplied, LimitReason limitReason, double uncheckedCollisionSeconds) { }
 
+    /** Work performed by the active rigid solver during one outer simulation update. */
+    public record Work(long trajectoryChecks, long sweepIterations, long impactEvents, long constraintIterations, long frictionIterations, long overlapCorrections, long convergenceFailures, long searchLimitHits, long integrationSegments) { }
+
     /** Creates an event advancer for one authoritative physical registry. */
     public RigidCollisionAdvancer(PhysicsRegistry physics) {
         this.physics = Objects.requireNonNull(physics, "physics");
+        detector = new RigidCollisionDetector(work);
+        contactSolver = new RigidContactSolver(work);
+    }
+
+    /** Starts a fresh telemetry window before the caller advances one authoritative outer update. */
+    public void beginWorkWindow() {
+        work.reset();
+    }
+
+    /** Returns active rigid-collision cost and resolution counts for the current telemetry window. */
+    public Work work() {
+        RigidCollisionWork.Snapshot snapshot = work.snapshot();
+        return new Work(snapshot.trajectoryChecks(), snapshot.sweepIterations(), snapshot.impactEvents(), snapshot.constraintIterations(), snapshot.frictionIterations(), snapshot.overlapCorrections(), snapshot.convergenceFailures(), snapshot.searchLimitHits(), snapshot.integrationSegments());
     }
 
     /** Captures active rigid contacts and the last solved support forces for authoritative snapshots. */
@@ -78,11 +95,13 @@ public final class RigidCollisionAdvancer {
                     if (remaining - stepTime == remaining) {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
+                    work.integrationSegment();
                     physics.advancePrepared(stepTime, false);
                     remaining -= stepTime;
                     continue;
                 }
                 if (next.isEmpty()) {
+                    work.integrationSegment();
                     physics.advancePrepared(remaining, false);
                     remaining = 0;
                     continue;
@@ -101,6 +120,7 @@ public final class RigidCollisionAdvancer {
                     if (remaining - stepTime == remaining) {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
+                    work.integrationSegment();
                     physics.advancePrepared(stepTime, false);
                     remaining -= stepTime;
                     ignoredPairs.clear();
@@ -114,6 +134,7 @@ public final class RigidCollisionAdvancer {
                     persistentPairs.add(pair);
                     if (results.get(index).applied()) {
                         impacts++;
+                        work.impactEvent();
                     } else {
                         ignoredPairs.add(pair);
                     }

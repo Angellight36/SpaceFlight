@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.angellight.engine.geometry.PositionView;
 
-/** Checks deterministic body-local texture marks at orbital and surface zooms. */
+/** Checks deterministic heading-locked planet bands at orbital and surface zooms. */
 class PlanetTextureRendererTest {
     @Test
     void textureIsStableAtLargeCoordinatesAndRotatesWithTheBody() {
@@ -27,8 +27,10 @@ class PlanetTextureRendererTest {
         assertArrayEquals(pixels(first), pixels(distant));
         int rotationDifferences = differentPixels(rotateQuarterTurnCounterclockwise(pixels(rotationBase), rotationBase.getWidth()), pixels(rotated));
         assertTrue(rotationDifferences < rotationBase.getWidth() * rotationBase.getWidth() / 100,
-                "Surface marks must rotate with the planet's body-local orientation; differing pixels=" + rotationDifferences);
+                "Surface bands must rotate with the planet's body-local heading; differing pixels=" + rotationDifferences);
         assertTrue(countSurfaceMarks(first) > 0);
+        assertTrue(countStrongBandPixels(rotationBase) > 1_000,
+                "Planet bands must be broad and high-contrast enough to read as surface texture");
     }
 
     @Test
@@ -64,6 +66,19 @@ class PlanetTextureRendererTest {
             for (int x = 0; x < image.getWidth(); x++) {
                 int pixel = image.getRGB(x, y);
                 if (pixel != Color.BLACK.getRGB() && pixel != Color.BLUE.getRGB()) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static int countStrongBandPixels(BufferedImage image) {
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                Color pixel = new Color(image.getRGB(x, y));
+                if (pixel.getRed() > 100 || pixel.getGreen() > 100 || pixel.getBlue() < 160) {
                     count++;
                 }
             }

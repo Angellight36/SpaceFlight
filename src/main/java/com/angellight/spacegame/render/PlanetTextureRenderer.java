@@ -7,7 +7,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.AffineTransform;
 
-/** Draws deterministic, zoom-adaptive surface marks without storing a full-resolution texture. */
+/** Draws deterministic, body-locked surface bands and details without storing a full-resolution texture. */
 public final class PlanetTextureRenderer {
     private static final int MAX_VISIBLE_CELLS_PER_LEVEL = 12_000;
     private static final int MAX_VISIBLE_CELLS_PER_DRAW = 128;
@@ -23,7 +23,7 @@ public final class PlanetTextureRenderer {
         AffineTransform transform = graphics.getTransform();
         double pixelsPerWorldUnit = Math.hypot(transform.getScaleX(), transform.getShearY());
         double screenRadius = body.getRadius() * pixelsPerWorldUnit;
-        if (!Double.isFinite(screenRadius) || screenRadius < 18) {
+        if (!Double.isFinite(screenRadius) || screenRadius < 3) {
             return;
         }
 
@@ -37,24 +37,43 @@ public final class PlanetTextureRenderer {
             texture.rotate(orientation, centerX, centerY);
             Color[] palette = palette(body.getColor());
 
-            int maxLevel = Math.max(0, Math.min(27, (int) Math.floor(Math.log(screenRadius / 8) / Math.log(2)) - 3));
-            int minLevel = 0;
-            double largestFeaturePixels = screenRadius * 0.78 / 8;
-            while (largestFeaturePixels > MAX_FEATURE_WIDTH_PIXELS && minLevel < maxLevel) {
-                largestFeaturePixels /= 2;
-                minLevel++;
-            }
-            long remainingCells = MAX_VISIBLE_CELLS_PER_DRAW;
-            for (int level = minLevel; level <= maxLevel; level++) {
-                long visited = drawLevel(texture, body, centerX, centerY, radius, screenRadius, localBounds, level, palette, remainingCells);
-                if (visited < 0) {
-                    break;
+            if (screenRadius >= 18) {
+                int maxLevel = Math.max(0, Math.min(27, (int) Math.floor(Math.log(screenRadius / 8) / Math.log(2)) - 3));
+                int minLevel = 0;
+                double largestFeaturePixels = screenRadius * 0.78 / 8;
+                while (largestFeaturePixels > MAX_FEATURE_WIDTH_PIXELS && minLevel < maxLevel) {
+                    largestFeaturePixels /= 2;
+                    minLevel++;
                 }
-                remainingCells -= visited;
+                long remainingCells = MAX_VISIBLE_CELLS_PER_DRAW;
+                for (int level = minLevel; level <= maxLevel; level++) {
+                    long visited = drawLevel(texture, body, centerX, centerY, radius, screenRadius, localBounds, level, palette, remainingCells);
+                    if (visited < 0) {
+                        break;
+                    }
+                    remainingCells -= visited;
+                }
+                drawGroundMarks(texture, body, centerX, centerY, radius, pixelsPerWorldUnit);
             }
-            drawGroundMarks(texture, body, centerX, centerY, radius, pixelsPerWorldUnit);
+            drawMajorBands(texture, body.getColor(), centerX, centerY, radius);
         } finally {
             texture.dispose();
+        }
+    }
+
+    /** Draws broad, asymmetric latitude bands in local coordinates so body heading visibly rotates them. */
+    private static void drawMajorBands(Graphics2D graphics, Color base, double centerX, double centerY, double radius) {
+        Color light = blend(base, Color.WHITE, 0.74, 242);
+        Color dark = blend(base, Color.BLACK, 0.66, 242);
+        Color middle = blend(base, Color.WHITE, 0.42, 235);
+        double[] offsets = {-0.77, -0.49, -0.16, 0.20, 0.51, 0.79};
+        double[] heights = {0.13, 0.17, 0.22, 0.12, 0.19, 0.10};
+        Color[] bands = {light, dark, middle, dark, light, dark};
+        for (int index = 0; index < offsets.length; index++) {
+            double y = centerY + offsets[index] * radius;
+            double height = heights[index] * radius;
+            graphics.setColor(bands[index]);
+            graphics.fill(new Rectangle2D.Double(centerX - radius * 1.2, y - height / 2, radius * 2.4, height));
         }
     }
 

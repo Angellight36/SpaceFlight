@@ -22,7 +22,7 @@ class GameLoopSeparationTest {
     private static final MouseInput NO_MOUSE = new MouseInput(false, 0, 0, Set.of());
 
     @Test
-    void contactFreeDesktopStateAndSnapshotsRemainEquivalentToTheFrozenLoopInExistingEnvironments() {
+    void desktopStateAndSnapshotsMatchReferenceOrchestrationWithConstantAcceleration() {
         for (SimulationEnvironment environment : new SimulationEnvironment[] {SimulationEnvironment.SOLAR_SYSTEM, SimulationEnvironment.SINGLE_PLANET, SimulationEnvironment.EMPTY_SPACE}) {
             Controls expectedControls = new Controls();
             Controls actualControls = new Controls();
@@ -134,7 +134,7 @@ class GameLoopSeparationTest {
         controls.intent = new SpaceShipIntent(0.2, 0);
         GameLoop adapter = new GameLoop(new GameStateProvider(state), 1, new RenderableRegistry(), new UIRegistry(), controls, 7);
         adapter.step(0.1, new KeyboardState(), NO_MOUSE);
-        assertEquals(0.1 * 0.1 * 8d / 14d, adapter.getPlayer().physicalBody.getPositionRef().x, 1e-14);
+        assertEquals(0.1 * 0.1 / 2, adapter.getPlayer().physicalBody.getPositionRef().x, 1e-14);
         assertEquals(0.1, state.getSimulationSeconds());
         assertEquals(1, controls.intentSamples);
         assertEquals(1, controls.timeSamples);

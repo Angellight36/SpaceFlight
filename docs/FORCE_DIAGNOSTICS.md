@@ -5,6 +5,11 @@ The Engine adapter owns these observations; authoritative `GameState` contains n
 snapshots or diagnostic cache, and `GameSimulation` only exposes an optional
 once-per-batch preparation observation boundary.
 
+Current rigid-impact advancement applies instantaneous normal impulses and does not
+add contact forces to the prepared-force sample. Contact-related material, compression
+and impulse output described in the historical sections below belongs to the inactive
+compliant solver and is not produced by the current runtime.
+
 ## Inspection panel
 
 The custom `InspectionPanel` selects the observed and reference bodies. **Show
@@ -197,12 +202,10 @@ classes added to the game runtime distribution. Raw logs can be saved under
 
 ## Remaining limitations
 
-Rigid normal and friction impulses are published separately in the
-[collision diagnostics](CONTACT_MODEL.md#collision-diagnostics). Force acceleration
-includes prepared compliant forces and is sampled before rigid response. It is not
-measured from contact-corrected velocity differences. Position correction is not
-converted into a force. Contact force measurements are separate from the
-reconstructed gravity rows.
+The active force sample contains external prepared loads before rigid response.
+The current runtime does not publish impact impulses in the force diagnostics. The
+impulse changes velocity and angular velocity directly; it is not measured as a force
+or converted from position correction.
 
 The other-force residual cannot identify unknown individual force generators and
 may contain floating-point addition/subtraction error. Reconstruction assumes

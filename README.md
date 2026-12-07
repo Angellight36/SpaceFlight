@@ -1,5 +1,12 @@
 # SpaceFlight
 
+**Rigid physics branch:** authoritative simulation now resolves swept impacts with
+one-shot rigid normal impulses. The older compliant `CollisionSolver` remains in the
+source tree for reference and its compliant advancement path is not invoked. Resting
+support, friction, positional correction, and persistent contact constraints remain
+unimplemented. Overlaps deeper than the detector's spatial tolerance are ignored while
+they remain overlaps; the active path does not depenetrate them.
+
 Open this directory in VS Code. Install the recommended Java and Gradle extensions,
 then wait for Java project import to finish. Gradle declares the source layout and
 attaches the selected engine's sources and Javadocs from `lib/repository`.
@@ -187,10 +194,51 @@ values are determined. A custom component can be supplied through
 `new CelestialBody(kind, physicalBody, radius)`; that entity takes ownership of
 the component, which must not be shared between entities.
 
-`CollisionSolver` processes circle and convex shape contacts across that same physical registry,
-independently of entity types or star-system ownership. Bare `PhysicalBody`
-instances have no collider and do not collide until one is attached. Celestial
-bodies receive a circle matching their geometric radius unless their supplied
+`PhysicsRegistry.update` captures the prepared world-space force and torque for each
+body, then advances position, velocity, orientation and angular velocity assuming those
+loads are constant for the interval. `MotionTrajectory.capture(body).at(seconds)`
+samples the same equations without modifying the body or consuming its forces. Capture
+a new trajectory after changing a body's motion or prepared loads. A prediction is in
+inertial universe coordinates and does not predict changing gravity, thrust direction,
+or collisions. Bodies in nested reference frames are committed parent before child.
+
+`RigidCollisionDetector` offers swept queries using prepared trajectories and undeformed
+collider geometry. It reports the earliest pair, time, A-to-B normal, world contact point,
+and whether the contact overlaps, approaches, touches, or separates. The active impact query
+selects closing contacts so an existing separating contact cannot hide a later pair. Queries
+use the collider's existing convex proxy, a conservative point-speed bound for translation and
+rotation, and a spatial tolerance for near-grazing contact. The tolerance is the larger of
+`1e-9` times the combined bounding radii (with a 1 m floor) and eight coordinate ULPs. Near
+misses within that distance can be reported as contacts; searches that cannot converge within
+200,000 iterations throw instead of silently reporting no contact.
+
+`RigidCollisionAdvancer` is the authoritative event loop. It captures trajectories from the
+prepared force and torque, advances the whole registry to the earliest impact, resolves it, then
+captures new trajectories for the remaining interval. It keeps external loads prepared across
+all segments and clears them once after the interval. Every segment commits captured inertial
+state parent frame first. Multiple impacts at one or nearly the same time are processed in
+registry order. Relative normal speeds under `1e-9 m/s` are treated as non-closing. The event
+loop allows 4096 impacts and 128 consecutive near-zero-time events. If a budget or detector
+search limit is reached, the remaining duration still advances under prepared loads without
+more collision queries, and `AdvanceResult.uncheckedCollisionSeconds()` reports that duration.
+
+`RigidCollisionResponse` calculates the normal relative velocity at the shared contact point,
+including angular motion, then applies equal and opposite impulses. Its effective inverse mass
+includes each body's inverse mass and the squared contact-arm cross normal divided by moment of
+inertia. Restitution combines as the geometric mean of the two collider values. Separating and
+non-closing contacts receive no impulse, and the response leaves force accumulators and collider
+geometry unchanged.
+
+Initial overlaps deeper than the detector's spatial tolerance are ignored while the pair remains
+overlapped. Touching contacts receive an impulse only while closing. This keeps an overlap from
+repeatedly producing zero-time events; it also means an initially overlapping pair can remain
+interpenetrating until motion separates it. The active path has no persistent resting support, so
+sustained contact under gravity can sink or separate between impacts.
+
+The active advancer checks attached colliders across the shared physical registry,
+independently of entity types or star-system ownership. Bare `PhysicalBody` instances have no
+collider and do not collide until one is attached. Celestial bodies receive a circle matching
+their geometric radius unless their supplied
 physical component already has a collider. The prototype ship uses a 1 m by
 0.6 m oriented box. Its local hull geometry determines center of mass and inertia.
 
@@ -205,11 +253,16 @@ physicalBody.setCollider(null); // Disable contact response while retaining grav
 
 Radii must be positive and finite. The dimensionless friction coefficients must
 be finite with `0 <= kinetic <= static`; values greater than one are allowed.
-Defaults are 0.6 static and 0.4 kinetic. Each coefficient is combined between
-surfaces using a geometric mean, following the material mixing used by
-[Box2D](https://box2d.org/documentation/md_simulation.html).
+Defaults are 0.6 static and 0.4 kinetic. These values remain part of collider
+configuration, but the active normal-only response does not apply friction.
 
-Contacts use a continuous hybrid model. Swept checks find where circles
+### Legacy compliant contact model (inactive)
+
+The following compliant implementation is preserved as a reference and does not participate
+in authoritative advancement. Its descriptions of deformation, material failure, friction,
+and sustained support are not behavior of the active rigid-impact path.
+
+The legacy model uses a continuous hybrid method. Swept checks find where circles
 enter the compliant region or reach a hard deformation limit. Compliant
 materials share directional compression by stiffness and apply restoring
 and friction forces over the contact interval. At hard limits, the solver
@@ -218,13 +271,12 @@ defined in `StarterMaterials`; celestial surfaces are unbreakable, stars are
 rigid, and spacecraft are breakable. Their values are experimental and can be
 adjusted independently of physics code.
 
-Contact solving advances movement through contact events. A supported ship
-can ride the moving planet, lift off with outward thrust greater than its
-effective weight, and slide when tangential thrust exceeds static friction.
-Thrust strength uses screen displacement and is independent of zoom.
+The legacy solver advances movement through contact events. Its historical landing
+behavior is retained here only as documentation; it is not available through the current
+simulation. Thrust strength still uses screen displacement and is independent of zoom.
 
-See the [hybrid contact model](docs/CONTACT_MODEL.md) for material configuration,
-diagnostic interpretation, measured results, and sweep limitations.
+See the [contact model status and legacy reference](docs/CONTACT_MODEL.md) for
+historical material configuration, diagnostics, measurements and sweep limitations.
 
 `Vec2` is a mutable object with public double fields `x` and `y`. Arithmetic lives
 in `VectorMath`; `add` and `scale` return new vectors and leave their inputs unchanged:
@@ -551,16 +603,14 @@ the HUD between refreshes. While paused, a changed control command is not
 relabeled as previously applied propulsion.
 
 Other prepared force is an **inferred aggregate residual**, potentially including
-roundoff. The total includes compliant forces and excludes rigid impulses and
-position correction. Before the first force sample,
+roundoff. The total is the prepared external force before impact impulses. The active
+rigid response adds no contact force or position correction. Before the first force sample,
 gravity is reconstructed from the current publication and recorded totals/residuals
 remain unavailable. All calculations use published immutable data.
 
-The collision section reports cuts and limits, kinetic and elastic energy, pair
-loss estimates, the last rigid impulse, and material failure. The C overlay uses
-orange for the true disk, cyan for the effective shape, pale yellow for contact
-normals, green for forces, and violet for rigid impulses. The readout supplies
-exact values in SI units. See [collision diagnostics](docs/CONTACT_MODEL.md#collision-diagnostics).
+The collision section still displays legacy material and geometry fields. The active
+impact path does not yet publish contact impulses, compression cuts, or material failure
+through those diagnostics. See the [collision model status](docs/CONTACT_MODEL.md).
 
 The on-demand work is O(N) for two selected bodies, with at most 2(N−1) pair checks
 per refresh, sharing `GravitySolver.calculateForce` and its zero-mass/coincident
@@ -669,12 +719,10 @@ Each simulation step follows this order:
    Within each physics interval, registered spacecraft reapply explicit intents and
    `Universe.updateForces` delegates through each star system for force preparation.
 3. `GravitySolver.updateForces` adds pairwise gravity over the shared physics
-   registry. The optional final-substep observer samples instantaneous
-   compliant forces and restores the external-only accumulators.
-4. `CollisionSolver.advance` screens free flight, integrates through swept
-   contact events where needed, consumes prepared forces, and rebuilds the cuts.
-   Isolated radial contacts use an analytical solution and coupled contacts
-   use local error-controlled integration.
+   registry. The optional final-substep observer reads the prepared external loads.
+4. `RigidCollisionAdvancer.advance` integrates through swept closing impacts,
+   applies normal impulses, recalculates trajectories, and consumes the prepared
+   loads once after the full interval.
 5. After each completed interval, `GameState` advances authoritative simulation
    time. At its publication cadence, `ServerLoop` publishes immutable observations
    through `SnapshotGenerator`. Entity snapshots and orbital calculations run

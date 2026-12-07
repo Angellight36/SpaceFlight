@@ -1,10 +1,10 @@
 # Navigation, flight usability, and initial combat
 
-This pass adds snapshot-only navigation calculations, camera orientation
-adjustment and a server-authoritative physical starter weapon. Navigation
-calculations consume immutable observations and do not alter reference frames or
-simulation state. Combat uses the existing physical registry, collision solver,
-material failure path and complete world snapshots.
+This document retains the original navigation and combat implementation notes.
+Navigation calculations consume immutable observations and do not alter reference
+frames or simulation state. Current authoritative combat uses discrete rigid-impact
+response; the material-failure and compliant-contact behavior described below is
+historical and inactive.
 
 ## Navigation axes and measurements
 

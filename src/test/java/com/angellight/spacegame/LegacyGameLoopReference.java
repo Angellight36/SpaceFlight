@@ -147,7 +147,7 @@ final class LegacyGameLoopReference implements SimulationLoop {
         }
         double dt = secondsPerStep * timeAcceleration / PHYSICS_SUBSTEPS;
 
-        // Prepare forces, constrain contact, and integrate each substep.
+        // Retain the original loop orchestration using the current collision-free integrator.
         for (int i = 0; i < PHYSICS_SUBSTEPS; i++) {
             player.updateForces(intent);
             Vec2 thrust = player.getThrust();
@@ -161,10 +161,7 @@ final class LegacyGameLoopReference implements SimulationLoop {
             if (i == PHYSICS_SUBSTEPS - 1) {
                 snapshots.capturePreparedForces(physicsRegistry, player, SnapshotVector.copyOf(playerThrust), simulationSeconds + i * dt);
             }
-            physicsRegistry.updateVelocities(dt);
-            collisionSolver.resolve();
-            physicsRegistry.updatePositions(dt);
-            collisionSolver.resolve();
+            physicsRegistry.update(dt);
         }
         simulationSeconds += secondsPerStep * timeAcceleration;
         snapshotUpdate++;

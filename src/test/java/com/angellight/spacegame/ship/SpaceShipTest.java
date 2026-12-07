@@ -45,11 +45,11 @@ class SpaceShipTest {
         ship.updateForces(new SpaceShipIntent(0.8, 0));
         physics.update(0.5);
         assertVector(ship.physicalBody.getVelocity(), 3, -2);
-        assertVector(ship.physicalBody.getPosition(), 1.5, -1);
+        assertVector(ship.physicalBody.getPosition(), 1, -1);
         ship.updateForces(SpaceShipIntent.NONE);
         physics.update(0.5);
         assertVector(ship.physicalBody.getVelocity(), 3, -2);
-        assertVector(ship.physicalBody.getPosition(), 3, -2);
+        assertVector(ship.physicalBody.getPosition(), 2.5, -2);
         assertVector(ship.physicalBody.getAccumulatedForce(), 0, 0);
     }
 

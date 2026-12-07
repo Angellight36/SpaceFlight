@@ -114,8 +114,8 @@ class GravitySolverTest {
         double displacement = controls.ship.getPositionView().x - controls.positionAtSample.x;
         double acceleration = ((SpaceShip) controls.ship).physicalBody.getAcceleration().x;
         assertTrue(acceleration < 0, "The unpowered ship must receive gravitational acceleration");
-        // Acceleration changes negligibly here; summing N semi-implicit steps gives (N + 1) / (2N).
-        double displacementCoefficient = (GameLoop.PHYSICS_SUBSTEPS + 1d) / (2d * GameLoop.PHYSICS_SUBSTEPS);
+        // Acceleration changes negligibly here; constant-acceleration displacement uses one half.
+        double displacementCoefficient = 0.5;
         assertEquals(controls.velocityAtSample.x * secondsPerStep + acceleration * secondsPerStep * secondsPerStep * displacementCoefficient, displacement, 1e-6);
         assertEquals(1, controls.samples);
     }

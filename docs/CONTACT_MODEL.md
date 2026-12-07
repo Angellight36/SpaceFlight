@@ -1,4 +1,25 @@
-# Continuous hybrid contacts
+# Rigid impacts and legacy contact model
+
+## Current runtime behavior
+
+Authoritative simulation uses `RigidCollisionAdvancer` with swept trajectories,
+`RigidCollisionDetector` contacts and one-shot `RigidCollisionResponse` impulses.
+The response uses the normal velocity of both contact points, effective inverse
+mass from translation and rotation, and the geometric mean of collider restitution.
+It does not apply friction, compression, material failure, positional correction
+or persistent resting support. Initial overlaps deeper than the detector tolerance
+are ignored while they remain overlapped. External forces and torques stay prepared
+across interrupted trajectory segments and are consumed once after the full interval.
+Relative normal speeds under `1e-9 m/s` are treated as non-closing. Each interval allows
+4096 impact events and 128 consecutive events within its near-zero-time tolerance; exceeding
+either budget advances the remainder under prepared loads without more collision queries and
+returns its duration in `AdvanceResult.uncheckedCollisionSeconds()`.
+
+## Historical compliant implementation (inactive)
+
+The sections below document the retained compliant `CollisionSolver` path. Its
+force, deformation, failure, support, diagnostic and benchmark results are not
+produced by current authoritative simulation.
 
 `Collider` owns immutable local geometry, material, and active contact
 planes. `getRadius()` is exact for a centered circle and gives an enclosing

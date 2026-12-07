@@ -2,6 +2,8 @@
 
 - Add independent compound contact parts and full contact manifolds when
   spacecraft construction needs them.
+- Implement persistent resting-contact support and friction after discrete impact
+  response is stable; the current path does not depenetrate initial overlaps.
 - Tune the experimental starter materials in play and verify longer
   high-acceleration and larger dense-contact runs.
 - Validate the 10-substep desktop default in longer high-warp and dense-contact

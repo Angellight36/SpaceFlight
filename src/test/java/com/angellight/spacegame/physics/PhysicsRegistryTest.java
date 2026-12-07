@@ -48,20 +48,20 @@ class PhysicsRegistryTest {
         physics.update(0.5);
         assertVector(first.getAcceleration(), 2, -4);
         assertVector(first.getVelocity(), 4, -6);
-        assertVector(first.getPosition(), 12, -23);
+        assertVector(first.getPosition(), 11.75, -22.5);
         assertVector(first.getAccumulatedForce(), 0, 0);
         assertVector(second.getAcceleration(), 2, 1);
         assertVector(second.getVelocity(), -1, 1.5);
-        assertVector(second.getPosition(), -0.5, 0.75);
+        assertVector(second.getPosition(), -0.75, 0.625);
         assertVector(second.getAccumulatedForce(), 0, 0);
 
         physics.update(0.5);
         assertVector(first.getAcceleration(), 0, 0);
         assertVector(first.getVelocity(), 4, -6);
-        assertVector(first.getPosition(), 14, -26);
+        assertVector(first.getPosition(), 13.75, -25.5);
         assertVector(second.getAcceleration(), 0, 0);
         assertVector(second.getVelocity(), -1, 1.5);
-        assertVector(second.getPosition(), -1, 1.5);
+        assertVector(second.getPosition(), -1.25, 1.375);
     }
 
     @Test

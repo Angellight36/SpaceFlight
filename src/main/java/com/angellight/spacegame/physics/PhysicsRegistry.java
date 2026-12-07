@@ -92,9 +92,9 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
 
     /**
      * Advances physical state once, after ship and universe forces have been
-     * prepared. Uses semi-implicit Euler: acceleration updates velocity and
-     * consumes forces, then velocity updates position. This convenience method
-     * performs no collision solving. The collision solver uses it for screened free flight.
+     * prepared. Holds force and torque constant for the interval and integrates
+     * position, velocity and rotation in universe axes. All predictions are captured
+     * before committing parents before children. This performs no collision solving.
      *
      * @throws IllegalArgumentException if secondsPerStep is not positive and
      *                                  finite;
@@ -102,13 +102,47 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      *                                  fails
      */
     public void update(double secondsPerStep) {
-        updateVelocities(secondsPerStep);
-        updatePositions(secondsPerStep);
+        advancePrepared(secondsPerStep, true);
+    }
+
+    /**
+     * Integrates the same constant-force motion equations as {@link #update(double)} while
+     * optionally retaining prepared loads for another segment of the same outer interval.
+     * Segmented collision advancement must leave these loads intact until the full interval ends.
+     */
+    void advancePrepared(double secondsPerStep, boolean consumeForces) {
+        requireValidTimestep(secondsPerStep);
+        List<MotionUpdate> updates = new ArrayList<>();
+        for (PhysicalBody body : bodies) {
+            updates.add(new MotionUpdate(body, MotionTrajectory.capture(body).at(secondsPerStep)));
+        }
+        sortByFrameDepth(updates);
+        for (MotionUpdate update : updates) {
+            PhysicalBody body = update.body();
+            MotionTrajectory.State state = update.state();
+            body.setPosition(state.x(), state.y());
+            body.setHeading(new Angle2D(state.heading()));
+            body.setVelocity(state.velocityX(), state.velocityY());
+            body.setAcceleration(state.accelerationX(), state.accelerationY());
+            body.setAngularVelocity(state.angularVelocity());
+            body.setAngularAcceleration(state.angularAcceleration());
+            if (consumeForces) {
+                body.clearForces();
+            }
+        }
+    }
+
+    /** Clears each body's prepared external force and torque after a segmented interval commits. */
+    void clearPreparedForces() {
+        for (PhysicalBody body : bodies) {
+            body.clearForces();
+        }
     }
 
     /**
      * Integrates prepared forces into velocities and clears them, leaving positions
-     * available for contact solving.
+     * available for contact solving. This legacy split-phase operation does not
+     * itself integrate position; use {@link #update(double)} for constant-acceleration motion.
      */
     public void updateVelocities(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);
@@ -135,7 +169,8 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
 
     /**
      * Advances positions using the current, optionally collision-corrected
-     * velocities; does not consume forces.
+     * velocities held constant; does not consume forces. This legacy split phase does not
+     * reconstruct the acceleration history; use {@link #update(double)} for complete motion.
      */
     public void updatePositions(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);
@@ -182,6 +217,8 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
     }
 
     private interface BodyUpdate { PhysicalBody body(); }
+
+    private record MotionUpdate(PhysicalBody body, MotionTrajectory.State state) implements BodyUpdate { }
 
     private record VelocityUpdate(PhysicalBody body, Vec2 acceleration, Vec2 velocity, double angularAcceleration, double angularVelocity) implements BodyUpdate { }
 

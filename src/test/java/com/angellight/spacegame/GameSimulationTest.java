@@ -6,6 +6,9 @@ import java.util.Map;
 import java.util.function.DoubleConsumer;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.physics.Collider;
+import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -19,6 +22,31 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 class GameSimulationTest {
 
     @Test
+    void authoritativeAdvancementResolvesRigidImpactBetweenPreparedForcePasses() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalBody projectile = new PhysicalBody(state.identification, 1);
+        projectile.setCollider(new Collider(new Circle(0.5)));
+        projectile.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        projectile.setPosition(-4, 0);
+        projectile.setVelocity(100, 0);
+        PhysicalBody target = new PhysicalBody(state.identification, 10);
+        target.setCollider(new Collider(new Circle(1)));
+        target.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        state.physics.bodies.add(projectile);
+        state.physics.bodies.add(target);
+
+        GameSimulation simulation = new GameSimulation(state);
+        simulation.step(0.1, Map.of());
+
+        assertTrue(projectile.getVelocity().x < 0);
+        assertTrue(target.getVelocity().x > 0);
+        assertEquals(1, simulation.rigidCollisionAdvance().impactsApplied());
+        assertEquals(0.1, state.getSimulationSeconds(), 0);
+        assertEquals(0, projectile.getAccumulatedForce().x, 0);
+        assertEquals(0, target.getAccumulatedForce().x, 0);
+    }
+
+    @Test
     void callerSizedIntervalsDriveTranslationRotationAndTheAuthoritativeClock() {
         for (int steps : new int[] {1, 7, 37}) {
             GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
@@ -28,7 +56,7 @@ class GameSimulationTest {
             SpaceShipIntent intent = new SpaceShipIntent(1, 0);
             new GameSimulation(state).advance(0.1, steps, Map.of(1L, intent));
             assertEquals(0.25, ship.physicalBody.getVelocityRef().x, 1e-14);
-            assertEquals(2.5 * 0.1 * 0.1 * (steps + 1d) / (2d * steps), ship.physicalBody.getPositionRef().x, 1e-14);
+            assertEquals(2.5 * 0.1 * 0.1 / 2, ship.physicalBody.getPositionRef().x, 1e-14);
             assertEquals(0, ship.physicalBody.getAngularVelocity());
             assertEquals(0.1, state.getSimulationSeconds());
             assertEquals(0, ship.physicalBody.getAccumulatedForceRef().y);

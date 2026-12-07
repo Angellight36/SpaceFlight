@@ -16,7 +16,7 @@ use the existing Engine schedulers.
 | `GameState` | Owns the ID generator and adopts the universe, physical registry, spacecraft membership, player/craft associations, environment metadata and elapsed simulation seconds. |
 | `GameStateProvider` | Holds an instance of game state for execution adapters such as the headless runner. |
 | `GameInitializer` | Explicit new-game creation: invokes the existing generator, registers the starter player/craft and applies the existing surface spawn. |
-| `GameSimulation` | Advances an existing state using explicit simulated duration and player intents, with caller-selected physics intervals. Owns stateless-between-steps gravity/contact solver instances. |
+| `GameSimulation` | Advances an existing state using explicit simulated duration and player intents, with caller-selected physics intervals. Owns gravity and rigid-impact advancement. |
 | `ServerLoop` | Owns authoritative physics, assignments, and local save/load commands on the server thread. |
 | `ClientLoop` | Sends input and maintains a snapshot-driven camera, UI, and presentation on the desktop thread. |
 | `SnapshotGenerator` | Captures immutable publications and optional final-force samples for all registered spacecraft. |
@@ -102,10 +102,10 @@ Each interval uses this sequence:
 1. Prepare each registered spacecraft's forces from its explicit intent.
 2. Prepare universe/system/body forces.
 3. Add shared pairwise gravity.
-4. Optionally sample instantaneous forces, including compliant forces, before
-   the final interval consumes them.
-5. Advance translation through swept contact events, integrate rotation once,
-   consume the force accumulators, and rebuild effective contact planes.
+4. Optionally sample prepared external forces before the final interval advances.
+5. Advance through swept rigid impacts. Each interrupted segment uses the same
+   constant-load motion equations, and the full interval consumes force and torque
+   accumulators once after parent-first commits.
 6. Advance the authoritative simulation clock to the completed interval.
 
 The [contact model](CONTACT_MODEL.md) describes compliant and rigid response.

@@ -30,12 +30,14 @@ class GameLoopContactTest {
         Scene scene = new Scene();
         Vec2 planetPosition = scene.planet.getPosition();
         Vec2 planetVelocity = scene.planet.getVelocity();
+        double planetAngularVelocity = scene.planet.getAngularVelocity();
         scene.step();
         double radius = scene.planet.getCollider().getRadius() + scene.controls.ship.physicalBody.getCollider().getGeometry().support(-1, 0);
         Vec2 spawnOffset = VectorMath.subtract(scene.controls.spawnPosition, planetPosition);
         assertEquals(radius, VectorMath.length(spawnOffset), 1e-8);
-        Vec2 surfaceVelocity = new Vec2(planetVelocity.x - scene.planet.getAngularVelocity() * spawnOffset.y, planetVelocity.y + scene.planet.getAngularVelocity() * spawnOffset.x);
+        Vec2 surfaceVelocity = new Vec2(planetVelocity.x - planetAngularVelocity * spawnOffset.y, planetVelocity.y + planetAngularVelocity * spawnOffset.x);
         assertVector(scene.controls.spawnVelocity, surfaceVelocity.x, surfaceVelocity.y, 1e-12);
+        assertEquals(planetAngularVelocity, scene.controls.spawnAngularVelocity, 1e-12);
         for (int step = 0; step < 480; step++) {
             scene.step();
             assertSupported(scene, radius);
@@ -97,6 +99,7 @@ class GameLoopContactTest {
         private SpaceShip ship;
         private Vec2 spawnPosition;
         private Vec2 spawnVelocity;
+        private double spawnAngularVelocity;
         private Vec2 force = new Vec2(0, 0);
 
         @Override
@@ -105,6 +108,7 @@ class GameLoopContactTest {
                 ship = (SpaceShip) currentShip;
                 spawnPosition = ship.physicalBody.getPosition();
                 spawnVelocity = ship.physicalBody.getVelocity();
+                spawnAngularVelocity = ship.physicalBody.getAngularVelocity();
             }
             return new SpaceShipIntent(force.x / SpaceShip.MAX_THRUST_NEWTONS, 0);
         }

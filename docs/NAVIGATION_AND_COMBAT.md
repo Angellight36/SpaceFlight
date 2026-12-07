@@ -26,13 +26,26 @@ negative, so positive closing speed indicates approach. Tangential velocity is
 are display choices only. They do not assign a physical reference frame to an
 entity or change orbital predictions.
 
-When a target is available, the inspection readout includes center distance,
-surface clearance, relative speed, radial and tangential velocity, constant-
-velocity closest approach, and a possible current-surface intersection time.
-Surface clearance uses the target's displayed surface radius plus the observed
-body's collision bound when those measurements are available. Coincident,
-missing, self, removed and invalid references produce unavailable values rather
-than fabricated finite predictions.
+When a target is available, the inspection readout shows universe inertial
+velocity, target-relative inertial velocity, and target-surface-relative velocity
+as separate X/Y vectors. It also shows inertial and surface-relative radial and
+tangential speeds alongside the selected display convention. This makes rotation
+of the reference surface explicit: `v_surface = v_ship - v_target - omega x r`.
+The readout also includes center distance, surface clearance, constant-velocity
+closest approach, and a possible current-surface intersection time. Surface
+clearance uses the target's displayed surface radius plus the observed body's
+collision bound when those measurements are available. Coincident, missing,
+self, removed and invalid references produce unavailable values rather than
+fabricated finite predictions.
+
+An inspected planet renders deterministic surface marks in planet-local
+coordinates; the marks rotate with the captured body orientation. The orbit
+overlay is an instantaneous ballistic two-body prediction from inertial relative
+position and velocity. It does not include thrust, third-body gravity, or contact
+support. The overlay states this and shows the current signed collider gap when
+available; when that gap is near zero it warns that the displayed conic omits
+support forces. A landed ship can therefore have a curved or impact-classified
+ballistic projection while its actual motion remains supported by the planet.
 
 For inertial relative position `r` and velocity `v`, constant-velocity closest
 approach uses `t = max(0, -(r dot v) / (v dot v))` and evaluates `|r + v*t|`.
@@ -51,8 +64,9 @@ authority, no thrust during the turn, constant acceleration during braking,
 and no gravity or target acceleration. The estimate can therefore be optimistic
 for the starter's coupled two-thruster arrangement. A warning is advisory only;
 it never overrides pilot input. If surface-relative velocity is selected, the
-braking estimate still uses inertial relative velocity because surface friction
-and rotational braking are not modeled as navigation actuators.
+braking estimate still uses inertial relative velocity because contact support
+is not a controllable navigation actuator, and kinetic friction and rotational
+braking are not modeled as navigation actuators.
 
 ## Interception calculations
 

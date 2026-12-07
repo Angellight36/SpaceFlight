@@ -14,7 +14,7 @@ import com.angellight.spacegame.geometry.OrientedBox;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
-/** Verifies frictionless support forces and overlap handling in authoritative rigid advancement. */
+/** Verifies persistent rigid support forces, static-friction constraints and overlap handling. */
 class RigidPersistentContactTest {
     @Test
     void gravityRestRemainsStableAcrossASeparateRotatingReferenceFrame() {

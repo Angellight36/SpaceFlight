@@ -11,6 +11,8 @@ import java.awt.geom.Line2D;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -106,20 +108,51 @@ public final class OrbitOverlay implements UIComponent {
         return snapshot == null ? null : snapshot.inspectedOrbit().orElse(null);
     }
 
-    /** The geometry budget warning is a viewport status message. */
+    /** Shows the prediction model and current surface gap so supported motion is not mistaken for a conic path. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (!visible || !detailLimited) {
+        if (!visible) {
+            return;
+        }
+        List<String> messages = screenMessages();
+        if (messages.isEmpty() && !detailLimited) {
             return;
         }
         Graphics2D notice = (Graphics2D) graphics.create();
         try {
-            notice.setColor(new Color(255, 190, 100));
             notice.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            notice.drawString("Orbit detail limited at this scale", 12, 20);
+            int y = 20;
+            for (String message : messages) {
+                notice.setColor(message.startsWith("Near surface") ? new Color(255, 190, 100) : new Color(170, 220, 255));
+                notice.drawString(message, 12, y);
+                y += 18;
+            }
+            if (detailLimited) {
+                notice.setColor(new Color(255, 190, 100));
+                notice.drawString("Orbit detail limited at this scale", 12, y);
+            }
         } finally {
             notice.dispose();
         }
+    }
+
+    /** Returns concise screen labels for the actual conic model and the observed collider gap. */
+    List<String> screenMessages() {
+        OrbitSnapshot orbit = getOrbit();
+        if (orbit == null) {
+            return List.of();
+        }
+        List<String> messages = new ArrayList<>();
+        messages.add("BALLISTIC TWO-BODY PATH · ignores thrust and contact support");
+        if (orbit.surfaceSeparation().isPresent()) {
+            double separation = orbit.surfaceSeparation().getAsDouble();
+            messages.add(String.format(Locale.ROOT, "Current signed collider gap: %+.5g m", separation));
+            double nearSurfaceTolerance = Math.max(0.05, orbit.reference().surfaceRadius() * 1e-7);
+            if (Math.abs(separation) <= nearSurfaceTolerance) {
+                messages.add("Near surface: the ballistic path omits support forces");
+            }
+        }
+        return List.copyOf(messages);
     }
 
     private void marker(Graphics2D graphics, Rectangle2D clip, SnapshotVector direction, double radius, WorldScale scale, String name, double altitude) {

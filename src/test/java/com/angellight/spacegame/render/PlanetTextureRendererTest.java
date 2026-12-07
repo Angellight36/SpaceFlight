@@ -20,11 +20,14 @@ class PlanetTextureRendererTest {
         BufferedImage first = draw(0.125, -0.25, 0, 0, 0, 20, 90210);
         BufferedImage repeated = draw(0.125, -0.25, 0, 0, 0, 20, 90210);
         BufferedImage distant = draw(origin + 0.125, -origin - 0.25, origin, -origin, 0, 20, 90210);
-        BufferedImage rotated = draw(0.125, -0.25, 0, 0, Math.PI / 2, 20, 90210);
+        BufferedImage rotationBase = draw(0, 0, 0, 0, 0, 8, 90210);
+        BufferedImage rotated = draw(0, 0, 0, 0, Math.PI / 2, 8, 90210);
 
         assertArrayEquals(pixels(first), pixels(repeated));
         assertArrayEquals(pixels(first), pixels(distant));
-        assertFalse(Arrays.equals(pixels(first), pixels(rotated)));
+        int rotationDifferences = differentPixels(rotateQuarterTurnCounterclockwise(pixels(rotationBase), rotationBase.getWidth()), pixels(rotated));
+        assertTrue(rotationDifferences < rotationBase.getWidth() * rotationBase.getWidth() / 100,
+                "Surface marks must rotate with the planet's body-local orientation; differing pixels=" + rotationDifferences);
         assertTrue(countSurfaceMarks(first) > 0);
     }
 
@@ -69,6 +72,28 @@ class PlanetTextureRendererTest {
 
     private static int[] pixels(BufferedImage image) {
         return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    private static int[] rotateQuarterTurnCounterclockwise(int[] pixels, int width) {
+        int[] rotated = new int[pixels.length];
+        for (int y = 0; y < width; y++) {
+            for (int x = 0; x < width; x++) {
+                int targetX = y;
+                int targetY = width - 1 - x;
+                rotated[targetY * width + targetX] = pixels[y * width + x];
+            }
+        }
+        return rotated;
+    }
+
+    private static int differentPixels(int[] first, int[] second) {
+        int different = 0;
+        for (int i = 0; i < first.length; i++) {
+            if (first[i] != second[i]) {
+                different++;
+            }
+        }
+        return different;
     }
 
     private record FixedPosition(double x, double y) implements PositionView {

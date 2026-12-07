@@ -33,6 +33,11 @@ class NavigationCalculatorTest {
         NavigationReadout surface = calculate(21, shipState, target, VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL);
         assertVector(surface.displayedVelocity(), 0, -7);
         assertEquals(-7, surface.tangentialVelocity().orElseThrow(), 1e-12);
+        assertVector(surface.universeVelocity(), 2, 3);
+        assertVector(surface.targetRelativeInertialVelocity().orElseThrow(), 0, 3);
+        assertVector(surface.targetSurfaceRelativeVelocity().orElseThrow(), 0, -7);
+        assertEquals(3, surface.inertialTangentialVelocity().orElseThrow(), 1e-12);
+        assertEquals(-7, surface.surfaceTangentialVelocity().orElseThrow(), 1e-12);
     }
 
     @Test

@@ -21,9 +21,11 @@ public final class NavigationCalculator {
         SnapshotVector relativePosition = reference == null ? null : subtract(observed.position(), reference.position());
         SnapshotVector inertialRelativeVelocity = reference == null ? null : subtract(observed.velocity(), reference.velocity());
         SnapshotVector surfaceRelativeVelocity = inertialRelativeVelocity;
-        if (reference != null && representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) {
+        if (reference != null) {
             surfaceRelativeVelocity = subtract(inertialRelativeVelocity, new SnapshotVector(-reference.angularVelocity() * relativePosition.y(), reference.angularVelocity() * relativePosition.x()));
         }
+        Optional<SnapshotVector> inertialVelocityMeasurement = Optional.ofNullable(inertialRelativeVelocity);
+        Optional<SnapshotVector> surfaceVelocityMeasurement = Optional.ofNullable(surfaceRelativeVelocity);
         SnapshotVector displayPosition = representation == VelocityRepresentation.UNIVERSE || reference == null ? observed.position() : relativePosition;
         SnapshotVector displayVelocity = representation == VelocityRepresentation.UNIVERSE || reference == null ? observed.velocity() : inertialRelativeVelocity;
         if (reference != null && representation == VelocityRepresentation.TARGET_ROTATING_AXES) {
@@ -36,6 +38,10 @@ public final class NavigationCalculator {
         OptionalDouble clearance = OptionalDouble.empty();
         OptionalDouble radial = OptionalDouble.empty();
         OptionalDouble tangential = OptionalDouble.empty();
+        OptionalDouble inertialRadial = OptionalDouble.empty();
+        OptionalDouble inertialTangential = OptionalDouble.empty();
+        OptionalDouble surfaceRadial = OptionalDouble.empty();
+        OptionalDouble surfaceTangential = OptionalDouble.empty();
         OptionalDouble closing = OptionalDouble.empty();
         OptionalDouble speed = OptionalDouble.empty();
         OptionalDouble timeToClosest = OptionalDouble.empty();
@@ -53,6 +59,10 @@ public final class NavigationCalculator {
                 radial = finite(radialVelocity);
                 tangential = finite(tangentialVelocity);
                 closing = finite(-radialVelocity);
+                inertialRadial = finite(radial(relativePosition, inertialRelativeVelocity));
+                inertialTangential = finite(tangential(relativePosition, inertialRelativeVelocity));
+                surfaceRadial = finite(radial(relativePosition, surfaceRelativeVelocity));
+                surfaceTangential = finite(tangential(relativePosition, surfaceRelativeVelocity));
                 if (representation == VelocityRepresentation.TARGET_RADIAL_TANGENTIAL || representation == VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL) {
                     displayVelocity = new SnapshotVector(radialVelocity, tangentialVelocity);
                 }
@@ -92,7 +102,7 @@ public final class NavigationCalculator {
             }
         }
         SnapshotVector shownPosition = hasTarget && representation != VelocityRepresentation.UNIVERSE ? relativePosition : observed.position();
-        return new NavigationReadout(shownPosition, displayVelocity, range, clearance, speed, radial, closing, tangential, timeToClosest, closestDistance, surfaceTime, idealDistance, idealTime, turnDistance, warning);
+        return new NavigationReadout(shownPosition, displayVelocity, observed.velocity(), inertialVelocityMeasurement, surfaceVelocityMeasurement, inertialRadial, inertialTangential, surfaceRadial, surfaceTangential, range, clearance, speed, radial, closing, tangential, timeToClosest, closestDistance, surfaceTime, idealDistance, idealTime, turnDistance, warning);
     }
 
     /** Estimates a rest-to-rest turn using the available angular acceleration and signed heading error. */

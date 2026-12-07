@@ -28,13 +28,14 @@ public final class RigidCollisionAdvancer {
 
     /**
      * Consumes the already prepared forces over the full interval, splitting motion at each
-     * earliest closing impact while persistent contacts supply frictionless normal reaction
-     * forces. External loads remain unchanged across event segments and are cleared once the
+     * earliest closing impact while persistent contacts supply normal and static tangential
+     * reactions. External loads remain unchanged across event segments and are cleared once the
      * interval completes. Simultaneous contacts use projected constraint iterations.
      *
      * <p>Initial overlaps receive relaxed position correction and zero-restitution velocity
      * constraints. New closing contacts use restitution once; contacts that remain touching use
-     * nonnegative normal support forces. Friction is not applied.</p>
+     * nonnegative normal support forces and near-zero-slip static friction. Kinetic sliding friction
+     * is not applied.</p>
      *
      * @return applied impacts for a completely advanced interval
      * @throws IllegalArgumentException if the duration is not positive and finite
@@ -51,7 +52,7 @@ public final class RigidCollisionAdvancer {
         int processedEvents = 0;
         Set<RigidCollisionDetector.BodyPair> ignoredPairs = new HashSet<>();
         while (remaining > 0) {
-            try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs)) {
+            try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs, remaining)) {
                 Set<RigidCollisionDetector.BodyPair> currentPairs = new HashSet<>();
                 for (RigidCollisionDetector.Contact current : detector.contactsAtCurrentState(physics)) {
                     currentPairs.add(new RigidCollisionDetector.BodyPair(current.a(), current.b()));

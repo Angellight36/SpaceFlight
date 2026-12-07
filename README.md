@@ -1,10 +1,10 @@
 # SpaceFlight
 
 **Rigid physics branch:** authoritative simulation resolves swept impacts with
-one-shot rigid normal impulses and frictionless persistent normal support. The older
-compliant `CollisionSolver` remains in the source tree for reference and its compliant
-advancement path is not invoked. See the temporary contact policy below; friction,
-full contact manifolds and resting tangential constraints remain future work.
+one-shot rigid normal impulses and persistent support with near-zero-slip static
+friction. The older compliant `CollisionSolver` remains in the source tree for
+reference and its compliant advancement path is not invoked. Kinetic sliding
+friction and full contact manifolds remain future work.
 
 ## Experimental rigid contact policy
 
@@ -15,13 +15,20 @@ inertia. Restitution is the geometric mean of the two collider values and is app
 only to a newly closing impact.
 
 The contact solver keeps touching pairs active across interval segments. It solves a
-unilateral normal-acceleration constraint with projected Gauss-Seidel iterations and
-adds the resulting equal-and-opposite forces and torques only while that trajectory
-segment is integrated. It restores those temporary loads afterward, so prepared
-external forces and torques remain present exactly once for every segment and are
-cleared only after the whole requested interval completes. Contact matrices include
-rotational effective mass and use universe-space poses and velocities; state commits
-remain parent-first.
+unilateral normal-acceleration constraint and, only when relative contact-point speed
+is at most `0.05 m/s`, a static tangential-acceleration constraint. The tangential
+reaction is limited by the geometric-mean static friction coefficient times the
+normal reaction. A velocity-level correction removes residual near-zero tangential
+slip only within the same friction bound integrated over the segment; it can dissipate
+that residual motion but cannot add kinetic energy. Loads are equal and opposite and
+include torque about each center of mass; they are added only while that trajectory
+segment is integrated. The solver
+restores those temporary loads afterward, so prepared external forces and torques
+remain present exactly once for every segment and are cleared only after the whole
+requested interval completes. Contact matrices include rotational effective mass and
+use universe-space poses and velocities; state commits remain parent-first. Contacts
+that exceed the static speed threshold receive no tangential support, so an already
+sliding body continues to slide because kinetic friction is deferred.
 
 Initial overlaps use a temporary conservative policy: translate bodies along the
 reported contact normal in inverse-mass proportions, then remove inward normal speed
@@ -40,10 +47,10 @@ known candidate; it never silently discards the remaining time. The remaining
 duration is included in event-limit errors.
 
 This temporary path has one representative contact sample per collider pair and no
-tangential friction, so it cannot hold a body against sliding or rocking. It has no
-persistent warm-start or full manifold solver. Very dense or poorly conditioned contact
-sets may exceed the fixed iteration budget and fail explicitly. Pair search remains
-quadratic in registered colliders; spatial partitioning is deferred.
+kinetic-friction model, so it cannot slow an already sliding or rocking body. It has
+no persistent warm-start or full manifold solver. Very dense or poorly conditioned
+contact sets may exceed the fixed iteration budget and fail explicitly. Pair search
+remains quadratic in registered colliders; spatial partitioning is deferred.
 
 Open this directory in VS Code. Install the recommended Java and Gradle extensions,
 then wait for Java project import to finish. Gradle declares the source layout and
@@ -846,6 +853,13 @@ classification does not replace the conic with a less accurate circle.
 The HUD adds periapsis/apoapsis altitude, eccentricity and trajectory classification.
 O toggles the predicted trajectory and apsis markers/altitudes. Green means bound,
 blue means escape/inertial, and red means a predicted future surface intersection.
+The overlay labels its curve as a ballistic two-body prediction that ignores thrust
+and contact support, and shows the current signed collider gap when available. A
+near-surface label warns that a supported body's actual path can differ from that
+instantaneous conic. The inspection navigation readout separately shows universe
+inertial velocity, target-relative inertial velocity, and velocity relative to the
+target's rotating surface. Deterministic surface marks rotate with each planet to
+make that distinction visible in gameplay.
 Markers and labels use camera-relative world coordinates. Label size compensates
 for zoom to stay readable, and glyphs stay upright in the Y-up world.
 The registry draws the grid and orbital path above celestial bodies and below

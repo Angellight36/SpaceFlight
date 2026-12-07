@@ -164,6 +164,17 @@ class OrbitPresentationTest {
     }
 
     @Test
+    void landedOverlayLabelsItsBallisticProjectionAndCurrentSurfaceGap() {
+        GameLoop loop = new GameLoop(new GameStateProvider(GameInitializer.create(SimulationEnvironment.SINGLE_PLANET)), 1, new RenderableRegistry(), new UIRegistry(), new PlayerControls(), GameLoop.PHYSICS_SUBSTEPS);
+        OrbitOverlay orbit = new OrbitOverlay(new CountingSource(loop.getPlayerSnapshot()));
+        var messages = orbit.screenMessages();
+        assertTrue(messages.get(0).contains("BALLISTIC TWO-BODY"));
+        assertTrue(messages.size() >= 3);
+        assertTrue(messages.get(1).startsWith("Current signed collider gap:"));
+        assertTrue(messages.get(2).startsWith("Near surface:"));
+    }
+
+    @Test
     void heldOTogglesOncePerPress() {
         OrbitOverlay orbit = new OrbitOverlay(new CountingSource(null));
         OrbitControls controls = new OrbitControls(orbit);

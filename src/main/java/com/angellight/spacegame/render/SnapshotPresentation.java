@@ -33,17 +33,18 @@ public final class SnapshotPresentation {
             long id = entity.identity().id();
             present.add(id);
             boolean ship = entity.component(ShipSnapshot.class).isPresent();
+            boolean celestial = entity.component(CelestialSnapshot.class).isPresent();
             VisualSnapshot shape = entity.component(VisualSnapshot.class).orElse(null);
             Visual visual = visuals.get(id);
-            if (visual == null || !compatible(visual, shape, ship)) {
+            if (visual == null || !compatible(visual, shape, ship, celestial)) {
                 if (visual != null) {
                     registry.remove(visual.renderable());
                 }
-                visual = create(entity, shape, ship);
+                visual = create(entity, shape, ship, celestial);
                 visuals.put(id, visual);
                 registry.add(visual.renderable());
             } else {
-                update(entity, visual, shape);
+                update(entity, visual, shape, celestial);
             }
         }
         var iterator = visuals.entrySet().iterator();
@@ -69,7 +70,10 @@ public final class SnapshotPresentation {
     }
 
     /** Keeps a stable instance only while its rendering representation still matches snapshot data. */
-    private static boolean compatible(Visual visual, VisualSnapshot shape, boolean ship) {
+    private static boolean compatible(Visual visual, VisualSnapshot shape, boolean ship, boolean celestial) {
+        if (celestial) {
+            return visual.renderable() instanceof BodyRenderable;
+        }
         if (shape != null) {
             return visual.renderable() instanceof GeometryRenderable;
         }
@@ -77,9 +81,14 @@ public final class SnapshotPresentation {
     }
 
     /** Creates one local renderable from immutable appearance data and snapshot world coordinates. */
-    private static Visual create(EntitySnapshot entity, VisualSnapshot shape, boolean ship) {
+    private static Visual create(EntitySnapshot entity, VisualSnapshot shape, boolean ship, boolean celestial) {
         var position = entity.physics().position();
         Position anchor = new Position(position.x(), position.y());
+        if (celestial) {
+            BodyRenderable body = new BodyRenderable(anchor, radius(entity), color(entity), entity.identity().id());
+            body.setOrientation(entity.physics().heading());
+            return new Visual(body, anchor, null);
+        }
         if (shape != null) {
             Angle2D heading = new Angle2D(entity.physics().heading());
             return new Visual(new GeometryRenderable(anchor, heading, shape), anchor, heading);
@@ -94,10 +103,14 @@ public final class SnapshotPresentation {
     }
 
     /** Updates the retained renderable in place so registries and camera targets keep stable identity. */
-    private static void update(EntitySnapshot entity, Visual visual, VisualSnapshot shape) {
+    private static void update(EntitySnapshot entity, Visual visual, VisualSnapshot shape, boolean celestial) {
         var position = entity.physics().position();
         visual.position().setPos(position.x(), position.y());
-        if (visual.renderable() instanceof GeometryRenderable geometry) {
+        if (celestial && visual.renderable() instanceof BodyRenderable body) {
+            body.setRadius(radius(entity));
+            body.setColor(color(entity));
+            body.setOrientation(entity.physics().heading());
+        } else if (visual.renderable() instanceof GeometryRenderable geometry) {
             visual.heading().setAngle(entity.physics().heading());
             geometry.update(shape);
         } else if (visual.renderable() instanceof BodyRenderable body) {

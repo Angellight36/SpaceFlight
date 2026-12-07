@@ -1,26 +1,24 @@
 package com.angellight.spacegame.physics;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /** Advances prepared motion through swept impacts without using the legacy compliant solver. */
 public final class RigidCollisionAdvancer {
     private static final int MAX_IMPACTS_PER_INTERVAL = 4096;
-    private static final int MAX_ZERO_TIME_IMPACTS = 128;
 
     private final PhysicsRegistry physics;
     private final RigidCollisionDetector detector = new RigidCollisionDetector();
     private final RigidCollisionResponse response = new RigidCollisionResponse();
+    private final RigidContactSolver contactSolver = new RigidContactSolver();
+    private final Set<RigidCollisionDetector.BodyPair> persistentPairs = new HashSet<>();
 
-    /** Why collision search stopped before the end of an interval, if it did. */
+    /** Legacy completion metadata; this advancer either completes or throws before skipping a candidate. */
     public enum LimitReason { NONE, IMPACT_COUNT, NEAR_ZERO_TIME_EVENTS, DETECTOR_SEARCH, MULTIPLE }
 
-    /**
-     * Outcome for one interval. Any unchecked collision-search remainder was still advanced
-     * under its prepared external loads, then force and torque accumulators were consumed.
-     */
+    /** Outcome for one fully advanced interval; completed intervals report no unchecked collision time. */
     public record AdvanceResult(int impactsApplied, LimitReason limitReason, double uncheckedCollisionSeconds) { }
 
     /** Creates an event advancer for one authoritative physical registry. */
@@ -30,93 +28,91 @@ public final class RigidCollisionAdvancer {
 
     /**
      * Consumes the already prepared forces over the full interval, splitting motion at each
-     * earliest closing impact. Loads remain unchanged during every segment and are cleared once
-     * the interval completes. Positive event times remain integrated even when they are
-     * within the tolerance used to detect a chain of zero-time events.
+     * earliest closing impact while persistent contacts supply frictionless normal reaction
+     * forces. External loads remain unchanged across event segments and are cleared once the
+     * interval completes. Simultaneous contacts use projected constraint iterations.
      *
-     * <p>Initial geometric overlaps are deliberately not depenetrated or impulsed during this
-     * interval. Closing touches and future impacts receive one normal impulse; persistent support,
-     * friction, and positional correction are not part of this step.</p>
+     * <p>Initial overlaps receive relaxed position correction and zero-restitution velocity
+     * constraints. New closing contacts use restitution once; contacts that remain touching use
+     * nonnegative normal support forces. Friction is not applied.</p>
      *
-     * @return applied impacts and any interval advanced without further collision queries
+     * @return applied impacts for a completely advanced interval
      * @throws IllegalArgumentException if the duration is not positive and finite
+     * @throws EventLimitException if the event budget is reached before the remaining duration is processed
+     * @throws RigidCollisionDetector.SearchLimitException if a swept query cannot converge
+     * @throws RigidContactSolver.ContactResolutionException if a contact constraint cannot converge
      */
     public AdvanceResult advance(double duration) {
         if (!Double.isFinite(duration) || duration <= 0) {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
         }
         double remaining = duration;
-        double timeTolerance = eventTimeTolerance(duration);
         int impacts = 0;
         int processedEvents = 0;
-        int consecutiveNearZeroEvents = 0;
-        double uncheckedCollisionSeconds = 0;
-        LimitReason limitReason = LimitReason.NONE;
         Set<RigidCollisionDetector.BodyPair> ignoredPairs = new HashSet<>();
         while (remaining > 0) {
-            Optional<RigidCollisionDetector.Contact> next;
-            try {
-                next = detector.earliestImpact(physics, remaining, ignoredPairs);
-            } catch (RigidCollisionDetector.SearchLimitException failure) {
-                limitReason = LimitReason.DETECTOR_SEARCH;
-                uncheckedCollisionSeconds = remaining;
-                physics.advancePrepared(remaining, false);
-                remaining = 0;
-                break;
-            }
-            if (next.isEmpty()) {
-                physics.advancePrepared(remaining, false);
-                remaining = 0;
-                break;
-            }
-            if (processedEvents >= MAX_IMPACTS_PER_INTERVAL) {
-                limitReason = LimitReason.IMPACT_COUNT;
-                uncheckedCollisionSeconds = remaining;
-                physics.advancePrepared(remaining, false);
-                remaining = 0;
-                break;
-            }
+            try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs)) {
+                Set<RigidCollisionDetector.BodyPair> currentPairs = new HashSet<>();
+                for (RigidCollisionDetector.Contact current : detector.contactsAtCurrentState(physics)) {
+                    currentPairs.add(new RigidCollisionDetector.BodyPair(current.a(), current.b()));
+                }
+                ignoredPairs.retainAll(currentPairs);
 
-            RigidCollisionDetector.Contact contact = next.get();
-            double eventTime = contact.time();
-            if (!Double.isFinite(eventTime) || eventTime < 0 || eventTime > remaining) {
-                throw new IllegalStateException("Rigid collision detector returned an event outside the remaining interval");
-            }
-            boolean nearZeroTime = eventTime <= timeTolerance;
-            if (nearZeroTime) {
-                consecutiveNearZeroEvents++;
-                if (consecutiveNearZeroEvents > MAX_ZERO_TIME_IMPACTS) {
-                    limitReason = LimitReason.NEAR_ZERO_TIME_EVENTS;
-                    uncheckedCollisionSeconds = remaining;
+                List<RigidCollisionDetector.Contact> next = detector.earliestImpactBatch(physics, remaining, ignoredPairs, persistentPairs);
+                if (next.isEmpty()) {
                     physics.advancePrepared(remaining, false);
                     remaining = 0;
-                    break;
+                    continue;
                 }
-            }
-            if (eventTime > 0 && remaining - eventTime < remaining) {
-                physics.advancePrepared(eventTime, false);
-                remaining -= eventTime;
-                ignoredPairs.clear();
-            }
-            if (!nearZeroTime) {
-                consecutiveNearZeroEvents = 0;
-            }
+                if (processedEvents + next.size() > MAX_IMPACTS_PER_INTERVAL) {
+                    RigidCollisionDetector.Contact candidate = next.get(0);
+                    throw new EventLimitException(remaining, "Rigid collision event limit reached after " + processedEvents + " events with candidate " + candidate.a().getID() + "/" + candidate.b().getID() + " at t=" + candidate.time() + " vn=" + candidate.normalSpeed() + " kind=" + candidate.kind());
+                }
 
-            RigidCollisionResponse.Result result = response.resolve(physics, contact);
-            processedEvents++;
-            if (result.applied()) {
-                impacts++;
-            } else {
-                ignoredPairs.add(new RigidCollisionDetector.BodyPair(contact.a(), contact.b()));
+                double eventTime = next.get(0).time();
+                if (!Double.isFinite(eventTime) || eventTime < 0 || eventTime > remaining) {
+                    throw new IllegalStateException("Rigid collision detector returned an event outside the remaining interval");
+                }
+                if (eventTime > 0) {
+                    double stepTime = eventTime;
+                    if (remaining - stepTime == remaining) {
+                        stepTime = remaining - Math.nextDown(remaining);
+                    }
+                    physics.advancePrepared(stepTime, false);
+                    remaining -= stepTime;
+                    ignoredPairs.clear();
+                }
+
+                List<RigidCollisionResponse.Result> results = response.resolveBatch(physics, next);
+                processedEvents += next.size();
+                for (int index = 0; index < next.size(); index++) {
+                    RigidCollisionDetector.Contact contact = next.get(index);
+                    RigidCollisionDetector.BodyPair pair = new RigidCollisionDetector.BodyPair(contact.a(), contact.b());
+                    persistentPairs.add(pair);
+                    if (results.get(index).applied()) {
+                        impacts++;
+                    } else {
+                        ignoredPairs.add(pair);
+                    }
+                }
             }
         }
         physics.clearPreparedForces();
-        return new AdvanceResult(impacts, limitReason, uncheckedCollisionSeconds);
+        return new AdvanceResult(impacts, LimitReason.NONE, 0);
     }
 
-    /** Uses relative interval precision so tiny caller-sized steps are not rounded to zero. */
-    private static double eventTimeTolerance(double duration) {
-        return Math.max(1e-12 * duration, 16 * Math.ulp(duration));
+    /** Carries unresolved event time without advancing past a collision candidate. */
+    public static final class EventLimitException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+        private final double remainingSeconds;
+
+        private EventLimitException(double remainingSeconds, String message) {
+            super(message);
+            this.remainingSeconds = remainingSeconds;
+        }
+
+        /** Returns the interval duration that was not advanced. */
+        public double remainingSeconds() { return remainingSeconds; }
     }
 
 }

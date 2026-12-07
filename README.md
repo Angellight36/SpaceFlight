@@ -1,11 +1,49 @@
 # SpaceFlight
 
-**Rigid physics branch:** authoritative simulation now resolves swept impacts with
-one-shot rigid normal impulses. The older compliant `CollisionSolver` remains in the
-source tree for reference and its compliant advancement path is not invoked. Resting
-support, friction, positional correction, and persistent contact constraints remain
-unimplemented. Overlaps deeper than the detector's spatial tolerance are ignored while
-they remain overlaps; the active path does not depenetrate them.
+**Rigid physics branch:** authoritative simulation resolves swept impacts with
+one-shot rigid normal impulses and frictionless persistent normal support. The older
+compliant `CollisionSolver` remains in the source tree for reference and its compliant
+advancement path is not invoked. See the temporary contact policy below; friction,
+full contact manifolds and resting tangential constraints remain future work.
+
+## Experimental rigid contact policy
+
+Each active collider pair is queried with the existing swept detector. Contacts whose
+impact times differ by at most `max(1e-12 * interval, 16 ulps)` are solved as one
+restitution batch. The impulse uses both bodies' translational mass and rotational
+inertia. Restitution is the geometric mean of the two collider values and is applied
+only to a newly closing impact.
+
+The contact solver keeps touching pairs active across interval segments. It solves a
+unilateral normal-acceleration constraint with projected Gauss-Seidel iterations and
+adds the resulting equal-and-opposite forces and torques only while that trajectory
+segment is integrated. It restores those temporary loads afterward, so prepared
+external forces and torques remain present exactly once for every segment and are
+cleared only after the whole requested interval completes. Contact matrices include
+rotational effective mass and use universe-space poses and velocities; state commits
+remain parent-first.
+
+Initial overlaps use a temporary conservative policy: translate bodies along the
+reported contact normal in inverse-mass proportions, then remove inward normal speed
+with a zero-restitution constraint. This translation adds no kinetic energy. It does
+not rotate bodies during positional correction. Once an overlap is corrected, the
+pair enters the persistent frictionless support path.
+
+The solver uses a `1e-9 m/s` normal-speed tolerance, `1e-10 m/s^2` support residual,
+48 overlap-correction iterations at 0.8 relaxation, and 1024 constraint iterations
+at 1.9 relaxation. Position correction leaves a 0.1-tolerance slop and fails if
+penetration remains deeper than eight spatial tolerances. Impact batches use 64
+iterations with a `1e-12 m/s` residual target. Detector searches retain a
+200000-iteration budget. If a constraint, detector query, or 4096-event interval
+limit cannot be resolved, advancement throws before advancing unchecked through the
+known candidate; it never silently discards the remaining time. The remaining
+duration is included in event-limit errors.
+
+This temporary path has one representative contact sample per collider pair and no
+tangential friction, so it cannot hold a body against sliding or rocking. It has no
+persistent warm-start or full manifold solver. Very dense or poorly conditioned contact
+sets may exceed the fixed iteration budget and fail explicitly. Pair search remains
+quadratic in registered colliders; spatial partitioning is deferred.
 
 Open this directory in VS Code. Install the recommended Java and Gradle extensions,
 then wait for Java project import to finish. Gradle declares the source layout and

@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -45,9 +47,67 @@ public final class RigidCollisionDetector {
         return earliestImpact(registry, duration, Set.of());
     }
 
+    /** Finds every approaching impact within the detector's time-coincidence tolerance of the first. */
+    List<Contact> earliestImpactBatch(PhysicsRegistry registry, double duration, Set<BodyPair> ignoredPairs) {
+        return earliestImpactBatch(registry, duration, ignoredPairs, Set.of());
+    }
+
+    /** Persistent pairs suppress a repeated zero-time impact while remaining searchable after separation. */
+    List<Contact> earliestImpactBatch(PhysicsRegistry registry, double duration, Set<BodyPair> ignoredPairs, Set<BodyPair> persistentPairs) {
+        Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(ignoredPairs, "ignoredPairs");
+        Objects.requireNonNull(persistentPairs, "persistentPairs");
+        requireDuration(duration);
+        int count = registry.bodies.size();
+        MotionTrajectory[] trajectories = new MotionTrajectory[count];
+        for (int i = 0; i < count; i++) {
+            PhysicalBody body = registry.bodies.get(i);
+            if (active(body)) {
+                trajectories[i] = MotionTrajectory.capture(body);
+            }
+        }
+        List<Contact> earliest = new ArrayList<>();
+        double earliestTime = Double.POSITIVE_INFINITY;
+        double timeTolerance = eventTimeTolerance(duration);
+        for (int i = 0; i < count; i++) {
+            if (trajectories[i] == null) {
+                continue;
+            }
+            for (int j = i + 1; j < count; j++) {
+                if (trajectories[j] == null) {
+                    continue;
+                }
+                PhysicalBody a = registry.bodies.get(i);
+                PhysicalBody b = registry.bodies.get(j);
+                if (ignoredPairs.contains(new BodyPair(a, b))) {
+                    continue;
+                }
+                double limit = earliest.isEmpty() ? duration : Math.min(duration, earliestTime + timeTolerance);
+                Contact contact = searchImpact(a, trajectories[i], b, trajectories[j], limit);
+                if (contact == null || contact.kind() != Kind.APPROACHING) {
+                    continue;
+                }
+                BodyPair pair = new BodyPair(a, b);
+                if (contact.time() == 0 && persistentPairs.contains(pair)) {
+                    continue;
+                }
+                if (contact.time() < earliestTime - timeTolerance) {
+                    earliest.clear();
+                    earliest.add(contact);
+                    earliestTime = contact.time();
+                } else if (Math.abs(contact.time() - earliestTime) <= timeTolerance) {
+                    earliest.add(contact);
+                    earliestTime = Math.min(earliestTime, contact.time());
+                }
+            }
+        }
+        return List.copyOf(earliest);
+    }
+
     /** Skips pairs temporarily rejected by a caller while preserving registry pair order. */
     Optional<Contact> earliestImpact(PhysicsRegistry registry, double duration, Set<BodyPair> ignoredPairs) {
-        return findEarliest(registry, duration, true, ignoredPairs);
+        List<Contact> contacts = earliestImpactBatch(registry, duration, ignoredPairs);
+        return contacts.isEmpty() ? Optional.empty() : Optional.of(contacts.get(0));
     }
 
     /** Captures each eligible trajectory once and selects the requested kind of contact. */
@@ -76,7 +136,9 @@ public final class RigidCollisionDetector {
                     continue;
                 }
                 double limit = earliest == null ? duration : earliest.time();
-                Contact contact = search(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit);
+                Contact contact = impactsOnly
+                        ? searchImpact(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit)
+                        : search(registry.bodies.get(i), trajectories[i], registry.bodies.get(j), trajectories[j], limit);
                 if (contact != null && (!impactsOnly || contact.kind() == Kind.APPROACHING) && (earliest == null || contact.time() < earliest.time())) {
                     earliest = contact;
                 }
@@ -87,6 +149,45 @@ public final class RigidCollisionDetector {
 
     /** Identity pair excluded after a candidate could not produce a closing impulse. */
     record BodyPair(PhysicalBody a, PhysicalBody b) { }
+
+    /** Returns every pair touching or overlapping at the current instant in registry order. */
+    List<Contact> contactsAtCurrentState(PhysicsRegistry registry) {
+        Objects.requireNonNull(registry, "registry");
+        int count = registry.bodies.size();
+        MotionTrajectory[] trajectories = new MotionTrajectory[count];
+        for (int i = 0; i < count; i++) {
+            PhysicalBody body = registry.bodies.get(i);
+            if (active(body)) {
+                trajectories[i] = MotionTrajectory.capture(body);
+            }
+        }
+        List<Contact> contacts = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            if (trajectories[i] == null) {
+                continue;
+            }
+            for (int j = i + 1; j < count; j++) {
+                if (trajectories[j] == null) {
+                    continue;
+                }
+                PhysicalBody a = registry.bodies.get(i);
+                PhysicalBody b = registry.bodies.get(j);
+                MotionTrajectory.State stateA = trajectories[i].at(0);
+                MotionTrajectory.State stateB = trajectories[j].at(0);
+                double tolerance = distanceTolerance(a, stateA, b, stateB);
+                Contact contact = sample(a, stateA, b, stateB, 0, tolerance);
+                if (contact.separation() <= tolerance) {
+                    contacts.add(contact);
+                }
+            }
+        }
+        return List.copyOf(contacts);
+    }
+
+    /** Returns the detector's current world-space contact tolerance for one body pair. */
+    double spatialTolerance(PhysicalBody a, PhysicalBody b) {
+        return distanceTolerance(a, MotionTrajectory.capture(a).at(0), b, MotionTrajectory.capture(b).at(0));
+    }
 
     /**
      * Queries one pair over a finite nonnegative duration. A present initial overlap or touch is
@@ -127,8 +228,65 @@ public final class RigidCollisionDetector {
      * silently treating an unresolved query as collision-free.
      */
     private static Contact search(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration) {
-        MotionTrajectory.State startA = ta.at(0);
-        MotionTrajectory.State startB = tb.at(0);
+        return searchFrom(a, ta, b, tb, 0, duration);
+    }
+
+    /** Skips an initial non-closing contact only after its trajectory has clearly separated. */
+    private static Contact searchImpact(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double duration) {
+        double startTime = 0;
+        for (int attempt = 0; attempt < 8 && startTime < duration; attempt++) {
+            Contact contact = searchFrom(a, ta, b, tb, startTime, duration);
+            if (contact == null || contact.kind() == Kind.APPROACHING) {
+                return contact;
+            }
+            double departureTime = departureTime(contact, ta, tb, duration);
+            if (!(departureTime > startTime) || departureTime >= duration) {
+                return null;
+            }
+            startTime = departureTime;
+        }
+        return null;
+    }
+
+    /** Estimates when a separating contact has opened beyond tolerance under its constant loads. */
+    private static double departureTime(Contact contact, MotionTrajectory ta, MotionTrajectory tb, double duration) {
+        if (contact.kind() == Kind.OVERLAPPING) {
+            return Double.NaN;
+        }
+        MotionTrajectory.State stateA = ta.at(contact.time());
+        MotionTrajectory.State stateB = tb.at(contact.time());
+        Vec2Like armA = arm(contact, stateA);
+        Vec2Like armB = arm(contact, stateB);
+        double nx = contact.normalX();
+        double ny = contact.normalY();
+        double accelerationAX = pointAccelerationX(stateA, armA.x(), armA.y());
+        double accelerationAY = pointAccelerationY(stateA, armA.x(), armA.y());
+        double accelerationBX = pointAccelerationX(stateB, armB.x(), armB.y());
+        double accelerationBY = pointAccelerationY(stateB, armB.x(), armB.y());
+        double normalAcceleration = (accelerationBX - accelerationAX) * nx + (accelerationBY - accelerationAY) * ny;
+        double normalSpeed = contact.normalSpeed();
+        if (!Double.isFinite(normalAcceleration) || normalSpeed <= NORMAL_SPEED_TOLERANCE) {
+            return Double.NaN;
+        }
+        if (normalAcceleration >= 0) {
+            return Double.NaN;
+        }
+        double tolerance = distanceTolerance(contact.a(), stateA, contact.b(), stateB);
+        double targetSeparation = Math.max(4 * tolerance, contact.separation() + 2 * tolerance);
+        double openingDistance = targetSeparation - contact.separation();
+        double discriminant = normalSpeed * normalSpeed + 2 * normalAcceleration * openingDistance;
+        if (discriminant <= 0) {
+            return Double.NaN;
+        }
+        double openingTime = 2 * openingDistance / (normalSpeed + Math.sqrt(discriminant));
+        double departureTime = contact.time() + openingTime;
+        return Double.isFinite(departureTime) && departureTime < duration ? departureTime : Double.NaN;
+    }
+
+    /** Conservatively advances a pair query beginning at an elapsed time within the trajectory. */
+    private static Contact searchFrom(PhysicalBody a, MotionTrajectory ta, PhysicalBody b, MotionTrajectory tb, double startTime, double duration) {
+        MotionTrajectory.State startA = ta.at(startTime);
+        MotionTrajectory.State startB = tb.at(startTime);
         MotionTrajectory.State endA = ta.at(duration);
         MotionTrajectory.State endB = tb.at(duration);
         double radiusA = sweepRadius(a);
@@ -139,8 +297,9 @@ public final class RigidCollisionDetector {
         double vy = startB.velocityY() - startA.velocityY();
         double ax = startB.accelerationX() - startA.accelerationX();
         double ay = startB.accelerationY() - startA.accelerationY();
-        double tolerance = Math.max(RELATIVE_DISTANCE_TOLERANCE * Math.max(1, radiusA + radiusB), 8 * Math.max(Math.max(Math.ulp(startA.x()), Math.ulp(startA.y())), Math.max(Math.ulp(startB.x()), Math.ulp(startB.y()))));
-        double travel = (Math.hypot(vx, vy) + 0.5 * Math.hypot(ax, ay) * duration) * duration;
+        double tolerance = distanceTolerance(a, startA, b, startB);
+        double horizon = duration - startTime;
+        double travel = (Math.hypot(vx, vy) + 0.5 * Math.hypot(ax, ay) * horizon) * horizon;
         if (Math.hypot(dx, dy) > radiusA + radiusB + travel + tolerance) {
             return null;
         }
@@ -150,7 +309,7 @@ public final class RigidCollisionDetector {
         if (!Double.isFinite(speed) || !Double.isFinite(tolerance)) {
             throw new IllegalStateException("Collision query exceeds finite numeric range");
         }
-        double time = 0;
+        double time = startTime;
         for (int i = 0; i < MAX_ITERATIONS; i++) {
             Contact contact = sample(a, ta.at(time), b, tb.at(time), time, tolerance);
             if (contact.separation() <= tolerance) {
@@ -167,6 +326,34 @@ public final class RigidCollisionDetector {
             time = next;
         }
         throw new SearchLimitException("Collision query did not converge within its search budget at t=" + time);
+    }
+
+    /** Computes the shared scale-aware geometric tolerance used by queries and contact support. */
+    private static double distanceTolerance(PhysicalBody a, MotionTrajectory.State stateA, PhysicalBody b, MotionTrajectory.State stateB) {
+        double radiusA = sweepRadius(a);
+        double radiusB = sweepRadius(b);
+        double coordinateUlp = Math.max(Math.max(Math.ulp(stateA.x()), Math.ulp(stateA.y())), Math.max(Math.ulp(stateB.x()), Math.ulp(stateB.y())));
+        return Math.max(RELATIVE_DISTANCE_TOLERANCE * Math.max(1, radiusA + radiusB), 8 * coordinateUlp);
+    }
+
+    /** Keeps only events coincident within floating-point interval precision. */
+    private static double eventTimeTolerance(double duration) {
+        return Math.max(1e-12 * duration, 16 * Math.ulp(duration));
+    }
+
+    /** Contact-point displacement from a trajectory's center of mass at the sampled state. */
+    private static Vec2Like arm(Contact contact, MotionTrajectory.State state) {
+        return new Vec2Like(contact.pointX() - state.x(), contact.pointY() - state.y());
+    }
+
+    /** Includes translational, angular-acceleration and centripetal terms at a body point. */
+    private static double pointAccelerationX(MotionTrajectory.State state, double armX, double armY) {
+        return state.accelerationX() - state.angularAcceleration() * armY - state.angularVelocity() * state.angularVelocity() * armX;
+    }
+
+    /** Includes translational, angular-acceleration and centripetal terms at a body point. */
+    private static double pointAccelerationY(MotionTrajectory.State state, double armX, double armY) {
+        return state.accelerationY() + state.angularAcceleration() * armX - state.angularVelocity() * state.angularVelocity() * armY;
     }
 
     /** Bounds all collider points about the physical center of mass, including an offset shape origin. */
@@ -197,4 +384,6 @@ public final class RigidCollisionDetector {
         Kind kind = hit.depth() > tolerance ? Kind.OVERLAPPING : normalSpeed < -NORMAL_SPEED_TOLERANCE ? Kind.APPROACHING : normalSpeed > NORMAL_SPEED_TOLERANCE ? Kind.SEPARATING : Kind.TOUCHING;
         return new Contact(a, b, time, hit.nx(), hit.ny(), sa.x() + rx, sa.y() + ry, -hit.depth(), normalSpeed, kind);
     }
+
+    private record Vec2Like(double x, double y) { }
 }

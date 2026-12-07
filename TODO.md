@@ -2,8 +2,12 @@
 
 - Add independent compound contact parts and full contact manifolds when
   spacecraft construction needs them.
-- Implement persistent resting-contact support and friction after discrete impact
-  response is stable; the current path does not depenetrate initial overlaps.
+- Implement friction and persistent tangential contact constraints after the
+  current frictionless normal support is stable.
+- Investigate potential projectile energy and momentum accounting in a separate
+  combat-physics pass; this rigid-contact work leaves projectile behavior unchanged.
+- Investigate heading PID recovery at high angular velocities in a separate
+  flight-controller pass; this rigid-contact work leaves controller behavior unchanged.
 - Tune the experimental starter materials in play and verify longer
   high-acceleration and larger dense-contact runs.
 - Validate the 10-substep desktop default in longer high-warp and dense-contact

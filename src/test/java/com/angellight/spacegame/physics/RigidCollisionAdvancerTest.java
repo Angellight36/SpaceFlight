@@ -78,10 +78,11 @@ class RigidCollisionAdvancerTest {
 
         int impacts = world.advancer.advance(0.25).impactsApplied();
 
-        assertEquals(3, impacts);
-        assertEquals(-1, left.getVelocity().x, 1e-9);
-        assertEquals(0, middle.getVelocity().x, 1e-9);
-        assertEquals(1, right.getVelocity().x, 1e-9);
+        assertEquals(2, impacts);
+        assertEquals(-1, left.getVelocity().x, 1e-8);
+        assertEquals(0, middle.getVelocity().x, 1e-8);
+        assertEquals(1, right.getVelocity().x, 1e-8);
+        assertEquals(1, 0.5 * (left.getVelocity().x * left.getVelocity().x + right.getVelocity().x * right.getVelocity().x), 1e-9);
         assertEquals(-1.25, left.getPosition().x, 1e-9);
         assertEquals(0, middle.getPosition().x, 1e-9);
         assertEquals(1.25, right.getPosition().x, 1e-9);
@@ -131,7 +132,7 @@ class RigidCollisionAdvancerTest {
     }
 
     @Test
-    void leavesInitialOverlapsUncorrectedButStillAdvancesTheInterval() {
+    void correctsInitialOverlapsWithoutAddingKineticEnergy() {
         World world = new World();
         PhysicalBody a = world.circle(1, 0, 0, 0, 1, 1);
         PhysicalBody b = world.circle(1, 1, 0, -1, 1, 1);
@@ -140,35 +141,32 @@ class RigidCollisionAdvancerTest {
         int impacts = world.advancer.advance(0.1).impactsApplied();
 
         assertEquals(0, impacts);
-        assertEquals(0, a.getVelocity().x, 0);
-        assertEquals(-1, b.getVelocity().x, 0);
-        assertEquals(0.9, b.getPosition().x, 1e-10);
+        assertEquals(-0.5, a.getVelocity().x, 1e-9);
+        assertEquals(-0.5, b.getVelocity().x, 1e-9);
+        assertTrue(b.getPosition().x - a.getPosition().x >= 2 - 1e-7);
+        assertEquals(0.25, 0.5 * (a.getVelocity().x * a.getVelocity().x + b.getVelocity().x * b.getVelocity().x), 1e-9);
     }
 
     @Test
-    void boundedZeroTimeChainAdvancesAndReportsItsUncheckedRemainder() {
+    void moreThanTheFormerNearZeroEventLimitStillAdvancesTheRemainingInterval() {
         World world = new World();
-        PhysicalBody first = null;
         PhysicalBody frontier = null;
         for (int index = 0; index < 130; index++) {
-            PhysicalBody body = world.circle(1, index, 0, index == 0 ? 1 : 0, 0.5, 1);
-            if (first == null) {
-                first = body;
-            }
-            if (index == 128) {
+            PhysicalBody body = world.circle(1, index * 1.0000001, 0, index == 0 ? 1 : 0, 0.5, 1);
+            if (index == 129) {
                 frontier = body;
             }
             world.add(body);
         }
 
-        RigidCollisionAdvancer.AdvanceResult result = world.advancer.advance(0.1);
+        RigidCollisionAdvancer.AdvanceResult result = world.advancer.advance(0.0000135);
 
-        assertEquals(128, result.impactsApplied());
-        assertEquals(RigidCollisionAdvancer.LimitReason.NEAR_ZERO_TIME_EVENTS, result.limitReason());
-        assertEquals(0.1, result.uncheckedCollisionSeconds(), 0);
-        assertEquals(0, first.getPosition().x, 0);
-        assertEquals(128.1, frontier.getPosition().x, 1e-9);
-        assertEquals(0, first.getAccumulatedForce().x, 0);
+        assertEquals(129, result.impactsApplied());
+        assertEquals(RigidCollisionAdvancer.LimitReason.NONE, result.limitReason());
+        assertEquals(0, result.uncheckedCollisionSeconds(), 0);
+        assertTrue(frontier.getPosition().x > 129.0000129, "frontier x=" + frontier.getPosition().x + " v=" + frontier.getVelocity().x);
+        assertTrue(frontier.getVelocity().x > 0, "frontier x=" + frontier.getPosition().x + " v=" + frontier.getVelocity().x);
+        assertEquals(0, frontier.getAccumulatedForce().x, 0);
     }
 
     private static final class World {

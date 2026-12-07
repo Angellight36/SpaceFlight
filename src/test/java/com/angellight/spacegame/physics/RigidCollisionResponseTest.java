@@ -77,10 +77,12 @@ class RigidCollisionResponseTest {
         PhysicalBody a = new PhysicalBody(world.ids, 2);
         a.setMomentOfInertia(2);
         a.setCollider(new Collider(new OrientedBox(1, 1)));
+        a.getCollider().setFriction(0, 0);
         a.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
         a.setVelocity(1, 0);
         PhysicalBody b = world.circle(1, 1.5, 0.5, 0, 1);
         b.setCollider(new Collider(new Circle(0.5)));
+        b.getCollider().setFriction(0, 0);
         b.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
         world.registry.bodies.add(a);
         world.registry.bodies.add(b);
@@ -99,6 +101,54 @@ class RigidCollisionResponseTest {
         assertEquals(initialAngularMomentum, angularMomentum(a) + angularMomentum(b), 1e-9);
         assertEquals(-2 * result.normalSpeedBefore() / denominator, result.impulseMagnitude(), 1e-10);
         assertEquals(initialEnergy, kineticEnergy(a) + kineticEnergy(b), 1e-9);
+    }
+
+    @Test
+    void staticImpactFrictionCapturesSmallTangentialSlipWithinItsCoulombLimit() {
+        World world = new World();
+        PhysicalBody a = world.circle(1, 0, 0, 1, 1);
+        PhysicalBody b = world.circle(1, 2, 0, 0, 1);
+        a.getCollider().setFriction(0.8, 0.4);
+        b.getCollider().setFriction(0.8, 0.4);
+        b.setVelocity(0, 0.02);
+        world.registry.bodies.add(a);
+        world.registry.bodies.add(b);
+        RigidCollisionDetector.Contact contact = world.touchingContact(a, b);
+        double initialAngularMomentum = angularMomentum(a) + angularMomentum(b);
+        double initialEnergy = kineticEnergy(a) + kineticEnergy(b);
+
+        RigidCollisionResponse.Result result = world.response.resolve(world.registry, contact);
+
+        assertTrue(result.applied());
+        assertEquals(0, relativeTangentSpeed(contact), 1e-10);
+        assertEquals(initialAngularMomentum, angularMomentum(a) + angularMomentum(b), 1e-9);
+        assertTrue(kineticEnergy(a) + kineticEnergy(b) <= initialEnergy + 1e-10);
+    }
+
+    @Test
+    void kineticImpactFrictionOpposesSlipTransfersAngularMomentumAndDissipatesEnergy() {
+        World world = new World();
+        PhysicalBody a = world.circle(1, 0, 0, 1, 1);
+        PhysicalBody b = world.circle(1, 2, 0, 0, 1);
+        a.getCollider().setFriction(0.8, 0.4);
+        b.getCollider().setFriction(0.8, 0.4);
+        b.setVelocity(0, 4);
+        world.registry.bodies.add(a);
+        world.registry.bodies.add(b);
+        RigidCollisionDetector.Contact contact = world.touchingContact(a, b);
+        double initialMomentumX = linearMomentumX(a, b);
+        double initialAngularMomentum = angularMomentum(a) + angularMomentum(b);
+        double initialEnergy = kineticEnergy(a) + kineticEnergy(b);
+        double initialSlip = relativeTangentSpeed(contact);
+
+        RigidCollisionResponse.Result result = world.response.resolve(world.registry, contact);
+
+        assertTrue(result.applied());
+        assertTrue(Math.abs(relativeTangentSpeed(contact)) < Math.abs(initialSlip));
+        assertTrue(Math.abs(a.getAngularVelocity()) + Math.abs(b.getAngularVelocity()) > 0);
+        assertEquals(initialMomentumX, linearMomentumX(a, b), 1e-9);
+        assertEquals(initialAngularMomentum, angularMomentum(a) + angularMomentum(b), 1e-9);
+        assertTrue(kineticEnergy(a) + kineticEnergy(b) < initialEnergy, "Kinetic friction must dissipate relative motion energy");
     }
 
     @Test
@@ -185,6 +235,24 @@ class RigidCollisionResponseTest {
         Vec2 velocity = body.getVelocity();
         return body.getMass() * (position.x * velocity.y - position.y * velocity.x)
                 + body.getMomentOfInertia() * body.getAngularVelocity();
+    }
+
+    private static double relativeTangentSpeed(RigidCollisionDetector.Contact contact) {
+        PhysicalBody a = contact.a();
+        PhysicalBody b = contact.b();
+        Vec2 positionA = a.getPosition();
+        Vec2 positionB = b.getPosition();
+        Vec2 velocityA = a.getVelocity();
+        Vec2 velocityB = b.getVelocity();
+        double armAX = contact.pointX() - positionA.x;
+        double armAY = contact.pointY() - positionA.y;
+        double armBX = contact.pointX() - positionB.x;
+        double armBY = contact.pointY() - positionB.y;
+        double pointAX = velocityA.x - a.getAngularVelocity() * armAY;
+        double pointAY = velocityA.y + a.getAngularVelocity() * armAX;
+        double pointBX = velocityB.x - b.getAngularVelocity() * armBY;
+        double pointBY = velocityB.y + b.getAngularVelocity() * armBX;
+        return (pointBX - pointAX) * -contact.normalY() + (pointBY - pointAY) * contact.normalX();
     }
 
     private static final class World {

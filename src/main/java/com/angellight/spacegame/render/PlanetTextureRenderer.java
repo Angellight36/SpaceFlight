@@ -2,6 +2,7 @@ package com.angellight.spacegame.render;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.BasicStroke;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.AffineTransform;
@@ -32,6 +33,7 @@ public final class PlanetTextureRenderer {
             Rectangle2D clip = texture.getClip() == null ? new Rectangle2D.Double(centerX - radius, centerY - radius, 2 * radius, 2 * radius) : texture.getClip().getBounds2D();
             double orientation = body.getOrientation();
             double[] localBounds = localBounds(clip, centerX, centerY, radius, orientation);
+            texture.clip(new Ellipse2D.Double(centerX - radius, centerY - radius, 2 * radius, 2 * radius));
             texture.rotate(orientation, centerX, centerY);
             Color[] palette = palette(body.getColor());
 
@@ -50,8 +52,38 @@ public final class PlanetTextureRenderer {
                 }
                 remainingCells -= visited;
             }
+            drawGroundMarks(texture, body, centerX, centerY, radius, pixelsPerWorldUnit);
         } finally {
             texture.dispose();
+        }
+    }
+
+    /** Draws sparse, high-contrast local landmarks so small surface motion is visible in gameplay. */
+    private static void drawGroundMarks(Graphics2D graphics, BodyRenderable body, double centerX, double centerY, double radius, double pixelsPerWorldUnit) {
+        Color base = body.getColor();
+        Color light = blend(base, Color.WHITE, 0.72, 235);
+        Color dark = blend(base, Color.BLACK, 0.62, 225);
+        Color edge = blend(base, Color.BLACK, 0.82, 245);
+        for (int index = 0; index < 9; index++) {
+            long seed = mix(body.getAppearanceSeed() ^ (index * 0x9e3779b97f4a7c15L));
+            double angle = unit(seed) * Math.PI * 2;
+            double radialDistance = 0.22 + unit(mix(seed + 1)) * 0.48;
+            double x = centerX + Math.cos(angle) * radialDistance * radius;
+            double y = centerY + Math.sin(angle) * radialDistance * radius;
+            double width = radius * (0.14 + 0.12 * unit(mix(seed + 2)));
+            double height = radius * (0.055 + 0.055 * unit(mix(seed + 3)));
+            Graphics2D mark = (Graphics2D) graphics.create();
+            try {
+                mark.rotate(unit(mix(seed + 4)) * Math.PI, x, y);
+                Ellipse2D feature = new Ellipse2D.Double(x - width / 2, y - height / 2, width, height);
+                mark.setColor((index & 1) == 0 ? light : dark);
+                mark.fill(feature);
+                mark.setColor(edge);
+                mark.setStroke(new BasicStroke((float) Math.max(1 / pixelsPerWorldUnit, radius * 0.008)));
+                mark.draw(feature);
+            } finally {
+                mark.dispose();
+            }
         }
     }
 

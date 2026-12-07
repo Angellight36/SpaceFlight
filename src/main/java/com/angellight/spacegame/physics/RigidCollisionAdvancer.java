@@ -4,10 +4,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Map;
 
+import com.angellight.spacegame.snapshot.CollisionSnapshot;
 /** Advances prepared motion through swept impacts without using the legacy compliant solver. */
 public final class RigidCollisionAdvancer {
-    private static final int MAX_IMPACTS_PER_INTERVAL = 4096;
+    private static final int MAX_CONTACT_EVENTS_PER_INTERVAL = 4096;
 
     private final PhysicsRegistry physics;
     private final RigidCollisionDetector detector = new RigidCollisionDetector();
@@ -26,16 +28,21 @@ public final class RigidCollisionAdvancer {
         this.physics = Objects.requireNonNull(physics, "physics");
     }
 
+    /** Captures active rigid contacts and the last solved support forces for authoritative snapshots. */
+    public Map<Long, CollisionSnapshot> captureDiagnostics() {
+        return contactSolver.captureDiagnostics(physics);
+    }
+
     /**
      * Consumes the already prepared forces over the full interval, splitting motion at each
-     * earliest closing impact while persistent contacts supply normal and static tangential
+     * earliest closing impact while persistent contacts supply normal and Coulomb tangential
      * reactions. External loads remain unchanged across event segments and are cleared once the
      * interval completes. Simultaneous contacts use projected constraint iterations.
      *
      * <p>Initial overlaps receive relaxed position correction and zero-restitution velocity
      * constraints. New closing contacts use restitution once; contacts that remain touching use
-     * nonnegative normal support forces and near-zero-slip static friction. Kinetic sliding friction
-     * is not applied.</p>
+     * nonnegative normal support forces, static friction while sticking, and kinetic friction while
+     * sliding. Kinetic slip transitions split the trajectory at the predicted zero-slip instant.</p>
      *
      * @return applied impacts for a completely advanced interval
      * @throws IllegalArgumentException if the duration is not positive and finite
@@ -60,12 +67,27 @@ public final class RigidCollisionAdvancer {
                 ignoredPairs.retainAll(currentPairs);
 
                 List<RigidCollisionDetector.Contact> next = detector.earliestImpactBatch(physics, remaining, ignoredPairs, persistentPairs);
+                double frictionTransition = contactLoads.nextKineticTransitionSeconds();
+                double impactTime = next.isEmpty() ? Double.POSITIVE_INFINITY : next.get(0).time();
+                if (frictionTransition < impactTime) {
+                    processedEvents++;
+                    if (processedEvents > MAX_CONTACT_EVENTS_PER_INTERVAL) {
+                        throw new EventLimitException(remaining, "Rigid friction transition limit reached before the remaining interval completed");
+                    }
+                    double stepTime = frictionTransition;
+                    if (remaining - stepTime == remaining) {
+                        stepTime = remaining - Math.nextDown(remaining);
+                    }
+                    physics.advancePrepared(stepTime, false);
+                    remaining -= stepTime;
+                    continue;
+                }
                 if (next.isEmpty()) {
                     physics.advancePrepared(remaining, false);
                     remaining = 0;
                     continue;
                 }
-                if (processedEvents + next.size() > MAX_IMPACTS_PER_INTERVAL) {
+                if (processedEvents + next.size() > MAX_CONTACT_EVENTS_PER_INTERVAL) {
                     RigidCollisionDetector.Contact candidate = next.get(0);
                     throw new EventLimitException(remaining, "Rigid collision event limit reached after " + processedEvents + " events with candidate " + candidate.a().getID() + "/" + candidate.b().getID() + " at t=" + candidate.time() + " vn=" + candidate.normalSpeed() + " kind=" + candidate.kind());
                 }

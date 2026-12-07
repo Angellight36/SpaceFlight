@@ -38,6 +38,7 @@ class PlanetTextureRendererTest {
 
         assertTrue(countSurfaceMarks(orbital) > 0);
         assertTrue(countSurfaceMarks(close) > 0);
+        assertTrue(countSurfaceMarks(close) > 500, "Close view must show broad high-contrast landmarks for small surface motion");
         assertFalse(Arrays.equals(pixels(orbital), pixels(close)));
     }
 

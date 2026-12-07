@@ -18,6 +18,7 @@ public final class GameSimulation {
     private final GameState state;
     private final GravitySolver gravity;
     private final RigidCollisionAdvancer rigidCollisions;
+    private boolean collisionDiagnosticsEnabled;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0, RigidCollisionAdvancer.LimitReason.NONE, 0);
 
     /** Adopts state without initialization, registration, placement or clock changes. */
@@ -33,13 +34,13 @@ public final class GameSimulation {
     /** Returns material failures; the active rigid-impact path does not estimate structural failure. */
     public List<MaterialFailure> drainMaterialFailures() { return List.of(); }
 
-    /** Retained compatibility entry point; active rigid impacts do not publish legacy contact diagnostics. */
+    /** Enables read-only rigid-contact snapshots for inspection and network publication. */
     public void enableCollisionDiagnostics() {
-        // Contact diagnostics remain disabled until the rigid path has its own contact snapshots.
+        collisionDiagnosticsEnabled = true;
     }
 
-    /** Reads contact diagnostics; the active rigid-impact path currently publishes none. */
-    public Map<Long, CollisionSnapshot> collisionDiagnostics() { return Map.of(); }
+    /** Reads active rigid contacts and solved support forces without invoking the compliant solver. */
+    public Map<Long, CollisionSnapshot> collisionDiagnostics() { return collisionDiagnosticsEnabled ? rigidCollisions.captureDiagnostics() : Map.of(); }
 
     /** Returns compatibility work counters; applied rigid impacts are available from {@link #rigidCollisionAdvance()}. */
     public CollisionSolver.Work collisionWork() {

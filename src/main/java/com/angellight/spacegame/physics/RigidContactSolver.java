@@ -2,24 +2,76 @@ package com.angellight.spacegame.physics;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.snapshot.CollisionSnapshot;
+import com.angellight.spacegame.snapshot.SnapshotVector;
 
-/** Enforces persistent rigid support with near-zero-slip static friction and no geometric deformation. */
+/** Enforces persistent rigid support with Coulomb friction and no geometric deformation. */
 final class RigidContactSolver {
-    private static final int MAX_POSITION_ITERATIONS = 48;
+    private static final int MAX_POSITION_ITERATIONS = 128;
     private static final int MAX_CONSTRAINT_ITERATIONS = 1024;
-    private static final double POSITION_RELAXATION = 0.8;
+    private static final double POSITION_RELAXATION = 0.4;
     private static final double CONSTRAINT_RELAXATION = 1.9;
     private static final double FRICTION_RELAXATION = 0.8;
     private static final double NORMAL_SPEED_TOLERANCE = 1e-9;
     private static final double STATIC_SPEED_TOLERANCE = 0.05;
     private static final double ACCELERATION_TOLERANCE = 1e-10;
     private final RigidCollisionDetector detector = new RigidCollisionDetector();
+    private Map<RigidCollisionDetector.BodyPair, Vec2> latestSupportForces = Map.of();
+
+    /** Captures current rigid contacts and the support force solved in the latest trajectory segment. */
+    Map<Long, CollisionSnapshot> captureDiagnostics(PhysicsRegistry registry) {
+        List<RigidCollisionDetector.Contact> contacts = detector.contactsAtCurrentState(registry);
+        Map<Long, List<CollisionSnapshot.Contact>> contactsByBody = new HashMap<>();
+        for (RigidCollisionDetector.Contact contact : contacts) {
+            Vec2 forceOnB = latestSupportForces.get(new RigidCollisionDetector.BodyPair(contact.a(), contact.b()));
+            if (forceOnB == null) {
+                forceOnB = new Vec2(0, 0);
+            }
+            addDiagnosticContact(contactsByBody, contact, contact.a(), true, -forceOnB.x, -forceOnB.y);
+            addDiagnosticContact(contactsByBody, contact, contact.b(), false, forceOnB.x, forceOnB.y);
+        }
+
+        Map<Long, CollisionSnapshot> snapshots = new HashMap<>();
+        for (PhysicalBody body : registry.bodies) {
+            Collider collider = body.getCollider();
+            if (collider == null) {
+                continue;
+            }
+            Vec2 velocity = body.getVelocity();
+            double energy = 0.5 * body.getMass() * (velocity.x * velocity.x + velocity.y * velocity.y) + 0.5 * body.getMomentOfInertia() * body.getAngularVelocity() * body.getAngularVelocity();
+            OptionalDouble kineticEnergy = Double.isFinite(energy) ? OptionalDouble.of(Math.max(0, energy)) : OptionalDouble.empty();
+            snapshots.put(body.getID(), new CollisionSnapshot(collider.getRadius(), collider.getMaterial().maxCompression(), collider.isFailed(), kineticEnergy, OptionalDouble.of(0), contactsByBody.getOrDefault(body.getID(), List.of()), Optional.empty(), Optional.empty()));
+        }
+        return Map.copyOf(snapshots);
+    }
+
+    /** Adds one mirrored contact record whose force and normal point outward from its owner. */
+    private static void addDiagnosticContact(Map<Long, List<CollisionSnapshot.Contact>> contactsByBody, RigidCollisionDetector.Contact contact, PhysicalBody owner, boolean sideA, double forceX, double forceY) {
+        Vec2 position = owner.getPosition();
+        double compression = Math.max(0, -contact.separation());
+        SnapshotVector point = new SnapshotVector(contact.pointX() - position.x, contact.pointY() - position.y);
+        double normalSign = sideA ? 1 : -1;
+        SnapshotVector normal = new SnapshotVector(normalSign * contact.normalX(), normalSign * contact.normalY());
+        SnapshotVector force = new SnapshotVector(forceX, forceY);
+        long other = (sideA ? contact.b() : contact.a()).getID();
+        CollisionSnapshot.Contact snapshot = new CollisionSnapshot.Contact(other, true, point, normal, compression, compression, force, SnapshotVector.ZERO, OptionalDouble.empty(), OptionalDouble.empty(), OptionalDouble.empty());
+        List<CollisionSnapshot.Contact> values = contactsByBody.get(owner.getID());
+        if (values == null) {
+            values = new ArrayList<>();
+            contactsByBody.put(owner.getID(), values);
+        }
+        values.add(snapshot);
+    }
 
     /**
      * Corrects existing overlaps and prepares temporary support forces for contacts that
@@ -69,7 +121,7 @@ final class RigidContactSolver {
         contacts = contactsAtRestingNormalSpeed(persistentContacts(contacts, persistentPairs));
         List<ConstraintRow> rows = accelerationRows(contacts);
         solveForces(rows);
-        return applyReactionForces(registry, rows);
+        return applyReactionForces(registry, rows, segmentDuration);
     }
 
     /** Returns pair identities in the detector's stable registry ordering. */
@@ -103,16 +155,17 @@ final class RigidContactSolver {
         for (RigidCollisionDetector.Contact contact : contacts) {
             ConstraintRow support = normalRowFor(supportRows, contact);
             ConstraintRow normal = new ConstraintRow(contact, contact.normalX(), contact.normalY(), contact.normalSpeed());
-            if (support != null && support.tangentPartner() != null) {
+            if (support != null && support.tangentPartner() != null && !support.tangentPartner().isKinetic()) {
                 Vec2 armA = arm(contact, contact.a());
                 Vec2 armB = arm(contact, contact.b());
                 double tangentSpeed = relativePointVelocity(contact, armA, armB, -contact.normalY(), contact.normalX());
                 if (Math.abs(tangentSpeed) <= STATIC_SPEED_TOLERANCE) {
-                    double friction = support.frictionCoefficient();
+                    double friction = support.tangentPartner().staticCoefficient();
                     ConstraintRow tangent = new ConstraintRow(contact, -contact.normalY(), contact.normalX(), tangentSpeed);
-                    normal.setTangentPartner(tangent, friction);
+                    normal.setTangentPartner(tangent);
                     normal.setSupportImpulse(Math.max(0, support.lambda()) * segmentDuration);
-                    tangent.setNormalPartner(normal, friction);
+                    tangent.setNormalPartner(normal, friction, 0, false, 0);
+                    tangent.setSupportImpulse(support.tangentPartner().lambda() * segmentDuration);
                     rows.add(normal);
                     rows.add(tangent);
                     continue;
@@ -179,9 +232,9 @@ final class RigidContactSolver {
                 if (bound <= limitTolerance) {
                     violation = 0;
                 } else if (row.lambda() >= bound - limitTolerance) {
-                    violation = Math.max(0, speed);
+                    violation = 0;
                 } else if (row.lambda() <= -bound + limitTolerance) {
-                    violation = Math.max(0, -speed);
+                    violation = 0;
                 } else {
                     violation = Math.abs(speed);
                 }
@@ -253,7 +306,7 @@ final class RigidContactSolver {
         for (RigidCollisionDetector.Contact contact : detector.contactsAtCurrentState(registry)) {
             double tolerance = detector.spatialTolerance(contact.a(), contact.b());
             if (contact.separation() < -8 * tolerance) {
-                throw new ContactResolutionException("Overlapping contact correction did not converge");
+                throw new ContactResolutionException("Overlapping contact correction did not converge for pair " + contact.a().getID() + "/" + contact.b().getID() + "; separation=" + contact.separation() + "; tolerance=" + tolerance);
             }
         }
     }
@@ -282,7 +335,7 @@ final class RigidContactSolver {
         return selected;
     }
 
-    /** Builds support constraints and adds static-friction rows only for nearly stationary contact points. */
+    /** Builds normal support and a static or kinetic Coulomb row for each frictional contact. */
     private static List<ConstraintRow> accelerationRows(List<RigidCollisionDetector.Contact> contacts) {
         List<ConstraintRow> rows = new ArrayList<>();
         for (RigidCollisionDetector.Contact contact : contacts) {
@@ -296,24 +349,27 @@ final class RigidContactSolver {
             rows.add(normal);
 
             double tangentSpeed = relativePointVelocity(contact, armA, armB, -contact.normalY(), contact.normalX());
-            double friction = staticFriction(contact);
-            if (friction > 0 && Math.abs(tangentSpeed) <= STATIC_SPEED_TOLERANCE) {
+            double staticCoefficient = combinedFriction(contact, true);
+            double kineticCoefficient = combinedFriction(contact, false);
+            if (staticCoefficient > 0 || kineticCoefficient > 0) {
                 ConstraintRow tangent = new ConstraintRow(contact, -contact.normalY(), contact.normalX(), relativeX * -contact.normalY() + relativeY * contact.normalX());
-                normal.setTangentPartner(tangent, friction);
-                tangent.setNormalPartner(normal, friction);
+                boolean kinetic = Math.abs(tangentSpeed) > STATIC_SPEED_TOLERANCE;
+                double direction = kinetic ? Math.signum(tangentSpeed) : 0;
+                normal.setTangentPartner(tangent);
+                tangent.setNormalPartner(normal, staticCoefficient, kineticCoefficient, kinetic, direction);
                 rows.add(tangent);
             }
         }
         return rows;
     }
 
-    /** Returns the geometric-mean static coefficient used by the existing collider material convention. */
-    private static double staticFriction(RigidCollisionDetector.Contact contact) {
-        double frictionA = contact.a().getCollider().getStaticFriction();
-        double frictionB = contact.b().getCollider().getStaticFriction();
+    /** Combines a collider friction pair by geometric mean, matching the material convention. */
+    private static double combinedFriction(RigidCollisionDetector.Contact contact, boolean useStatic) {
+        double frictionA = useStatic ? contact.a().getCollider().getStaticFriction() : contact.a().getCollider().getKineticFriction();
+        double frictionB = useStatic ? contact.b().getCollider().getStaticFriction() : contact.b().getCollider().getKineticFriction();
         double combined = Math.sqrt(frictionA) * Math.sqrt(frictionB);
         if (!Double.isFinite(combined)) {
-            throw new ContactResolutionException("Static friction coefficient is outside the supported numeric range");
+            throw new ContactResolutionException("Friction coefficient is outside the supported numeric range");
         }
         return combined;
     }
@@ -329,7 +385,7 @@ final class RigidContactSolver {
         return (pointVelocityBX - pointVelocityAX) * axisX + (pointVelocityBY - pointVelocityAY) * axisY;
     }
 
-    /** Solves normal and bounded static-friction support forces with projected Gauss-Seidel iterations. */
+    /** Solves unilateral normal and Coulomb-bounded tangent support with projected Gauss-Seidel iterations. */
     private static void solveForces(List<ConstraintRow> rows) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
@@ -345,13 +401,16 @@ final class RigidContactSolver {
                 if (row.normalPartner() == null) {
                     row.setLambda(Math.max(0, next));
                     if (row.tangentPartner() != null) {
-                        clampTangent(row.tangentPartner(), row.lambda(), row.frictionCoefficient());
+                        updateTangentLoad(row.tangentPartner(), row.lambda());
                     }
+                } else if (row.isKinetic()) {
+                    updateKineticLoad(row);
                 } else {
-                    double bound = row.frictionCoefficient() * row.normalPartner().lambda();
+                    double bound = row.staticCoefficient() * row.normalPartner().lambda();
                     row.setLambda(Math.max(-bound, Math.min(bound, next)));
                 }
             }
+            transitionSaturatedStaticRows(rows, matrix);
             if (maximumAccelerationViolation(rows, matrix) <= ACCELERATION_TOLERANCE) {
                 break;
             }
@@ -374,14 +433,17 @@ final class RigidContactSolver {
             if (row.normalPartner() == null) {
                 violation = row.lambda() > 0 ? Math.abs(acceleration) : Math.max(0, -acceleration);
             } else {
-                double bound = row.frictionCoefficient() * row.normalPartner().lambda();
+                if (row.isKinetic()) {
+                    continue;
+                }
+                double bound = row.staticCoefficient() * row.normalPartner().lambda();
                 double limitTolerance = 1e-12 * Math.max(1, bound);
                 if (bound <= limitTolerance) {
                     violation = 0;
                 } else if (row.lambda() >= bound - limitTolerance) {
-                    violation = Math.max(0, acceleration);
-                } else if (row.lambda() <= -bound + limitTolerance) {
                     violation = Math.max(0, -acceleration);
+                } else if (row.lambda() <= -bound + limitTolerance) {
+                    violation = Math.max(0, acceleration);
                 } else {
                     violation = Math.abs(acceleration);
                 }
@@ -389,6 +451,45 @@ final class RigidContactSolver {
             maximum = Math.max(maximum, violation);
         }
         return maximum;
+    }
+
+    /** Changes an infeasible static row to kinetic friction once it reaches the Coulomb bound. */
+    private static void transitionSaturatedStaticRows(List<ConstraintRow> rows, double[][] matrix) {
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            ConstraintRow row = rows.get(rowIndex);
+            if (row.normalPartner() == null || row.isKinetic()) {
+                continue;
+            }
+            double bound = row.staticCoefficient() * row.normalPartner().lambda();
+            double limitTolerance = 1e-12 * Math.max(1, bound);
+            if (bound <= limitTolerance) {
+                continue;
+            }
+            double acceleration = row.baseValue();
+            for (int otherIndex = 0; otherIndex < rows.size(); otherIndex++) {
+                acceleration += matrix[rowIndex][otherIndex] * rows.get(otherIndex).lambda();
+            }
+            boolean lowerLimitExceeded = row.lambda() <= -bound + limitTolerance && acceleration > ACCELERATION_TOLERANCE;
+            boolean upperLimitExceeded = row.lambda() >= bound - limitTolerance && acceleration < -ACCELERATION_TOLERANCE;
+            if (lowerLimitExceeded || upperLimitExceeded) {
+                row.setKinetic(true, -Math.signum(row.lambda()));
+                updateKineticLoad(row);
+            }
+        }
+    }
+
+    /** Recomputes dependent kinetic force from the current normal reaction estimate. */
+    private static void updateKineticLoad(ConstraintRow tangent) {
+        tangent.setLambda(-tangent.slipDirection() * tangent.kineticCoefficient() * tangent.normalPartner().lambda());
+    }
+
+    /** Keeps a sticking row inside its static bound or updates its kinetic force. */
+    private static void updateTangentLoad(ConstraintRow tangent, double normalLoad) {
+        if (tangent.isKinetic()) {
+            updateKineticLoad(tangent);
+        } else {
+            clampTangent(tangent, normalLoad, tangent.staticCoefficient());
+        }
     }
 
     /** Uses a conservative relaxation factor for coupled normal/tangent rows. */
@@ -415,16 +516,30 @@ final class RigidContactSolver {
     }
 
     /** Applies solved equal-and-opposite contact forces temporarily for one trajectory segment. */
-    private static PreparedLoads applyReactionForces(PhysicsRegistry registry, List<ConstraintRow> rows) {
+    private PreparedLoads applyReactionForces(PhysicsRegistry registry, List<ConstraintRow> rows, double segmentDuration) {
         IdentityHashMap<PhysicalBody, LoadAccumulator> loads = new IdentityHashMap<>();
+        Map<RigidCollisionDetector.BodyPair, LoadAccumulator> pairForces = new HashMap<>();
         for (PhysicalBody body : registry.bodies) {
             loads.put(body, new LoadAccumulator());
         }
         for (ConstraintRow row : rows) {
             if (row.lambda() != 0) {
                 accumulateContactLoad(loads, row.contact(), row.axisX(), row.axisY(), row.lambda());
+                RigidCollisionDetector.BodyPair pair = pair(row.contact());
+                LoadAccumulator pairForce = pairForces.get(pair);
+                if (pairForce == null) {
+                    pairForce = new LoadAccumulator();
+                    pairForces.put(pair, pairForce);
+                }
+                pairForce.x += row.axisX() * row.lambda();
+                pairForce.y += row.axisY() * row.lambda();
             }
         }
+        Map<RigidCollisionDetector.BodyPair, Vec2> forceSnapshots = new HashMap<>();
+        for (Map.Entry<RigidCollisionDetector.BodyPair, LoadAccumulator> entry : pairForces.entrySet()) {
+            forceSnapshots.put(entry.getKey(), new Vec2(entry.getValue().x, entry.getValue().y));
+        }
+        latestSupportForces = Map.copyOf(forceSnapshots);
         List<PreparedLoad> prepared = new ArrayList<>();
         for (PhysicalBody body : registry.bodies) {
             LoadAccumulator load = loads.get(body);
@@ -437,7 +552,31 @@ final class RigidContactSolver {
             body.addTorque(load.torque);
             prepared.add(new PreparedLoad(body, forceBefore, torqueBefore));
         }
-        return new PreparedLoads(prepared);
+        return new PreparedLoads(prepared, nextKineticTransition(rows, segmentDuration));
+    }
+
+    /** Finds the earliest kinetic-slip zero crossing so static capture is reconsidered at that instant. */
+    private static double nextKineticTransition(List<ConstraintRow> rows, double segmentDuration) {
+        double earliest = Double.POSITIVE_INFINITY;
+        for (ConstraintRow row : rows) {
+            if (row.normalPartner() == null || !row.isKinetic()) {
+                continue;
+            }
+            Vec2 armA = arm(row.contact(), row.contact().a());
+            Vec2 armB = arm(row.contact(), row.contact().b());
+            double speed = relativePointVelocity(row.contact(), armA, armB, row.axisX(), row.axisY());
+            Vec2 accelerationA = pointAcceleration(row.contact().a(), armA);
+            Vec2 accelerationB = pointAcceleration(row.contact().b(), armB);
+            double acceleration = (accelerationB.x - accelerationA.x) * row.axisX() + (accelerationB.y - accelerationA.y) * row.axisY();
+            if (speed * acceleration >= 0) {
+                continue;
+            }
+            double time = -speed / acceleration;
+            if (time > 0 && time < segmentDuration) {
+                earliest = Math.min(earliest, time);
+            }
+        }
+        return earliest;
     }
 
     /** Adds an axis-aligned contact load to both bodies with its center-of-mass torques. */
@@ -507,7 +646,7 @@ final class RigidContactSolver {
     /** Returns the support and normal-correction impulse available to a static tangential row. */
     private static double tangentImpulseBound(ConstraintRow tangent) {
         ConstraintRow normal = tangent.normalPartner();
-        return tangent.frictionCoefficient() * (normal.lambda() + normal.supportImpulse());
+        return Math.max(0, tangent.staticCoefficient() * (normal.lambda() + normal.supportImpulse()) - Math.abs(tangent.supportImpulse()));
     }
 
     /** Finds the solved normal support row associated with one contact sample. */
@@ -576,11 +715,15 @@ final class RigidContactSolver {
     /** Temporary force and torque additions that must be removed after one integration segment. */
     static final class PreparedLoads implements AutoCloseable {
         private final List<PreparedLoad> loads;
+        private final double nextKineticTransitionSeconds;
         private boolean closed;
 
-        private PreparedLoads(List<PreparedLoad> loads) {
+        private PreparedLoads(List<PreparedLoad> loads, double nextKineticTransitionSeconds) {
             this.loads = loads;
+            this.nextKineticTransitionSeconds = nextKineticTransitionSeconds;
         }
+
+        double nextKineticTransitionSeconds() { return nextKineticTransitionSeconds; }
 
         @Override
         public void close() {
@@ -614,8 +757,11 @@ final class RigidContactSolver {
         private double lambda;
         private ConstraintRow tangentPartner;
         private ConstraintRow normalPartner;
-        private double frictionCoefficient;
         private double supportImpulse;
+        private double staticCoefficient;
+        private double kineticCoefficient;
+        private double slipDirection;
+        private boolean kinetic;
 
         private ConstraintRow(RigidCollisionDetector.Contact contact, double axisX, double axisY, double baseValue) {
             this.contact = contact;
@@ -632,10 +778,23 @@ final class RigidContactSolver {
         private void setLambda(double lambda) { this.lambda = lambda; }
         private ConstraintRow tangentPartner() { return tangentPartner; }
         private ConstraintRow normalPartner() { return normalPartner; }
-        private double frictionCoefficient() { return frictionCoefficient; }
+        private double staticCoefficient() { return staticCoefficient; }
+        private double kineticCoefficient() { return kineticCoefficient; }
+        private double slipDirection() { return slipDirection; }
+        private boolean isKinetic() { return kinetic; }
         private double supportImpulse() { return supportImpulse; }
-        private void setTangentPartner(ConstraintRow tangent, double friction) { tangentPartner = tangent; frictionCoefficient = friction; }
-        private void setNormalPartner(ConstraintRow normal, double friction) { normalPartner = normal; frictionCoefficient = friction; }
+        private void setTangentPartner(ConstraintRow tangent) { tangentPartner = tangent; }
+        private void setNormalPartner(ConstraintRow normal, double staticCoefficient, double kineticCoefficient, boolean kinetic, double slipDirection) {
+            normalPartner = normal;
+            this.staticCoefficient = staticCoefficient;
+            this.kineticCoefficient = kineticCoefficient;
+            this.kinetic = kinetic;
+            this.slipDirection = slipDirection;
+        }
+        private void setKinetic(boolean kinetic, double direction) {
+            this.kinetic = kinetic;
+            slipDirection = direction;
+        }
         private void setSupportImpulse(double supportImpulse) { this.supportImpulse = supportImpulse; }
     }
 }

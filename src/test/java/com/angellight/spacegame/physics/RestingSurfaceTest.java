@@ -78,16 +78,36 @@ class RestingSurfaceTest {
     }
 
     @Test
-    void alreadySlidingContactDoesNotReceiveAnUndocumentedKineticImpulse() {
+    void kineticFrictionDeceleratesSlidingContactAndTransitionsToStaticSupportWithoutReversal() {
         GameState state = resting(true);
         GameSimulation simulation = new GameSimulation(state);
         PhysicalBody planet = state.physics.bodies.get(0);
         PhysicalBody ship = state.getFirstPlayer().spacecraft().physicalBody;
         var velocity = ship.getVelocity();
-        ship.setVelocity(velocity.x, velocity.y + 2);
+        ship.setVelocity(velocity.x, velocity.y + 0.1);
+        double initialSlip = contactTangentialSpeed(state, ship, planet);
+        double initialRelativeEnergy = surfaceRelativeEnergy(planet, ship);
         for (int tick = 0; tick < 24; tick++) simulation.step(1d / 240, Map.of());
-        var surfaceVelocity = planet.getCoordinateFrame().getVel(ship);
-        assertTrue(Math.abs(surfaceVelocity.y) > 1.9, "Kinetic sliding friction remains deferred");
+        double earlySlip = contactTangentialSpeed(state, ship, planet);
+        assertTrue(Math.abs(earlySlip) < Math.abs(initialSlip), "Sliding friction must reduce contact-point slip");
+        assertTrue(earlySlip * initialSlip >= 0, "Kinetic friction must not reverse slip in one interval");
+        for (int tick = 24; tick < 2400; tick++) simulation.step(1d / 240, Map.of());
+        double finalSlip = contactTangentialSpeed(state, ship, planet);
+        assertTrue(Math.abs(finalSlip) < 0.05, "A stopped contact must be recaptured by static friction; slip=" + finalSlip);
+        assertTrue(surfaceRelativeEnergy(planet, ship) < initialRelativeEnergy, "Friction must dissipate relative kinetic energy");
+    }
+
+    @Test
+    void staticFrictionLimitTransitionsToSlidingWhenThrustExceedsSupport() {
+        GameState state = resting(true);
+        GameSimulation simulation = new GameSimulation(state);
+        PhysicalBody planet = state.physics.bodies.get(0);
+        PhysicalBody ship = state.getFirstPlayer().spacecraft().physicalBody;
+        ship.addForce(0, ship.getMass() * 100);
+
+        simulation.step(0.1, Map.of());
+
+        assertTrue(contactTangentialSpeed(state, ship, planet) > 1, "Thrust above the static Coulomb limit must initiate sliding");
     }
 
     @Test
@@ -108,6 +128,33 @@ class RestingSurfaceTest {
             assertEquals(b.getAngularVelocity(), a.getAngularVelocity(), 2e-7);
         }
         assertTrue(first.collisionWork().trajectoryChecks() < 1000, "Resting contact must not repeatedly exhaust conservative sweep scans");
+    }
+
+    @Test
+    void kineticSurfaceFrictionMatchesAcrossParentedAndUniverseFrames() {
+        GameState parented = resting(true);
+        GameState inertial = resting(false);
+        PhysicalBody parentedPlanet = parented.physics.bodies.get(0);
+        PhysicalBody inertialPlanet = inertial.physics.bodies.get(0);
+        PhysicalBody parentedShip = parented.getFirstPlayer().spacecraft().physicalBody;
+        PhysicalBody inertialShip = inertial.getFirstPlayer().spacecraft().physicalBody;
+        parentedShip.setVelocity(parentedShip.getVelocity().x, parentedShip.getVelocity().y + 0.2);
+        inertialShip.setVelocity(inertialShip.getVelocity().x, inertialShip.getVelocity().y + 0.2);
+        GameSimulation first = new GameSimulation(parented);
+        GameSimulation second = new GameSimulation(inertial);
+
+        for (int tick = 0; tick < 24; tick++) {
+            first.step(1d / 240, Map.of());
+            second.step(1d / 240, Map.of());
+            assertEquals(inertialShip.getPosition().x, parentedShip.getPosition().x, 2e-7);
+            assertEquals(inertialShip.getPosition().y, parentedShip.getPosition().y, 2e-7);
+            assertEquals(inertialShip.getVelocity().x, parentedShip.getVelocity().x, 2e-7);
+            assertEquals(inertialShip.getVelocity().y, parentedShip.getVelocity().y, 2e-7);
+            assertEquals(inertialShip.getAngularVelocity(), parentedShip.getAngularVelocity(), 2e-7);
+        }
+
+        assertTrue(Math.abs(contactTangentialSpeed(parented, parentedShip, parentedPlanet)) < 0.2);
+        assertTrue(Math.abs(contactTangentialSpeed(inertial, inertialShip, inertialPlanet)) < 0.2);
     }
 
     @Test
@@ -179,5 +226,11 @@ class RestingSurfaceTest {
             return (pointVelocityBX - pointVelocityAX) * tangentX + (pointVelocityBY - pointVelocityAY) * tangentY;
         }
         throw new AssertionError("The supported ship must still have a surface contact");
+    }
+
+    private static double surfaceRelativeEnergy(PhysicalBody planet, PhysicalBody ship) {
+        Vec2 velocity = planet.getCoordinateFrame().getVel(ship);
+        double angularVelocity = ship.getAngularVelocity() - planet.getAngularVelocity();
+        return 0.5 * ship.getMass() * (velocity.x * velocity.x + velocity.y * velocity.y) + 0.5 * ship.getMomentOfInertia() * angularVelocity * angularVelocity;
     }
 }

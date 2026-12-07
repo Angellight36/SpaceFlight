@@ -39,13 +39,25 @@ self, removed and invalid references produce unavailable values rather than
 fabricated finite predictions.
 
 An inspected planet renders deterministic surface marks in planet-local
-coordinates; the marks rotate with the captured body orientation. The orbit
+coordinates. Larger, high-contrast landmarks are derived from the body's fixed
+appearance seed, stay attached to its local surface, and rotate with the captured
+body orientation; smaller procedural marks fill the visible surface. The orbit
 overlay is an instantaneous ballistic two-body prediction from inertial relative
 position and velocity. It does not include thrust, third-body gravity, or contact
 support. The overlay states this and shows the current signed collider gap when
 available; when that gap is near zero it warns that the displayed conic omits
 support forces. A landed ship can therefore have a curved or impact-classified
 ballistic projection while its actual motion remains supported by the planet.
+
+Persistent rigid contact uses a Coulomb friction pair. Near-stationary contact
+points first use static friction up to the geometric-mean static limit. Contacts
+that exceed that demand, or already have visible tangential slip, use kinetic
+friction opposing relative point velocity. That velocity includes the angular
+motion of both the ship and a rotating or translating surface. The solver splits
+at predicted slip-stop times and retries static support, so friction does not
+continue through zero and reverse the ship. This remains a single-sample contact
+model: it does not solve a full manifold, and one-point support can permit slow
+rolling where a multi-point shape would remain fixed.
 
 For inertial relative position `r` and velocity `v`, constant-velocity closest
 approach uses `t = max(0, -(r dot v) / (v dot v))` and evaluates `|r + v*t|`.

@@ -120,9 +120,12 @@ class StarterCollisionTest {
         double radius = planet.getCollider().getRadius() + ship.physicalBody.getCollider().getGeometry().support(-1, 0);
         ship.physicalBody.setPosition(radius + 5, 0);
         ship.physicalBody.setVelocity(planet.getVelocity().x - 300, planet.getVelocity().y);
-        new GameSimulation(state).advance(0.1, steps, Map.of());
-        assertTrue(ship.isWreck());
-        return ship.physicalBody.getVelocity().x - planet.getVelocity().x;
+        GameSimulation simulation = new GameSimulation(state);
+        simulation.advance(0.1, steps, Map.of());
+        assertTrue(simulation.rigidCollisionAdvance().impactsApplied() > 0, "Rigid impact must be applied at " + steps + " physics steps");
+        double relativeVelocity = ship.physicalBody.getVelocity().x - planet.getVelocity().x;
+        assertTrue(relativeVelocity > -299, "Impact response must change the projectile velocity; final relative vx=" + relativeVelocity);
+        return relativeVelocity;
     }
 
     @Test

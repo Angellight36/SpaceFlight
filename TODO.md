@@ -2,8 +2,6 @@
 
 - Add independent compound contact parts and full contact manifolds when
   spacecraft construction needs them.
-- Add kinetic sliding friction after the current near-zero-slip static support
-  is stable.
 - Investigate potential projectile energy and momentum accounting in a separate
   combat-physics pass; this rigid-contact work leaves projectile behavior unchanged.
 - Investigate heading PID recovery at high angular velocities in a separate

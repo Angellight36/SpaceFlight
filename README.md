@@ -1,56 +1,57 @@
 # SpaceFlight
 
 **Rigid physics branch:** authoritative simulation resolves swept impacts with
-one-shot rigid normal impulses and persistent support with near-zero-slip static
-friction. The older compliant `CollisionSolver` remains in the source tree for
-reference and its compliant advancement path is not invoked. Kinetic sliding
-friction and full contact manifolds remain future work.
+one-shot rigid Coulomb impulses and persistent normal support with static and
+kinetic friction. The older compliant `CollisionSolver` remains in the source tree
+for reference and its compliant advancement path is not invoked.
 
 ## Experimental rigid contact policy
 
 Each active collider pair is queried with the existing swept detector. Contacts whose
 impact times differ by at most `max(1e-12 * interval, 16 ulps)` are solved as one
-restitution batch. The impulse uses both bodies' translational mass and rotational
-inertia. Restitution is the geometric mean of the two collider values and is applied
-only to a newly closing impact.
+restitution/friction batch. The impulses use both bodies' translational mass and
+rotational inertia. Restitution is the geometric mean of the two collider values and
+is applied only to a newly closing impact. Impact friction first attempts a static
+no-slip impulse and falls back to a kinetic impulse bounded by the normal impact.
 
 The contact solver keeps touching pairs active across interval segments. It solves a
-unilateral normal-acceleration constraint and, only when relative contact-point speed
-is at most `0.05 m/s`, a static tangential-acceleration constraint. The tangential
-reaction is limited by the geometric-mean static friction coefficient times the
-normal reaction. A velocity-level correction removes residual near-zero tangential
-slip only within the same friction bound integrated over the segment; it can dissipate
-that residual motion but cannot add kinetic energy. Loads are equal and opposite and
-include torque about each center of mass; they are added only while that trajectory
-segment is integrated. The solver
-restores those temporary loads afterward, so prepared external forces and torques
-remain present exactly once for every segment and are cleared only after the whole
-requested interval completes. Contact matrices include rotational effective mass and
-use universe-space poses and velocities; state commits remain parent-first. Contacts
-that exceed the static speed threshold receive no tangential support, so an already
-sliding body continues to slide because kinetic friction is deferred.
+unilateral normal-acceleration constraint and a tangential Coulomb row at each contact
+point. Relative point velocity includes both bodies' spin and moving reference frames.
+At speeds below `0.05 m/s`, the row attempts static support up to the geometric-mean
+static coefficient times normal load. If the demand exceeds that limit, or the contact
+is already sliding, kinetic support uses the geometric-mean kinetic coefficient and
+opposes the current slip direction. The advancer splits at predicted kinetic zero-slip
+times and re-evaluates static capture there, avoiding a friction impulse that reverses
+slip. Contact forces and impulses are equal and opposite and include torque about each
+center of mass. Temporary forces are restored after each trajectory segment, so
+prepared external forces and torques remain present exactly once across interruptions.
+Contact matrices use rotational effective mass and universe-space poses and velocities;
+state commits remain parent-first.
 
 Initial overlaps use a temporary conservative policy: translate bodies along the
 reported contact normal in inverse-mass proportions, then remove inward normal speed
 with a zero-restitution constraint. This translation adds no kinetic energy. It does
 not rotate bodies during positional correction. Once an overlap is corrected, the
-pair enters the persistent frictionless support path.
+pair enters persistent normal and Coulomb support.
 
 The solver uses a `1e-9 m/s` normal-speed tolerance, `1e-10 m/s^2` support residual,
-48 overlap-correction iterations at 0.8 relaxation, and 1024 constraint iterations
-at 1.9 relaxation. Position correction leaves a 0.1-tolerance slop and fails if
-penetration remains deeper than eight spatial tolerances. Impact batches use 64
-iterations with a `1e-12 m/s` residual target. Detector searches retain a
-200000-iteration budget. If a constraint, detector query, or 4096-event interval
-limit cannot be resolved, advancement throws before advancing unchecked through the
-known candidate; it never silently discards the remaining time. The remaining
-duration is included in event-limit errors.
+128 overlap-correction iterations at 0.4 relaxation, and up to 1024 force-constraint
+iterations. Friction rows use 0.8 relaxation; normal-only rows use 1.9. Position
+correction leaves a 0.1-tolerance slop and fails if penetration remains deeper than
+eight spatial tolerances. Impact batches use up to 128 iterations with a `1e-10 m/s`
+residual target. Detector searches retain a 200000-iteration budget. If a constraint,
+detector query, or 4096 impact/friction-event interval limit cannot be resolved,
+advancement throws before advancing unchecked through the known candidate; it never
+silently discards the remaining time. The remaining duration is included in
+event-limit errors.
 
 This temporary path has one representative contact sample per collider pair and no
-kinetic-friction model, so it cannot slow an already sliding or rocking body. It has
-no persistent warm-start or full manifold solver. Very dense or poorly conditioned
-contact sets may exceed the fixed iteration budget and fail explicitly. Pair search
-remains quadratic in registered colliders; spatial partitioning is deferred.
+persistent warm-start or full manifold solver. A single sample can permit slow rolling
+or rocking where a real shape would have several simultaneous supports. Static support
+does not model deformation, and kinetic friction applies only at contacts with positive
+normal support. Very dense or poorly conditioned contact sets may exceed the fixed
+iteration budget and fail explicitly. Pair search remains quadratic in registered
+colliders; spatial partitioning is deferred.
 
 Open this directory in VS Code. Install the recommended Java and Gradle extensions,
 then wait for Java project import to finish. Gradle declares the source layout and

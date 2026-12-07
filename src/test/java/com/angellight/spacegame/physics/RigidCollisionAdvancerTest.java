@@ -113,6 +113,8 @@ class RigidCollisionAdvancerTest {
         PhysicalBody accelerated = world.circle(1, 0, 0, 0, 1, 1);
         accelerated.setMomentOfInertia(2);
         PhysicalBody target = world.circle(1, 4, 0, 0, 1, 1);
+        accelerated.getCollider().setFriction(0, 0);
+        target.getCollider().setFriction(0, 0);
         accelerated.addForce(2, 0);
         accelerated.addTorque(2);
         world.add(accelerated, target);

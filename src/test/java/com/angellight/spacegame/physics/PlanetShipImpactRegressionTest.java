@@ -33,6 +33,8 @@ class PlanetShipImpactRegressionTest {
     private static final double BASE_DEPTH = 0.0435848961;
     private static final double BASE_TANGENT_SPEED = 2.87180586e-6;
     private static final double BASE_INTERVAL = 1.0 / 2400;
+    private static final double STRUCTURAL_SUBDIVISION_RELATIVE_TOLERANCE = 1e-4;
+    private static final double STRUCTURAL_EVENT_TIME_TOLERANCE_SECONDS = 1e-6;
 
     @Test
     void highSpeedPlanetaryImpactAppliesResolvedStressAndFailsByIntegrityDepletion() {
@@ -55,11 +57,22 @@ class PlanetShipImpactRegressionTest {
         assertEquals(3_000_000, shipIntegrity.effectiveUltimateStrengthPascals(), 0);
         simulation.advance(reported.dt(), 1, Map.of(reported.state().getFirstPlayer().id(), intent(reported.ship())));
 
+        Scenario subdivided = scenario(BASE_SURFACE_ANGLE, BASE_HEADING_OFFSET, BASE_ANGULAR_VELOCITY, BASE_CLOSING_SPEED, -BASE_DEPTH, BASE_TANGENT_SPEED, BASE_INTERVAL, 0.6, 0.4, CelestialBody.Kind.PLANET);
+        GameSimulation subdividedSimulation = new GameSimulation(subdivided.state());
+        subdividedSimulation.advance(subdivided.dt(), 100, Map.of(subdivided.state().getFirstPlayer().id(), intent(subdivided.ship())));
+
         assertTrue(reported.ship().isWreck(), impactReport(reported, simulation));
+        assertTrue(subdivided.ship().isWreck(), impactReport(subdivided, subdividedSimulation));
         assertEquals(1, simulation.rigidCollisionAdvance().impactsApplied(), impactReport(reported, simulation));
         List<GameSimulation.ResolvedStructuralImpact> impacts = simulation.resolvedStructuralImpacts();
+        List<GameSimulation.ResolvedStructuralImpact> subdividedImpacts = subdividedSimulation.resolvedStructuralImpacts();
         assertEquals(1, impacts.size(), impactReport(reported, simulation));
+        assertEquals(1, subdividedImpacts.size(), impactReport(subdivided, subdividedSimulation));
         GameSimulation.ResolvedStructuralImpact impact = impacts.get(0);
+        GameSimulation.ResolvedStructuralImpact subdividedImpact = subdividedImpacts.get(0);
+        assertEquals(impact.normalImpulseNewtonSeconds(), subdividedImpact.normalImpulseNewtonSeconds(), subdivisionTolerance(impact.normalImpulseNewtonSeconds()));
+        assertEquals(impact.tangentialImpulseNewtonSeconds(), subdividedImpact.tangentialImpulseNewtonSeconds(), subdivisionTolerance(impact.tangentialImpulseNewtonSeconds()));
+        assertEquals(impact.simulationSeconds(), subdividedImpact.simulationSeconds(), STRUCTURAL_EVENT_TIME_TOLERANCE_SECONDS);
         assertTrue((impact.firstBodyId() == reported.targetBody().physicalBody.getID() && impact.secondBodyId() == reported.ship().physicalBody.getID()) || (impact.secondBodyId() == reported.targetBody().physicalBody.getID() && impact.firstBodyId() == reported.ship().physicalBody.getID()));
         assertEquals(216.285251, impact.normalImpulseNewtonSeconds(), 0.001);
         assertEquals(86.5141002, impact.tangentialImpulseNewtonSeconds(), 0.001);
@@ -78,6 +91,9 @@ class PlanetShipImpactRegressionTest {
         assertEquals(23_294.6344, Math.hypot(estimate.normalForceNewtons(), estimate.tangentialForceNewtons()), 0.001);
         assertEquals(1_164_731.72, estimate.stressPascals(), 0.1);
         assertEquals(estimate.stressPascals(), shipIntegrity.estimatedImpactStressPascals(), 0.1);
+        StructuralIntegrity subdividedIntegrity = subdivided.ship().physicalBody.getStructuralIntegrity();
+        ImpactStressEstimator.Estimate subdividedEstimate = ImpactStressEstimator.estimate(subdividedIntegrity.material(), subdivided.targetBody().physicalBody.getStructuralIntegrity().material(), subdividedImpact.normalImpulseNewtonSeconds(), subdividedImpact.tangentialImpulseNewtonSeconds());
+        assertEquals(estimate.stressPascals(), subdividedEstimate.stressPascals(), subdivisionTolerance(estimate.stressPascals()));
         assertTrue(estimate.stressPascals() > shipIntegrity.material().yieldStrengthPascals());
         assertTrue(estimate.stressPascals() < shipIntegrity.material().ultimateStrengthPascals());
         double instantaneousDamage = (estimate.stressPascals() - shipIntegrity.material().yieldStrengthPascals()) / shipIntegrity.material().instantaneousDamageResistance();
@@ -86,10 +102,15 @@ class PlanetShipImpactRegressionTest {
         assertEquals(106.473172, fatigueDamage, 0.01);
         assertTrue(instantaneousDamage + fatigueDamage > shipIntegrity.maxIntegrity());
         assertEquals(0, shipIntegrity.integrity(), 0);
+        assertEquals(shipIntegrity.integrity(), subdividedIntegrity.integrity(), 0);
         assertEquals(100, shipIntegrity.recentDamage(), 0);
+        assertEquals(shipIntegrity.recentDamage(), subdividedIntegrity.recentDamage(), 0);
         assertTrue(shipIntegrity.failed());
         assertFalse(shipIntegrity.catastrophicFailure());
         assertEquals(0.000211831656, shipIntegrity.failureSimulationSeconds(), 1e-9);
+        assertEquals(impact.simulationSeconds(), shipIntegrity.failureSimulationSeconds(), 0);
+        assertEquals(subdividedImpact.simulationSeconds(), subdividedIntegrity.failureSimulationSeconds(), 0);
+        assertEquals(shipIntegrity.failureSimulationSeconds(), subdividedIntegrity.failureSimulationSeconds(), STRUCTURAL_EVENT_TIME_TOLERANCE_SECONDS);
         assertEquals("impact with body #" + reported.targetBody().physicalBody.getID(), shipIntegrity.failureSource());
         assertEquals(reported.dt(), reported.state().getSimulationSeconds(), 1e-14);
         assertTrue(simulation.collisionWork().forceEvaluations() < 10_000, simulation.collisionWork().toString());
@@ -145,6 +166,10 @@ class PlanetShipImpactRegressionTest {
 
     private static SpaceShipIntent intent(SpaceShip ship) {
         return new SpaceShipIntent(1, ship.physicalBody.getHeading().getTheta());
+    }
+
+    private static double subdivisionTolerance(double value) {
+        return Math.abs(value) * STRUCTURAL_SUBDIVISION_RELATIVE_TOLERANCE;
     }
 
     private static Scenario scenario(double surfaceAngle, double headingOffset, double shipOmega, double closingSpeed, double depth, double tangentSpeed, double dt, double staticFriction, double kineticFriction) {

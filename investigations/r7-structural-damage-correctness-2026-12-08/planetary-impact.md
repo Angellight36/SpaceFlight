@@ -6,7 +6,7 @@ The test advances the production `GameSimulation` path used by the authoritative
 
 ## Resolved contact
 
-At 0.000211831656 s, the rigid solver reports one impact:
+With one caller-sized physics subdivision, the rigid solver reports one impact at 0.000211831656 s:
 
 | Quantity | Result |
 | --- | ---: |
@@ -20,6 +20,8 @@ At 0.000211831656 s, the rigid solver reports one impact:
 | Normal effective mass | 0.620273739 kg |
 
 The tiny difference between fixture velocity and event contact velocity comes from free flight and rotating contact-point motion before the event. The solver values are taken from the resolved impact that the structural damage system consumes.
+
+The same fixture was advanced once with 100 subdivisions. It produced one impact at 0.000212500000 s and a normal impulse of 216.26841162 N·s, versus 216.28525058 N·s with one subdivision (0.01684 N·s, or 0.0078%, difference). Tangential impulse and estimated stress remain within the test's 0.01% relative tolerance. Both runs reduce integrity from 100 to 0, apply 100 damage points, and record failure at that run's own resolved impact time. The test requires the two event times to agree within 1 µs and each failure time to exactly match its resolved impact time.
 
 ## Materials and estimate
 

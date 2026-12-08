@@ -46,6 +46,11 @@ class StructuralPersistenceTest {
         assertEquals(integrity.recentDamage(), saved.recentDamage(), 0);
         assertEquals(integrity.estimatedImpactStressPascals(), saved.estimatedImpactStressPascals(), 0);
         assertEquals(integrity.recentDamageSource(), saved.recentDamageSource());
+        assertEquals(integrity.lastImpactSimulationSeconds(), saved.lastImpactSimulationSeconds(), 0);
+        assertEquals(integrity.lastImpactSource(), saved.lastImpactSource());
+        assertEquals(integrity.lastImpactOtherBodyId(), saved.lastImpactOtherBodyId());
+        assertEquals(integrity.recentDamageSimulationSeconds(), saved.recentDamageSimulationSeconds(), 0);
+        assertEquals(integrity.recentDamageOtherBodyId(), saved.recentDamageOtherBodyId());
     }
 
     @Test

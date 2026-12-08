@@ -30,8 +30,13 @@ public final class StructuralIntegrity {
     private boolean continuousExcursionQualified;
     private double recentDamage;
     private String recentDamageSource = "none";
+    private double recentDamageSimulationSeconds = -1;
+    private long recentDamageOtherBodyId = -1;
     private double estimatedImpactForceNewtons;
     private double estimatedImpactStressPascals;
+    private double lastImpactSimulationSeconds = -1;
+    private String lastImpactSource = "none";
+    private long lastImpactOtherBodyId = -1;
     private boolean failed;
     private boolean catastrophicFailure;
     private String failureSource = "none";
@@ -63,8 +68,13 @@ public final class StructuralIntegrity {
     public double previousContinuousStressPascals() { return previousContinuousStressPascals; }
     public double recentDamage() { return recentDamage; }
     public String recentDamageSource() { return recentDamageSource; }
+    public double recentDamageSimulationSeconds() { return recentDamageSimulationSeconds; }
+    public long recentDamageOtherBodyId() { return recentDamageOtherBodyId; }
     public double estimatedImpactForceNewtons() { return estimatedImpactForceNewtons; }
     public double estimatedImpactStressPascals() { return estimatedImpactStressPascals; }
+    public double lastImpactSimulationSeconds() { return lastImpactSimulationSeconds; }
+    public String lastImpactSource() { return lastImpactSource; }
+    public long lastImpactOtherBodyId() { return lastImpactOtherBodyId; }
     public boolean failed() { return failed; }
     public boolean catastrophicFailure() { return catastrophicFailure; }
     public String failureSource() { return failureSource; }
@@ -152,6 +162,9 @@ public final class StructuralIntegrity {
         if (failed) {
             estimatedImpactForceNewtons = diagnosticForce;
             estimatedImpactStressPascals = diagnosticStress;
+            lastImpactSimulationSeconds = diagnosticImpact.simulationSeconds();
+            lastImpactSource = diagnosticImpact.source();
+            lastImpactOtherBodyId = diagnosticImpact.otherBodyId();
             return DamageResult.NONE;
         }
         if (exposureAddition > 0) {
@@ -160,6 +173,9 @@ public final class StructuralIntegrity {
         consumeAccumulatedExcess();
         estimatedImpactForceNewtons = diagnosticForce;
         estimatedImpactStressPascals = diagnosticStress;
+        lastImpactSimulationSeconds = diagnosticImpact.simulationSeconds();
+        lastImpactSource = diagnosticImpact.source();
+        lastImpactOtherBodyId = diagnosticImpact.otherBodyId();
         long otherBodyId = failureImpact.otherBodyId();
         return applyDamage(totalDamage, failureImpact.source(), otherBodyId, batchTime, catastrophic);
     }
@@ -357,8 +373,13 @@ public final class StructuralIntegrity {
         data.put("ContinuousExcursionQualified", continuousExcursionQualified);
         data.put("RecentDamage", recentDamage);
         data.put("RecentDamageSource", recentDamageSource);
+        data.put("RecentDamageSimulationSeconds", recentDamageSimulationSeconds);
+        data.put("RecentDamageOtherBodyID", recentDamageOtherBodyId);
         data.put("EstimatedImpactForceNewtons", estimatedImpactForceNewtons);
         data.put("EstimatedImpactStressPascals", estimatedImpactStressPascals);
+        data.put("LastImpactSimulationSeconds", lastImpactSimulationSeconds);
+        data.put("LastImpactSource", lastImpactSource);
+        data.put("LastImpactOtherBodyID", lastImpactOtherBodyId);
         data.put("Failed", failed);
         data.put("CatastrophicFailure", catastrophicFailure);
         data.put("FailureSource", failureSource);
@@ -411,8 +432,19 @@ public final class StructuralIntegrity {
         }
         result.recentDamage = nonnegative(data, "RecentDamage");
         result.recentDamageSource = data.get("RecentDamageSource").asString();
+        result.recentDamageSimulationSeconds = data.children().containsKey("RecentDamageSimulationSeconds") ? atLeastMinusOne(data, "RecentDamageSimulationSeconds") : -1;
+        result.recentDamageOtherBodyId = data.children().containsKey("RecentDamageOtherBodyID") ? data.get("RecentDamageOtherBodyID").asLong() : -1;
+        if (result.recentDamageOtherBodyId < -1) {
+            throw new IllegalArgumentException("Saved recent damage source body is invalid");
+        }
         result.estimatedImpactForceNewtons = nonnegative(data, "EstimatedImpactForceNewtons");
         result.estimatedImpactStressPascals = nonnegative(data, "EstimatedImpactStressPascals");
+        result.lastImpactSimulationSeconds = data.children().containsKey("LastImpactSimulationSeconds") ? atLeastMinusOne(data, "LastImpactSimulationSeconds") : -1;
+        result.lastImpactSource = data.children().containsKey("LastImpactSource") ? data.get("LastImpactSource").asString() : "none";
+        result.lastImpactOtherBodyId = data.children().containsKey("LastImpactOtherBodyID") ? data.get("LastImpactOtherBodyID").asLong() : -1;
+        if (result.lastImpactOtherBodyId < -1) {
+            throw new IllegalArgumentException("Saved latest impact source body is invalid");
+        }
         result.failed = data.get("Failed").asBoolean();
         result.catastrophicFailure = data.get("CatastrophicFailure").asBoolean();
         result.failureSource = data.get("FailureSource").asString();
@@ -587,6 +619,8 @@ public final class StructuralIntegrity {
         if (applied > 0) {
             recentDamage = applied;
             recentDamageSource = source;
+            recentDamageSimulationSeconds = simulationSeconds;
+            recentDamageOtherBodyId = otherBodyId;
         }
         boolean newlyFailed = catastrophic || integrity == 0;
         if (newlyFailed) {
@@ -604,6 +638,14 @@ public final class StructuralIntegrity {
         double value = data.get(key).asDouble();
         if (!Double.isFinite(value) || value < 0) {
             throw new IllegalArgumentException("Saved structural value must be finite and nonnegative: " + key);
+        }
+        return value;
+    }
+
+    private static double atLeastMinusOne(DataNode data, String key) {
+        double value = data.get(key).asDouble();
+        if (!Double.isFinite(value) || value < -1) {
+            throw new IllegalArgumentException("Saved structural time must be finite and at least -1: " + key);
         }
         return value;
     }

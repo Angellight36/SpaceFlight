@@ -24,13 +24,27 @@ final class StructuralDiagnosticsText {
             text.format("Yield %.6g Pa base / %.6g Pa current%n", structural.baseYieldStrengthPascals(), structural.effectiveYieldStrengthPascals());
             text.format("Ultimate %.6g Pa base / %.6g Pa current%n", structural.baseUltimateStrengthPascals(), structural.effectiveUltimateStrengthPascals());
             text.format("Accumulated stress %.6g / %.6g Pa%n", structural.accumulatedStressPascals(), structural.stressCapacityPascals());
-            text.format("Estimated impact %.6g N / %.6g Pa%n", structural.estimatedImpactForceNewtons(), structural.estimatedImpactStressPascals());
-            text.format("Recent damage %.6g integrity points | source: %s%n", structural.recentDamage(), structural.recentDamageSource());
-            if (structural.failed()) {
-                text.format("Failure: %s by %s at %.6g s (other body #%d)%n", structural.catastrophicFailure() ? "catastrophic" : "integrity depletion", structural.failureSource(), structural.failureSimulationSeconds(), structural.failureOtherBodyId());
+            text.format("Current sustained stress %.6g Pa%n", structural.currentSustainedStressPascals());
+            if (structural.lastImpactSimulationSeconds() >= 0) {
+                text.format("Most recent impact %.6g N / %.6g Pa at %.6g s | source: %s (other body #%d)%n", structural.estimatedImpactForceNewtons(), structural.estimatedImpactStressPascals(), structural.lastImpactSimulationSeconds(), structural.lastImpactSource(), structural.lastImpactOtherBodyId());
             }
             else {
-                text.format("Failure: none%n");
+                text.format("Most recent impact: none%n");
+            }
+            if (structural.recentDamageSimulationSeconds() >= 0) {
+                text.format("Most recent damage %.6g integrity points at %.6g s | source: %s (other body #%d)%n", structural.recentDamage(), structural.recentDamageSimulationSeconds(), structural.recentDamageSource(), structural.recentDamageOtherBodyId());
+            }
+            else {
+                text.format("Most recent damage: none%n");
+            }
+            if (structural.failed()) {
+                text.format("Original failure: %s by %s at %.6g s (other body #%d)%n", structural.catastrophicFailure() ? "catastrophic" : "integrity depletion", structural.failureSource(), structural.failureSimulationSeconds(), structural.failureOtherBodyId());
+                if (structural.lastImpactSimulationSeconds() > structural.failureSimulationSeconds()) {
+                    text.format("Later impact on failed wreck at %.6g s | source: %s (other body #%d)%n", structural.lastImpactSimulationSeconds(), structural.lastImpactSource(), structural.lastImpactOtherBodyId());
+                }
+            }
+            else {
+                text.format("Original failure: none%n");
             }
             ShipSnapshot ship = entity.component(ShipSnapshot.class).orElse(null);
             if (ship != null) {

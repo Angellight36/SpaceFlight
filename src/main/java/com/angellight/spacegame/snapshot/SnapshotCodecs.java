@@ -189,6 +189,26 @@ public final class SnapshotCodecs {
         return value;
     }
 
+    private static double optionalNonnegative(DataNode data, String key, double defaultValue) {
+        return data.children().containsKey(key) ? nonnegative(data.get(key)) : defaultValue;
+    }
+
+    private static double optionalAtLeastMinusOne(DataNode data, String key, double defaultValue) {
+        return data.children().containsKey(key) ? atLeastMinusOne(data.get(key)) : defaultValue;
+    }
+
+    private static String optionalString(DataNode data, String key, String defaultValue) {
+        return data.children().containsKey(key) ? data.get(key).asString() : defaultValue;
+    }
+
+    private static long optionalLong(DataNode data, String key, long defaultValue) {
+        long value = data.children().containsKey(key) ? data.get(key).asLong() : defaultValue;
+        if (value < -1) {
+            throw new IllegalArgumentException("Snapshot event source body ID must be at least -1: " + value);
+        }
+        return value;
+    }
+
     /** Decodes nonnegative persistent IDs and publication update numbers. */
     private static long nonnegativeLong(DataNode node) {
         long value = node.asLong();
@@ -377,10 +397,16 @@ public final class SnapshotCodecs {
             putNumber(data, "EffectiveUltimateStrengthPascals", value.effectiveUltimateStrengthPascals());
             putNumber(data, "AccumulatedStressPascals", value.accumulatedStressPascals());
             putNumber(data, "StressCapacityPascals", value.stressCapacityPascals());
+            putNumber(data, "CurrentSustainedStressPascals", value.currentSustainedStressPascals());
             putNumber(data, "EstimatedImpactForceNewtons", value.estimatedImpactForceNewtons());
             putNumber(data, "EstimatedImpactStressPascals", value.estimatedImpactStressPascals());
+            putNumber(data, "LastImpactSimulationSeconds", value.lastImpactSimulationSeconds());
+            data.put("LastImpactSource", value.lastImpactSource());
+            data.put("LastImpactOtherBodyID", value.lastImpactOtherBodyId());
             putNumber(data, "RecentDamage", value.recentDamage());
             data.put("RecentDamageSource", value.recentDamageSource());
+            putNumber(data, "RecentDamageSimulationSeconds", value.recentDamageSimulationSeconds());
+            data.put("RecentDamageOtherBodyID", value.recentDamageOtherBodyId());
             data.put("Failed", value.failed());
             data.put("CatastrophicFailure", value.catastrophicFailure());
             data.put("FailureSource", value.failureSource());
@@ -391,7 +417,7 @@ public final class SnapshotCodecs {
 
         @Override
         public StructuralSnapshot deserialize(DataNode data) {
-            return new StructuralSnapshot(nonnegative(data.get("Integrity")), positive(data.get("MaximumIntegrity")), nonnegative(data.get("BaseYieldStrengthPascals")), nonnegative(data.get("EffectiveYieldStrengthPascals")), nonnegative(data.get("BaseUltimateStrengthPascals")), nonnegative(data.get("EffectiveUltimateStrengthPascals")), nonnegative(data.get("AccumulatedStressPascals")), nonnegative(data.get("StressCapacityPascals")), nonnegative(data.get("EstimatedImpactForceNewtons")), nonnegative(data.get("EstimatedImpactStressPascals")), nonnegative(data.get("RecentDamage")), data.get("RecentDamageSource").asString(), data.get("Failed").asBoolean(), data.get("CatastrophicFailure").asBoolean(), data.get("FailureSource").asString(), data.get("FailureOtherBodyID").asLong(), atLeastMinusOne(data.get("FailureSimulationSeconds")));
+            return new StructuralSnapshot(nonnegative(data.get("Integrity")), positive(data.get("MaximumIntegrity")), nonnegative(data.get("BaseYieldStrengthPascals")), nonnegative(data.get("EffectiveYieldStrengthPascals")), nonnegative(data.get("BaseUltimateStrengthPascals")), nonnegative(data.get("EffectiveUltimateStrengthPascals")), nonnegative(data.get("AccumulatedStressPascals")), nonnegative(data.get("StressCapacityPascals")), optionalNonnegative(data, "CurrentSustainedStressPascals", 0), nonnegative(data.get("EstimatedImpactForceNewtons")), nonnegative(data.get("EstimatedImpactStressPascals")), optionalAtLeastMinusOne(data, "LastImpactSimulationSeconds", -1), optionalString(data, "LastImpactSource", "none"), optionalLong(data, "LastImpactOtherBodyID", -1), nonnegative(data.get("RecentDamage")), data.get("RecentDamageSource").asString(), optionalAtLeastMinusOne(data, "RecentDamageSimulationSeconds", -1), optionalLong(data, "RecentDamageOtherBodyID", -1), data.get("Failed").asBoolean(), data.get("CatastrophicFailure").asBoolean(), data.get("FailureSource").asString(), data.get("FailureOtherBodyID").asLong(), atLeastMinusOne(data.get("FailureSimulationSeconds")));
         }
     }
 

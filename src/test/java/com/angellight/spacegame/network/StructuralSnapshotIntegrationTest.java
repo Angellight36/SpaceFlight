@@ -25,6 +25,7 @@ class StructuralSnapshotIntegrationTest {
         var player = state.getFirstPlayer();
         var ship = player.spacecraft();
         StructuralIntegrity integrity = ship.physicalBody.getStructuralIntegrity();
+        integrity.applyContinuousStress(1234, 0, "support reaction", 1.0);
         StructuralIntegrity.DamageResult failure = integrity.applyImpact(new ImpactStressEstimator.Estimate(0.004, 0.02, 20_000_000, 0, 1_000_000_000), "projectile impact", 88, 1.25);
         assertTrue(failure.newlyFailed());
         ship.becomeWreck();
@@ -46,6 +47,12 @@ class StructuralSnapshotIntegrationTest {
         assertEquals("projectile impact", clientStructural.failureSource());
         assertEquals(88, clientStructural.failureOtherBodyId());
         assertEquals(1.25, clientStructural.failureSimulationSeconds(), 0);
+        assertEquals(1234, clientStructural.currentSustainedStressPascals(), 0);
+        assertEquals(1.25, clientStructural.lastImpactSimulationSeconds(), 0);
+        assertEquals("projectile impact", clientStructural.lastImpactSource());
+        assertEquals(88, clientStructural.lastImpactOtherBodyId());
+        assertEquals(1.25, clientStructural.recentDamageSimulationSeconds(), 0);
+        assertEquals(88, clientStructural.recentDamageOtherBodyId());
         assertTrue(clientShip.component(ShipSnapshot.class).orElseThrow().wreck());
         assertFalse(clientShip.component(StructuralSnapshot.class).isEmpty());
     }

@@ -2,6 +2,7 @@ package com.angellight.spacegame.physics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -223,6 +224,55 @@ class StructuralIntegrityTest {
         assertTrue(recentDamage > 0);
         assertEquals(recentDamage, integrity.recentDamage(), 0);
         assertEquals("impact from #7", integrity.recentDamageSource());
+    }
+
+    @Test
+    void rejectsExtremeDerivedDamageWithoutChangingIntegrityOrFatigueHistory() {
+        StructuralMaterial impactMaterial = new StructuralMaterial(2700, 100, 200, Double.MIN_VALUE, 1000, 1, 1e9, 1000, 10, 0.01, 0.01);
+        StructuralIntegrity impactIntegrity = new StructuralIntegrity(impactMaterial, 100);
+        String beforeImpact = impactIntegrity.serialize().toString();
+
+        assertThrows(IllegalArgumentException.class, () -> impactIntegrity.applyImpact(estimate(1e100), "extreme impact", 3, 1));
+
+        assertEquals(beforeImpact, impactIntegrity.serialize().toString());
+
+        StructuralMaterial fatigueMaterial = new StructuralMaterial(2700, 100, 200, 1000, 1000, 1, 1, Double.MIN_VALUE, 10, 0.01, 0.01);
+        StructuralIntegrity fatigueIntegrity = new StructuralIntegrity(fatigueMaterial, 100);
+        String beforeFatigue = fatigueIntegrity.serialize().toString();
+
+        assertThrows(IllegalArgumentException.class, () -> fatigueIntegrity.applyContinuousStress(10, 0.1, "extreme fatigue", 0.1));
+
+        assertEquals(beforeFatigue, fatigueIntegrity.serialize().toString());
+    }
+
+    @Test
+    void olderStructuralSaveWithoutEventTimesLoadsWithUnsetDiagnosticTimes() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 1_000_000, 1_000_000), 100);
+        integrity.applyImpact(estimate(300), "impact", 7, 1);
+        String saved = integrity.serialize().toString();
+        saved = removeSerializedLine(saved, "RecentDamageSimulationSeconds:");
+        saved = removeSerializedLine(saved, "RecentDamageOtherBodyID:");
+        saved = removeSerializedLine(saved, "LastImpactSimulationSeconds:");
+        saved = removeSerializedLine(saved, "LastImpactSource:");
+        saved = removeSerializedLine(saved, "LastImpactOtherBodyID:");
+
+        StructuralIntegrity restored = StructuralIntegrity.deserialize(SerializationParser.parse(saved));
+
+        assertEquals(-1, restored.recentDamageSimulationSeconds(), 0);
+        assertEquals(-1, restored.recentDamageOtherBodyId());
+        assertEquals(-1, restored.lastImpactSimulationSeconds(), 0);
+        assertEquals("none", restored.lastImpactSource());
+        assertEquals(-1, restored.lastImpactOtherBodyId());
+        assertEquals(integrity.integrity(), restored.integrity(), 0);
+    }
+
+    private static String removeSerializedLine(String serialized, String prefix) {
+        int lineStart = serialized.indexOf(prefix);
+        if (lineStart < 0 || serialized.indexOf(prefix, lineStart + prefix.length()) >= 0) {
+            throw new IllegalArgumentException("Expected exactly one serialized line beginning with " + prefix);
+        }
+        int lineEnd = serialized.indexOf('\n', lineStart);
+        return serialized.substring(0, lineStart) + serialized.substring(lineEnd + 1);
     }
 
     private static StructuralIntegrity fatigueIntegrity() {

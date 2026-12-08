@@ -1,5 +1,6 @@
 package com.angellight.spacegame.network;
 
+import java.awt.Color;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.ui.ActionButton;
+import com.angellight.spacegame.ui.SpacecraftDestroyedOverlay;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Receives one server's publications and reconciles its visuals on the desktop update thread. */
@@ -57,6 +59,7 @@ public final class ClientLoop implements SimulationLoop {
     private final OrbitControls orbitControls;
     private final ContactOverlay contactOverlay;
     private final NetworkDiagnostics networkDiagnostics;
+    private final SpacecraftDestroyedOverlay destroyedNotice;
     private final ActionButton respawnButton;
     private final ClientStatus status = new ClientStatus();
     private boolean awaitingAssignedShip;
@@ -68,6 +71,7 @@ public final class ClientLoop implements SimulationLoop {
     private PlayerAssignmentPacket assignment;
     private WorldSnapshotPacket latest;
     private Renderable assignedVisual;
+    private Long respawnRequestSpacecraftId;
     private SpaceShipIntent queuedIntent = SpaceShipIntent.NONE;
     private SpaceShipIntent sampledIntent = SpaceShipIntent.NONE;
     private long sampledIntentNanos;
@@ -98,15 +102,18 @@ public final class ClientLoop implements SimulationLoop {
         uiElements.register(networkDiagnostics);
         uiElements.register(status);
         uiElements.register(controls);
-        respawnButton = new ActionButton(400, 12, 120, 30, true, "Respawn", this::requestRespawn) {
+        destroyedNotice = new SpacecraftDestroyedOverlay();
+        uiElements.registerScreenOverlay(destroyedNotice);
+        respawnButton = new ActionButton(0, 72, 200, 42, true, "Respawn", this::requestRespawn) {
             @Override
             public void drawScreen(java.awt.Graphics2D graphics, int width, int height) {
-                setPosition(Math.max(12, width - 132), 12);
+                setPosition(Math.max(12, width - 212), 72);
                 super.drawScreen(graphics, width, height);
             }
         };
         respawnButton.setVisible(false);
-        uiElements.register(respawnButton);
+        respawnButton.setColors(new Color(165, 38, 38), new Color(112, 20, 20));
+        uiElements.registerScreenOverlay(respawnButton);
         cameraControls = new CameraControls(camera);
         uiElements.register(cameraControls);
         gridControls = new GridControls(grid);
@@ -122,6 +129,9 @@ public final class ClientLoop implements SimulationLoop {
         PlayerAssignmentPacket previous = assignment;
         EntitySnapshot previousShip = assignedShip();
         boolean worldReplaced = receivePublications();
+        if (respawnRequestSpacecraftId != null && (assignment == null || assignment.spacecraftId() != respawnRequestSpacecraftId.longValue())) {
+            respawnRequestSpacecraftId = null;
+        }
         followAssignedSpacecraft();
 
         EntitySnapshot ship = assignedShip();
@@ -134,6 +144,13 @@ public final class ClientLoop implements SimulationLoop {
             uiElements.cancelPointerInteractions(mouse);
         }
         respawnButton.setVisible(wreck);
+        destroyedNotice.setVisible(wreck);
+        respawnButton.setCaption(respawnRequestSpacecraftId == null ? "Respawn" : "Respawning...");
+        if (respawnRequestSpacecraftId != null) {
+            respawnButton.setColors(new Color(80, 80, 80), new Color(55, 55, 55));
+        } else {
+            respawnButton.setColors(new Color(165, 38, 38), new Color(112, 20, 20));
+        }
 
         orbitControls.update(keyboard);
         gridControls.update(keyboard);
@@ -368,6 +385,9 @@ public final class ClientLoop implements SimulationLoop {
 
     /** Requests a replacement only while the assigned craft is observably a wreck. */
     private void requestRespawn() {
+        if (respawnRequestSpacecraftId != null) {
+            return;
+        }
         EntitySnapshot ship = assignedShip();
         if (connectionId == null || assignment == null || ship == null) {
             return;
@@ -375,7 +395,9 @@ public final class ClientLoop implements SimulationLoop {
         if (!ship.component(ShipSnapshot.class).map(ShipSnapshot::wreck).orElse(false)) {
             return;
         }
-        send(new RespawnRequestPacket(assignment.spacecraftId()));
+        if (send(new RespawnRequestPacket(assignment.spacecraftId()))) {
+            respawnRequestSpacecraftId = assignment.spacecraftId();
+        }
     }
 
     /** Serializes and queues one reliable client request for the active connection. */
@@ -399,6 +421,7 @@ public final class ClientLoop implements SimulationLoop {
         respondedToChallenge = false;
         assignment = null;
         awaitingAssignedShip = false;
+        respawnRequestSpacecraftId = null;
         clearWorld();
         networkDiagnostics.disconnected();
     }

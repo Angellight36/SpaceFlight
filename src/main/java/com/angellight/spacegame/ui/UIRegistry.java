@@ -19,6 +19,7 @@ import com.angellight.engine.render.transform.WorldScale;
 public final class UIRegistry {
 
     private final List<UIComponent> components = new ArrayList<>();
+    private final List<UIComponent> screenOverlays = new ArrayList<>();
     private final EnumMap<MouseButton, Capture> captures = new EnumMap<>(MouseButton.class);
     private final EnumSet<MouseButton> cancelledButtons = EnumSet.noneOf(MouseButton.class);
     private InteractiveUIComponent hovered;
@@ -36,6 +37,14 @@ public final class UIRegistry {
         }
     }
 
+    /** Registers a component for normal input and draws it above every other screen component. */
+    public void registerScreenOverlay(UIComponent component) {
+        register(component);
+        if (overlayIndexOf(component) < 0) {
+            screenOverlays.add(component);
+        }
+    }
+
     /**
      * Removes a component and ends its hover and captures. A captured button stays
      * unowned until its next press, even if the component is registered again.
@@ -48,6 +57,10 @@ public final class UIRegistry {
             return;
         }
         components.remove(index);
+        int overlayIndex = overlayIndexOf(component);
+        if (overlayIndex >= 0) {
+            screenOverlays.remove(overlayIndex);
+        }
         if (hovered == component) {
             InteractiveUIComponent previous = hovered;
             hovered = null;
@@ -66,6 +79,15 @@ public final class UIRegistry {
     private int indexOf(UIComponent component) {
         for (int index = 0; index < components.size(); index++) {
             if (components.get(index) == component) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private int overlayIndexOf(UIComponent component) {
+        for (int index = 0; index < screenOverlays.size(); index++) {
+            if (screenOverlays.get(index) == component) {
                 return index;
             }
         }
@@ -248,7 +270,12 @@ public final class UIRegistry {
      */
     public void drawScreen(Graphics2D graphics, int width, int height) {
         for (UIComponent component : components) {
-            component.drawScreen(graphics, width, height);
+            if (overlayIndexOf(component) < 0) {
+                component.drawScreen(graphics, width, height);
+            }
+        }
+        for (UIComponent overlay : screenOverlays) {
+            overlay.drawScreen(graphics, width, height);
         }
     }
 }

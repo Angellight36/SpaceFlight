@@ -3,6 +3,7 @@ package com.angellight.spacegame.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -233,12 +234,13 @@ class ClientLoopTest {
     }
 
     @Test
-    void wreckButtonSendsRespawnWithoutStartingThrust() {
+    void destroyedNoticeSendsOneRespawnAndClearsAfterOperationalAssignment() {
         try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = server.connect()) {
             long connection = connected(server);
             var registry = new RenderableRegistry();
+            var camera = new Camera(registry, new WorldScale(1));
             UIRegistry ui = new UIRegistry();
-            var loop = new ClientLoop(client, registry, new Camera(registry, new WorldScale(1)), ui);
+            var loop = new ClientLoop(client, registry, camera, ui);
             loop.getInspection().setDetailedForcesEnabled(true);
             new InspectionPanel(ui, loop.getInspection());
             SnapshotContext context = context(1);
@@ -246,16 +248,55 @@ class ClientLoopTest {
             send(server, connection, new PlayerAssignmentPacket(70, SHIP));
             send(server, connection, new WorldSnapshotPacket(context, List.of(wreck)));
             step(loop);
+            var wreckTarget = camera.getFollowTarget();
+            assertTrue(wreckTarget != null);
             var image = new java.awt.image.BufferedImage(800, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
             var drawing = image.createGraphics();
             try {
                 ui.prepareFrame();
                 ui.drawScreen(drawing, 800, 600);
             } finally { drawing.dispose(); }
-            assertTrue(new Color(image.getRGB(700, 25)).getBlue() > 0, "Respawn must remain visible beside the expanded inspection panel");
-            loop.step(0.01, new KeyboardState(), new MouseInput(true, 0, 0, 680, 20, Set.of(MouseButton.PRIMARY)));
+            Color noticePixel = new Color(image.getRGB(435, 30));
+            Color buttonPixel = new Color(image.getRGB(778, 100));
+            assertTrue(noticePixel.getRed() > noticePixel.getGreen() * 2, "The destruction notice must be visible beside inspection controls");
+            assertTrue(buttonPixel.getRed() > buttonPixel.getGreen() * 2, "The respawn button must remain visible beside the expanded inspection panel");
+            double cameraXBeforePan = camera.getX();
+            KeyboardState deadCameraInput = new KeyboardState();
+            deadCameraInput.setDown(KeyboardKey.RIGHT, true);
+            loop.step(0.1, deadCameraInput, new MouseInput(false, 0, 0, Set.of()));
+            assertTrue(camera.getX() > cameraXBeforePan, "Camera panning must remain available while the assigned ship is wrecked");
+            loop.step(0.01, new KeyboardState(), new MouseInput(true, 0, 0, 688, 90, Set.of(MouseButton.PRIMARY)));
             assertEquals(new RespawnRequestPacket(SHIP), assertInstanceOf(RespawnRequestPacket.class, readPacket(server)));
+            loop.step(0.01, new KeyboardState(), new MouseInput(true, 0, 0, 688, 90, Set.of()));
+            loop.step(0.01, new KeyboardState(), new MouseInput(true, 0, 0, 688, 90, Set.of(MouseButton.PRIMARY)));
             assertNull(server.pollEvent());
+
+            SnapshotContext replacementContext = context(2);
+            long replacementId = SHIP + 1;
+            var retainedWreck = new EntitySnapshot(new EntityIdentity(SHIP, "Ship"), replacementContext, Map.of(PhysicsSnapshot.class, physics(0, 0), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO, true)), List.of());
+            var replacement = new EntitySnapshot(new EntityIdentity(replacementId, "Replacement"), replacementContext, Map.of(PhysicsSnapshot.class, physics(20, 0), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO)), List.of());
+            send(server, connection, new PlayerAssignmentPacket(70, replacementId));
+            send(server, connection, new WorldSnapshotPacket(replacementContext, List.of(retainedWreck, replacement)));
+            step(loop);
+
+            assertEquals(replacementId, loop.getAssignment().orElseThrow().spacecraftId());
+            assertNotSame(wreckTarget, camera.getFollowTarget(), "The camera must switch to the replacement spacecraft");
+            assertTrue(registry.contains(camera.getFollowTarget()));
+            assertTrue(loop.getLatestSnapshot().orElseThrow().entities().contains(retainedWreck), "The old wreck must remain published for inspection");
+            int visualCount = 0;
+            for (var ignored : registry) visualCount++;
+            assertEquals(2, visualCount, "The replacement and inspectable wreck must both remain rendered");
+
+            var clearedImage = new java.awt.image.BufferedImage(800, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var clearedDrawing = clearedImage.createGraphics();
+            try {
+                ui.prepareFrame();
+                ui.drawScreen(clearedDrawing, 800, 600);
+            } finally { clearedDrawing.dispose(); }
+            Color clearedNoticePixel = new Color(clearedImage.getRGB(435, 30));
+            Color clearedButtonPixel = new Color(clearedImage.getRGB(778, 100));
+            assertFalse(clearedNoticePixel.getRed() > clearedNoticePixel.getGreen() * 2, "The destruction notice must hide after reassignment");
+            assertFalse(clearedButtonPixel.getRed() > clearedButtonPixel.getGreen() * 2, "The respawn button must hide after reassignment");
         }
     }
 

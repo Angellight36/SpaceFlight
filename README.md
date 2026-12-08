@@ -112,6 +112,9 @@ this version's respawn and ship-targeted input packets.
 For the Windows TCP server, use `deploy-server.ps1` to update `friend-server`
 and `connect.ps1` to join through `angellight.ddns.net:25565`. See
 [multiplayer deployment and PSMUX commands](docs/MULTIPLAYER_DEPLOYMENT.md).
+To make a client ZIP that can be extracted and launched without the source
+repository or Gradle, run `package-client.ps1`. Client runtime and connection
+instructions are included in the archive; see [the client distribution guide](docs/CLIENT-README.md).
 Press **F3** for the multiplayer network HUD. See
 [latency measurements and echo tests](docs/NETWORK_LATENCY.md).
 
@@ -985,7 +988,8 @@ The equivalent Gradle commands are `gradlew.bat assemble installDist`,
 `gradlew.bat build`, and `gradlew.bat run`. PowerShell scripts also accept
 `-Offline`, `-Clean`, and `-GradleArguments` where appropriate.
 
-Release `build/install/SpaceFlight` or the ZIP under `build/distributions`.
+The Gradle install and ZIP outputs are under `build/`. For a recipient-ready
+client archive, run `package-client.ps1`; it writes `dist/SpaceFlight-Client.zip`.
 The `lib` directory contains the game and its binary runtime dependencies as
 separate JARs. Sources, Javadocs, Gradle, and test libraries are not runtime dependencies.
 

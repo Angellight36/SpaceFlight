@@ -20,12 +20,9 @@ The desktop `Main` launch used its in-process authoritative server and one autom
 
 The optimized launch's window was found minimized immediately before the profile and was left unmodified. The simulation and AWT event thread continued running, but this makes rendering load and visual responsiveness unsuitable for a direct comparison with the earlier session. The previous surface spawn was randomized and its pose was not logged, so exact matched starting conditions were not available. The machine and GraalVM version matched the prior recording.
 
-- [Optimized 120-second JFR](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/rigid-physics-performance-2026-12-07/optimized-120s.jfr) — 6,955,972 bytes
-- [Optimized console stderr](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/rigid-physics-performance-2026-12-07/game-stderr.log) — application configuration, player assignment, and rate-limited physics warnings
-- [Optimized console stdout](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/rigid-physics-performance-2026-12-07/game-stdout.log) — Gradle launch and clean `BUILD SUCCESSFUL` shutdown output
-- [Previous JFR](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/resting-contact-120s.jfr)
-- [Previous console stderr](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/game-stderr.log)
-- [Previous analysis](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/analysis.md)
+The raw JFR and console captures were removed after the relevant measurements,
+stack samples, and capture limitations were recorded in this report and the
+[resting-contact investigation](../resting-contact-2026-12-07/analysis.md).
 
 The game was closed through its normal window-close path; the Java process and Gradle run exited cleanly. The capture recorded 735 execution samples and 33,837 object-allocation samples. The earlier capture recorded 982 execution samples.
 

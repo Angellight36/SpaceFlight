@@ -1,8 +1,7 @@
 # Gameplay recordings
 
-Keep local gameplay recordings and milestone archives here. Media and archives
-are ignored by Git; this guide preserves the directory in fresh checkouts.
-Back up recordings separately when keeping a milestone is important.
-
-`FirstLunarTransferAndCapture.mp4` and its original ZIP archive were moved here
-from the project root with their filenames and contents unchanged.
+Use this directory for local gameplay video and temporary recording archives.
+Git retains only this README; recordings and archives stay local and should be
+removed when they are no longer useful. Put lasting measurements or conclusions
+in `docs/` or in a dated investigation under `investigations/`. Back up media
+separately when it needs long-term preservation.

@@ -29,7 +29,7 @@ Implementation locations: [Angle2D.java](C:\Users\antho\Desktop\devenv\Angelligh
 
 ## Benchmark comparison
 
-I ran the existing `benchmarkReferenceFrames` task before and after the change with its default 250,000 iterations and three measured trials per depth. Each row reports that task's median. The complete outputs are retained in [benchmark-before.txt](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\investigations\reference-frame-rotation-coefficients-2026-12-07\benchmark-before.txt) and [benchmark-after.txt](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\investigations\reference-frame-rotation-coefficients-2026-12-07\benchmark-after.txt).
+I ran the existing `benchmarkReferenceFrames` task before and after the change with its default 250,000 iterations and three measured trials per depth. Each row reports that task's median. The table below preserves the useful comparison; the redundant full console transcripts were removed after these measurements were documented. Re-run `.\gradlew.bat --console=plain benchmarkReferenceFrames` to collect a fresh measurement.
 
 | Depth | Wall time before → after (ns/set) | CPU time before → after (ns/set) | Allocated bytes before → after (bytes/set) |
 | ---: | ---: | ---: | ---: |

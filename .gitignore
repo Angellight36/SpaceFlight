@@ -17,7 +17,7 @@
 /lib/angellight-engine-sources.jar
 *.import-*
 
-# Keep the recording directory's guide, not gameplay media or milestone archives.
+# Keep the recording guide, not local gameplay media or temporary archives.
 /recordings/*
 !/recordings/README.md
 /*.mp4

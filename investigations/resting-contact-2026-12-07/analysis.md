@@ -9,7 +9,7 @@
 
 The requested desktop configuration was verified: the game ran with its in-process authoritative server at 240 updates/s, 10 physics subdivisions per update, 30 snapshots/s, and default 1x time acceleration. The player and spacecraft were assigned, and the friction/constraint telemetry confirms the craft was in persistent surface contact without input or thrust. The game was closed through its window and the process exited.
 
-The 120-second JFR recording and complete application stderr log are retained beside this report. During the broader 5 minute 11 second game session, the reported overlap-correction burst did not reproduce. Every rate-limited slow-physics warning in the captured interval reported zero overlap corrections, zero impacts, and zero convergence failures. Consequently, this recording cannot establish the cause of the previously observed repeated penetration. It does establish that a resting contact can consume hundreds of friction solver iterations per outer update without overlap correction.
+The 120-second JFR profile and complete application logs were reviewed, and their measured findings and limits are summarized here. The raw captures were removed after documentation. During the broader 5 minute 11 second game session, the reported overlap-correction burst did not reproduce. Every rate-limited slow-physics warning in the captured interval reported zero overlap corrections, zero impacts, and zero convergence failures. Consequently, this recording cannot establish the cause of the previously observed repeated penetration. It does establish that a resting contact can consume hundreds of friction solver iterations per outer update without overlap correction.
 
 The largest overall sampled CPU hotspot was snapshot decoding on the client event thread. On the authoritative physics thread, rigid contact solving and reference-frame transformations were the main sampled work. Reference-frame transforms and immutable-list iteration also dominate estimated allocation pressure. Planet texture rendering had almost no Java execution samples in this profile.
 
@@ -17,12 +17,7 @@ The largest overall sampled CPU hotspot was snapshot decoding on the client even
 
 The application was started without arguments, which selects the solar-system desktop game. Console configuration reported 240 updates/s, 10 subdivisions, and 30 snapshots/s. The server's default acceleration is 1x. Console output confirms assignment of player 12 and spacecraft 10. The game was left alone, without input or thrust.
 
-JFR profile recording started at 18:07:23.542 and ran for exactly 120 seconds. It began about 96 seconds after game startup, so the overall console log also covers startup and the later clean shutdown. Java util logging wrote to stderr; stdout was empty.
-
-- [JFR recording](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/resting-contact-120s.jfr) — 15,937,325 bytes
-- [Console stderr log](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/game-stderr.log)
-- [Console stdout log](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/resting-contact-2026-12-07/game-stdout.log) — empty
-- The JFR summary reports two chunks and 120 seconds duration. Runtime was Oracle GraalVM 21.0.10 on Windows.
+JFR profile recording started at 18:07:23.542 and ran for exactly 120 seconds. It began about 96 seconds after game startup, so the overall console log also covered startup and the later clean shutdown. Java util logging wrote to stderr; stdout was empty. The JFR and process logs were removed after the measurements, stack samples, and limits were recorded in this report. Runtime was Oracle GraalVM 21.0.10 on Windows.
 
 ## Ranked performance findings
 

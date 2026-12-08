@@ -31,8 +31,8 @@ The ship starts with the planet’s inherited surface velocity and angular veloc
 Commands used:
 
 ```powershell
-.\gradlew.bat --console=plain reproduceRestingContacts -PrestingSeconds=60 -PrestingOutput=investigations/resting-contact-reproduction-2026-12-07/run-01 -PrestingScenario=all
-.\gradlew.bat --console=plain reproduceRestingContacts -PrestingSeconds=3 -PrestingOutput=investigations/resting-contact-reproduction-2026-12-07/all-substeps-3s -PrestingScenario=rest-angle-0 -PrestingTraceEverySubdivision=true
+.\gradlew.bat --console=plain reproduceRestingContacts -PrestingSeconds=60 -PrestingOutput=build/investigations/resting-contact-reproduction/run-01 -PrestingScenario=all
+.\gradlew.bat --console=plain reproduceRestingContacts -PrestingSeconds=3 -PrestingOutput=build/investigations/resting-contact-reproduction/all-substeps-3s -PrestingScenario=rest-angle-0 -PrestingTraceEverySubdivision=true
 .\gradlew.bat --console=plain test --tests com.angellight.spacegame.physics.RestingContactDeterminismTest
 ```
 
@@ -97,15 +97,17 @@ The earliest observable change is the gap drift at about `0.23 s`, when the forc
 
 The first justified next step is a narrow geometry/kinematics experiment that compares the signed gap derivative measured by `ConvexContact` over one prepared segment with the predicted contact-point normal acceleration, while recording feature location and tangential point velocity. That would distinguish a missing moving-normal/feature term from trajectory integration error before any solver change. This investigation did not implement that correction.
 
-## Retained artifacts
+## Retained evidence
 
-- `run-01/summary.csv` and `run-01/rest-angle-0-run-1.csv.gz`: 60-second scenario results, baseline repeatability evidence, and its detailed trace.
-- `universe-frame-run/summary.csv` plus `universe-frame-run/rest-angle-0-universe-frame-run-1.csv.gz`; `zero-spin-run/summary.csv` plus `zero-spin-run/rest-zero-spin-run-1.csv.gz`; and `rotating-no-friction-run/summary.csv` plus `rotating-no-friction-run/rest-rotating-no-friction-run-1.csv.gz`: controlled comparisons and detailed traces.
-- `all-substeps-3s/`: the compressed every-subdivision trace and console output around initial drift and feature transition.
-- `focused-tests.log`, `full-suite.log`: verification output.
-- Reusable setup and tests: [DeterministicPhysicsScenario.java](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/src/test/java/com/angellight/spacegame/physics/DeterministicPhysicsScenario.java:16), [RestingContactDeterminismTest.java](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/src/test/java/com/angellight/spacegame/physics/RestingContactDeterminismTest.java:25), and the runner linked above.
+The compact `summary.csv` files preserve the deterministic result rows for the
+60-second baseline, universe-frame and zero-spin controls, the frictionless
+control, and the short every-subdivision run. The large `.csv.gz` contact traces
+and temporary console/test logs were removed after their useful findings and
+verification counts were recorded above. Fresh trace output goes under
+`build/investigations/resting-contact-reproduction/` and can be regenerated
+with the commands above.
 
-The retained `.csv.gz` files are standard gzip-compressed CSV. Summary CSVs and logs are plain text.
+Reusable setup and tests: [DeterministicPhysicsScenario.java](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/src/test/java/com/angellight/spacegame/physics/DeterministicPhysicsScenario.java:16), [RestingContactDeterminismTest.java](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/src/test/java/com/angellight/spacegame/physics/RestingContactDeterminismTest.java:25), and the runner linked above.
 
 ## Verification and remaining failures
 

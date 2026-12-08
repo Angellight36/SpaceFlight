@@ -28,13 +28,40 @@ final class RigidContactSolver {
     private static final double NORMAL_SPEED_TOLERANCE = 1e-9;
     private static final double STATIC_SPEED_TOLERANCE = 0.05;
     private static final double ACCELERATION_TOLERANCE = 1e-10;
+    private static final RigidContactTrace.Reaction NO_REACTION = new RigidContactTrace.Reaction(0, 0);
     private final RigidCollisionWork work;
     private final RigidCollisionDetector detector;
+    private RigidCollisionDetector traceDetector;
     private Map<RigidCollisionDetector.BodyPair, Vec2> latestSupportForces = Map.of();
+    private Map<RigidCollisionDetector.BodyPair, RigidContactTrace.Reaction> latestSupportReactions = Map.of();
+    private Map<PhysicalBody, ExternalLoad> traceExternalLoads = Map.of();
+    private RigidContactTrace trace;
+    private RigidContactTrace.Context diagnosticContext;
+    private int forceFirstIterations;
+    private double forceFirstResidual;
+    private int velocityIterations;
+    private double velocityResidual;
+    private int forceFinalIterations;
+    private double forceFinalResidual;
+    private int overlapIterations;
+    private double overlapResidual;
 
     RigidContactSolver(RigidCollisionWork work) {
         this.work = Objects.requireNonNull(work, "work");
         detector = new RigidCollisionDetector(work);
+    }
+
+    void setDiagnosticTrace(RigidContactTrace trace) {
+        this.trace = trace;
+        traceDetector = trace == null ? null : new RigidCollisionDetector();
+    }
+
+    void setDiagnosticContext(RigidContactTrace.Context diagnosticContext) {
+        this.diagnosticContext = diagnosticContext;
+    }
+
+    RigidContactTrace.Reaction reactionFor(RigidCollisionDetector.Contact contact) {
+        return latestSupportReactions.getOrDefault(pair(contact), NO_REACTION);
     }
 
     /** Captures current rigid contacts and the support force solved in the latest trajectory segment. */
@@ -99,6 +126,10 @@ final class RigidContactSolver {
             throw new IllegalArgumentException("Contact segment duration must be positive and finite");
         }
 
+        forceFirstIterations = velocityIterations = forceFinalIterations = overlapIterations = 0;
+        forceFirstResidual = velocityResidual = forceFinalResidual = overlapResidual = 0;
+        traceExternalLoads = trace == null ? Map.of() : captureExternalLoads(registry);
+
         List<RigidCollisionDetector.Contact> contacts = detector.contactsAtCurrentState(registry);
         Set<RigidCollisionDetector.BodyPair> presentPairs = pairs(contacts);
         persistentPairs.retainAll(presentPairs);
@@ -122,15 +153,43 @@ final class RigidContactSolver {
         }
         contacts = contactsAtRestingNormalSpeed(persistentContacts(contacts, persistentPairs));
         List<ConstraintRow> supportRows = accelerationRows(contacts);
-        solveForces(supportRows);
+        solveForces(supportRows, false);
         applyVelocityConstraints(registry, contacts, supportRows, segmentDuration);
 
         contacts = detector.contactsAtCurrentState(registry);
         persistentPairs.retainAll(pairs(contacts));
         contacts = contactsAtRestingNormalSpeed(persistentContacts(contacts, persistentPairs));
         List<ConstraintRow> rows = accelerationRows(contacts);
-        solveForces(rows);
-        return applyReactionForces(registry, rows, segmentDuration);
+        solveForces(rows, true);
+        PreparedLoads prepared = applyReactionForces(registry, rows, segmentDuration);
+        recordPreparedContacts(contacts, segmentDuration);
+        return prepared;
+    }
+
+    private static Map<PhysicalBody, ExternalLoad> captureExternalLoads(PhysicsRegistry registry) {
+        IdentityHashMap<PhysicalBody, ExternalLoad> loads = new IdentityHashMap<>();
+        for (PhysicalBody body : registry.bodies) {
+            Vec2 force = body.getAccumulatedForceRef();
+            loads.put(body, new ExternalLoad(force.x, force.y, body.getAccumulatedTorque()));
+        }
+        return loads;
+    }
+
+    private void recordPreparedContacts(List<RigidCollisionDetector.Contact> contacts, double segmentDuration) {
+        if (trace == null || diagnosticContext == null || !diagnosticContext.sampleContact()) {
+            return;
+        }
+        RigidContactTrace.SolverStats stats = traceStats();
+        for (RigidCollisionDetector.Contact contact : contacts) {
+            ExternalLoad loadA = traceExternalLoads.getOrDefault(contact.a(), ExternalLoad.ZERO);
+            ExternalLoad loadB = traceExternalLoads.getOrDefault(contact.b(), ExternalLoad.ZERO);
+            RigidContactTrace.Reaction reaction = reactionFor(contact);
+            trace.record("CONTACT", diagnosticContext, contact, traceDetector.spatialTolerance(contact.a(), contact.b()), RigidContactTrace.capture(contact.a(), loadA.forceX(), loadA.forceY(), loadA.torque()), RigidContactTrace.capture(contact.b(), loadB.forceX(), loadB.forceY(), loadB.torque()), stats, reaction.normal(), reaction.friction(), Double.NaN, null, null, contact.separation(), contact.separation(), segmentDuration, "external loads before support reactions");
+        }
+    }
+
+    private RigidContactTrace.SolverStats traceStats() {
+        return new RigidContactTrace.SolverStats(forceFirstIterations, forceFirstResidual, velocityIterations, velocityResidual, forceFinalIterations, forceFinalResidual, overlapIterations, overlapResidual);
     }
 
     /** Returns pair identities in the detector's stable registry ordering. */
@@ -193,7 +252,9 @@ final class RigidContactSolver {
     private void solveVelocities(List<ConstraintRow> rows) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
+        double residual = 0;
         for (int iteration = 0; iteration < MAX_CONSTRAINT_ITERATIONS; iteration++) {
+            velocityIterations = iteration + 1;
             work.constraintIteration();
             if (hasFrictionRows(rows)) {
                 work.frictionIteration();
@@ -217,11 +278,14 @@ final class RigidContactSolver {
                     row.setLambda(Math.max(-bound, Math.min(bound, next)));
                 }
             }
-            if (maximumVelocityViolation(rows, matrix) <= NORMAL_SPEED_TOLERANCE) {
+            residual = maximumVelocityViolation(rows, matrix);
+            velocityResidual = residual;
+            if (residual <= NORMAL_SPEED_TOLERANCE) {
                 return;
             }
         }
-        double residual = maximumVelocityViolation(rows, matrix);
+        residual = maximumVelocityViolation(rows, matrix);
+        velocityResidual = residual;
         if (residual > NORMAL_SPEED_TOLERANCE * 8) {
             work.convergenceFailure();
             throw new ContactResolutionException("Persistent contact velocity constraints did not converge; residual=" + residual);
@@ -296,6 +360,7 @@ final class RigidContactSolver {
             List<RigidCollisionDetector.Contact> contacts = detector.contactsAtCurrentState(registry);
             List<ConstraintRow> rows = new ArrayList<>();
             List<Double> tolerances = new ArrayList<>();
+            List<Double> traceTolerances = trace == null ? null : new ArrayList<>();
             for (RigidCollisionDetector.Contact contact : contacts) {
                 double tolerance = detector.spatialTolerance(contact.a(), contact.b());
                 double penetration = -contact.separation() - tolerance;
@@ -305,6 +370,9 @@ final class RigidContactSolver {
                 persistentPairs.add(pair(contact));
                 rows.add(new ConstraintRow(contact, contact.normalX(), contact.normalY(), -POSITION_RELAXATION * penetration));
                 tolerances.add(tolerance * 0.1);
+                if (traceTolerances != null) {
+                    traceTolerances.add(tolerance);
+                }
             }
             if (rows.isEmpty()) {
                 return;
@@ -314,11 +382,15 @@ final class RigidContactSolver {
             IdentityHashMap<PhysicalBody, Vec2> currentPositions = new IdentityHashMap<>();
             IdentityHashMap<PhysicalBody, Vec2> correctedPositions = new IdentityHashMap<>();
             IdentityHashMap<PhysicalBody, Double> correctedHeadings = new IdentityHashMap<>();
+            IdentityHashMap<PhysicalBody, Double> currentHeadings = trace == null ? null : new IdentityHashMap<>();
             for (PhysicalBody body : registry.bodies) {
                 Vec2 position = body.getPosition();
                 currentPositions.put(body, position);
                 correctedPositions.put(body, new Vec2(position));
                 correctedHeadings.put(body, body.getHeading().getTheta());
+                if (currentHeadings != null) {
+                    currentHeadings.put(body, body.getHeading().getTheta());
+                }
             }
             for (ConstraintRow row : rows) {
                 double correctionImpulse = row.lambda();
@@ -351,6 +423,26 @@ final class RigidContactSolver {
                 work.overlapCorrection();
             }
             commitPosesParentFirst(registry, correctedPositions, correctedHeadings);
+            if (trace != null && diagnosticContext != null) {
+                for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+                    ConstraintRow row = rows.get(rowIndex);
+                    if (row.lambda() <= 0) {
+                        continue;
+                    }
+                    RigidCollisionDetector.Contact contact = row.contact();
+                    RigidCollisionDetector.Contact after = traceDetector.contactAtCurrentState(contact.a(), contact.b());
+                    Vec2 beforeA = currentPositions.get(contact.a());
+                    Vec2 beforeB = currentPositions.get(contact.b());
+                    Vec2 afterA = contact.a().getPosition();
+                    Vec2 afterB = contact.b().getPosition();
+                    ExternalLoad loadA = traceExternalLoads.getOrDefault(contact.a(), ExternalLoad.ZERO);
+                    ExternalLoad loadB = traceExternalLoads.getOrDefault(contact.b(), ExternalLoad.ZERO);
+                    RigidContactTrace.PoseDelta deltaA = new RigidContactTrace.PoseDelta(afterA.x - beforeA.x, afterA.y - beforeA.y, correctedHeadings.get(contact.a()) - currentHeadings.get(contact.a()));
+                    RigidContactTrace.PoseDelta deltaB = new RigidContactTrace.PoseDelta(afterB.x - beforeB.x, afterB.y - beforeB.y, correctedHeadings.get(contact.b()) - currentHeadings.get(contact.b()));
+                    RigidContactTrace.SolverStats stats = traceStats();
+                    trace.record("OVERLAP", diagnosticContext, contact, traceTolerances.get(rowIndex), RigidContactTrace.capture(contact.a(), loadA.forceX(), loadA.forceY(), loadA.torque()), RigidContactTrace.capture(contact.b(), loadB.forceX(), loadB.forceY(), loadB.torque()), stats, 0, 0, row.lambda(), deltaA, deltaB, contact.separation(), after == null ? Double.NaN : after.separation(), 0, "pose projection; velocities are unchanged");
+                }
+            }
         }
 
         for (RigidCollisionDetector.Contact contact : detector.contactsAtCurrentState(registry)) {
@@ -365,6 +457,7 @@ final class RigidContactSolver {
     /** Solves coupled unilateral pose corrections so one body can move out of conflicting contacts. */
     private void solveOverlapRows(List<ConstraintRow> rows, double[][] matrix, List<Double> tolerances) {
         for (int iteration = 0; iteration < MAX_POSITION_ITERATIONS; iteration++) {
+            overlapIterations++;
             for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
                 ConstraintRow row = rows.get(rowIndex);
                 double diagonal = matrix[rowIndex][rowIndex];
@@ -387,12 +480,14 @@ final class RigidContactSolver {
                 }
                 row.setLambda(next);
             }
-            if (maximumOverlapCorrectionViolation(rows, matrix, tolerances) == 0) {
+            overlapResidual = maximumOverlapCorrectionViolation(rows, matrix, tolerances);
+            if (overlapResidual == 0) {
                 return;
             }
         }
         work.convergenceFailure();
-        throw new ContactResolutionException("Coupled overlapping-contact correction did not converge; residual=" + maximumOverlapCorrectionViolation(rows, matrix, tolerances));
+        overlapResidual = maximumOverlapCorrectionViolation(rows, matrix, tolerances);
+        throw new ContactResolutionException("Coupled overlapping-contact correction did not converge; residual=" + overlapResidual);
     }
 
     /** Checks all coupled pose constraints against their scale-aware positional tolerances. */
@@ -521,10 +616,11 @@ final class RigidContactSolver {
     }
 
     /** Solves unilateral normal and Coulomb-bounded tangent support with projected Gauss-Seidel iterations. */
-    private void solveForces(List<ConstraintRow> rows) {
+    private void solveForces(List<ConstraintRow> rows, boolean finalPass) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
         for (int iteration = 0; iteration < MAX_CONSTRAINT_ITERATIONS; iteration++) {
+            int iterations = iteration + 1;
             work.constraintIteration();
             if (hasFrictionRows(rows)) {
                 work.frictionIteration();
@@ -550,13 +646,26 @@ final class RigidContactSolver {
                 }
             }
             transitionSaturatedStaticRows(rows, matrix);
-            if (maximumAccelerationViolation(rows, matrix) <= ACCELERATION_TOLERANCE) {
-                break;
+            double residual = maximumAccelerationViolation(rows, matrix);
+            if (residual <= ACCELERATION_TOLERANCE) {
+                storeForceStats(finalPass, iterations, residual);
+                return;
             }
             if (iteration == MAX_CONSTRAINT_ITERATIONS - 1) {
                 work.convergenceFailure();
-                throw new ContactResolutionException("Persistent contact force constraints did not converge; residual=" + maximumAccelerationViolation(rows, matrix));
+                storeForceStats(finalPass, iterations, residual);
+                throw new ContactResolutionException("Persistent contact force constraints did not converge; residual=" + residual);
             }
+        }
+    }
+
+    private void storeForceStats(boolean finalPass, int iterations, double residual) {
+        if (finalPass) {
+            forceFinalIterations = iterations;
+            forceFinalResidual = residual;
+        } else {
+            forceFirstIterations = iterations;
+            forceFirstResidual = residual;
         }
     }
 
@@ -659,13 +768,30 @@ final class RigidContactSolver {
     private PreparedLoads applyReactionForces(PhysicsRegistry registry, List<ConstraintRow> rows, double segmentDuration) {
         IdentityHashMap<PhysicalBody, LoadAccumulator> loads = new IdentityHashMap<>();
         Map<RigidCollisionDetector.BodyPair, LoadAccumulator> pairForces = new HashMap<>();
+        Map<RigidCollisionDetector.BodyPair, ReactionAccumulator> pairReactions = trace == null ? null : new HashMap<>();
         for (PhysicalBody body : registry.bodies) {
             loads.put(body, new LoadAccumulator());
         }
         for (ConstraintRow row : rows) {
+            RigidCollisionDetector.BodyPair pair = null;
+            if (pairReactions != null) {
+                pair = pair(row.contact());
+                ReactionAccumulator reaction = pairReactions.get(pair);
+                if (reaction == null) {
+                    reaction = new ReactionAccumulator();
+                    pairReactions.put(pair, reaction);
+                }
+                if (row.normalPartner() == null) {
+                    reaction.normal += row.lambda();
+                } else {
+                    reaction.friction += row.lambda();
+                }
+            }
             if (row.lambda() != 0) {
                 accumulateContactLoad(loads, row.contact(), row.axisX(), row.axisY(), row.lambda());
-                RigidCollisionDetector.BodyPair pair = pair(row.contact());
+                if (pair == null) {
+                    pair = pair(row.contact());
+                }
                 LoadAccumulator pairForce = pairForces.get(pair);
                 if (pairForce == null) {
                     pairForce = new LoadAccumulator();
@@ -680,6 +806,16 @@ final class RigidContactSolver {
             forceSnapshots.put(entry.getKey(), new Vec2(entry.getValue().x, entry.getValue().y));
         }
         latestSupportForces = Map.copyOf(forceSnapshots);
+        if (pairReactions == null) {
+            latestSupportReactions = Map.of();
+        } else {
+            Map<RigidCollisionDetector.BodyPair, RigidContactTrace.Reaction> reactionSnapshots = new HashMap<>();
+            for (Map.Entry<RigidCollisionDetector.BodyPair, ReactionAccumulator> entry : pairReactions.entrySet()) {
+                ReactionAccumulator reaction = entry.getValue();
+                reactionSnapshots.put(entry.getKey(), new RigidContactTrace.Reaction(reaction.normal, reaction.friction));
+            }
+            latestSupportReactions = Map.copyOf(reactionSnapshots);
+        }
         List<PreparedLoad> prepared = new ArrayList<>();
         for (PhysicalBody body : registry.bodies) {
             LoadAccumulator load = loads.get(body);
@@ -887,6 +1023,15 @@ final class RigidContactSolver {
         private double x;
         private double y;
         private double torque;
+    }
+
+    private static final class ReactionAccumulator {
+        private double normal;
+        private double friction;
+    }
+
+    private record ExternalLoad(double forceX, double forceY, double torque) {
+        private static final ExternalLoad ZERO = new ExternalLoad(0, 0, 0);
     }
 
     private static final class ConstraintRow {

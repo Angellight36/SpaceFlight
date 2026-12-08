@@ -14,9 +14,12 @@ public final class RigidCollisionAdvancer {
     private final PhysicsRegistry physics;
     private final RigidCollisionWork work = new RigidCollisionWork();
     private final RigidCollisionDetector detector;
+    private RigidCollisionDetector traceDetector;
     private final RigidCollisionResponse response = new RigidCollisionResponse();
     private final RigidContactSolver contactSolver;
     private final Set<RigidCollisionDetector.BodyPair> persistentPairs = new HashSet<>();
+    private RigidContactTrace trace;
+    private RigidContactTrace.Context diagnosticContext;
 
     /** Legacy completion metadata; this advancer either completes or throws before skipping a candidate. */
     public enum LimitReason { NONE, IMPACT_COUNT, NEAR_ZERO_TIME_EVENTS, DETECTOR_SEARCH, MULTIPLE }
@@ -32,6 +35,24 @@ public final class RigidCollisionAdvancer {
         this.physics = Objects.requireNonNull(physics, "physics");
         detector = new RigidCollisionDetector(work);
         contactSolver = new RigidContactSolver(work);
+    }
+
+    /** Enables or disables diagnostic CSV output without changing collision queries or solver decisions. */
+    public void setDiagnosticTrace(RigidContactTrace trace) {
+        this.trace = trace;
+        traceDetector = trace == null ? null : new RigidCollisionDetector();
+        contactSolver.setDiagnosticTrace(trace);
+    }
+
+    /** Supplies the outer tick and subdivision context used by opt-in contact observations. */
+    public void beginDiagnosticStep(long tick, int subdivision, int subdivisionCount, double simulationSeconds) {
+        if (trace == null) {
+            diagnosticContext = null;
+            contactSolver.setDiagnosticContext(null);
+            return;
+        }
+        diagnosticContext = new RigidContactTrace.Context(tick, subdivision, simulationSeconds, subdivision == subdivisionCount - 1 || trace.sampleEverySubdivision());
+        contactSolver.setDiagnosticContext(diagnosticContext);
     }
 
     /** Starts a fresh telemetry window before the caller advances one authoritative outer update. */
@@ -71,11 +92,18 @@ public final class RigidCollisionAdvancer {
         if (!Double.isFinite(duration) || duration <= 0) {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
         }
+        if (trace != null && diagnosticContext == null) {
+            beginDiagnosticStep(0, 0, 1, 0);
+        }
         double remaining = duration;
         int impacts = 0;
         int processedEvents = 0;
+        double elapsed = 0;
         Set<RigidCollisionDetector.BodyPair> ignoredPairs = new HashSet<>();
         while (remaining > 0) {
+            if (diagnosticContext != null) {
+                contactSolver.setDiagnosticContext(new RigidContactTrace.Context(diagnosticContext.tick(), diagnosticContext.subdivision(), diagnosticContext.simulationSeconds() + elapsed, diagnosticContext.sampleContact()));
+            }
             try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs, remaining)) {
                 Set<RigidCollisionDetector.BodyPair> currentPairs = new HashSet<>();
                 for (RigidCollisionDetector.Contact current : detector.contactsAtCurrentState(physics)) {
@@ -96,13 +124,15 @@ public final class RigidCollisionAdvancer {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
                     work.integrationSegment();
-                    physics.advancePrepared(stepTime, false);
+                    integratePrepared(stepTime, List.of());
                     remaining -= stepTime;
+                    elapsed += stepTime;
                     continue;
                 }
                 if (next.isEmpty()) {
                     work.integrationSegment();
-                    physics.advancePrepared(remaining, false);
+                    integratePrepared(remaining, List.of());
+                    elapsed += remaining;
                     remaining = 0;
                     continue;
                 }
@@ -121,8 +151,9 @@ public final class RigidCollisionAdvancer {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
                     work.integrationSegment();
-                    physics.advancePrepared(stepTime, false);
+                    integratePrepared(stepTime, next);
                     remaining -= stepTime;
+                    elapsed += stepTime;
                     ignoredPairs.clear();
                 }
 
@@ -132,6 +163,11 @@ public final class RigidCollisionAdvancer {
                     RigidCollisionDetector.Contact contact = next.get(index);
                     RigidCollisionDetector.BodyPair pair = new RigidCollisionDetector.BodyPair(contact.a(), contact.b());
                     persistentPairs.add(pair);
+                    if (trace != null) {
+                        RigidCollisionDetector.Contact after = traceDetector.contactAtCurrentState(contact.a(), contact.b());
+                        RigidContactTrace.Reaction reaction = contactSolver.reactionFor(contact);
+                        trace.record("IMPACT", diagnosticContext, contact, traceDetector.spatialTolerance(contact.a(), contact.b()), RigidContactTrace.captureCurrentLoads(contact.a()), RigidContactTrace.captureCurrentLoads(contact.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contact.separation(), after == null ? Double.NaN : after.separation(), 0, "applied=" + results.get(index).applied());
+                    }
                     if (results.get(index).applied()) {
                         impacts++;
                         work.impactEvent();
@@ -143,6 +179,43 @@ public final class RigidCollisionAdvancer {
         }
         physics.clearPreparedForces();
         return new AdvanceResult(impacts, LimitReason.NONE, 0);
+    }
+
+    /** Integrates one already prepared segment and records exact signed gaps for observed pairs. */
+    private void integratePrepared(double seconds, List<RigidCollisionDetector.Contact> eventCandidates) {
+        boolean sampleIntegration = diagnosticContext != null && diagnosticContext.sampleContact() || !eventCandidates.isEmpty();
+        if (trace == null || !sampleIntegration) {
+            physics.advancePrepared(seconds, false);
+            return;
+        }
+        Map<RigidCollisionDetector.BodyPair, RigidCollisionDetector.Contact> before = new java.util.LinkedHashMap<>();
+        for (RigidCollisionDetector.Contact contact : traceDetector.contactsAtCurrentState(physics)) {
+            before.put(new RigidCollisionDetector.BodyPair(contact.a(), contact.b()), contact);
+        }
+        for (RigidCollisionDetector.Contact candidate : eventCandidates) {
+            RigidCollisionDetector.BodyPair pair = new RigidCollisionDetector.BodyPair(candidate.a(), candidate.b());
+            if (!before.containsKey(pair)) {
+                before.put(pair, traceDetector.contactAtCurrentState(candidate.a(), candidate.b()));
+            }
+        }
+        physics.advancePrepared(seconds, false);
+        RigidContactTrace.Context afterContext = contextAfter(seconds);
+        for (RigidCollisionDetector.Contact contactBefore : before.values()) {
+            RigidCollisionDetector.Contact contactAfter = traceDetector.contactAtCurrentState(contactBefore.a(), contactBefore.b());
+            double afterSeparation = contactAfter == null ? Double.NaN : contactAfter.separation();
+            double tolerance = traceDetector.spatialTolerance(contactBefore.a(), contactBefore.b());
+            RigidContactTrace.Reaction reaction = contactSolver.reactionFor(contactBefore);
+            trace.record("INTEGRATION", afterContext, contactBefore, tolerance, RigidContactTrace.captureCurrentLoads(contactBefore.a()), RigidContactTrace.captureCurrentLoads(contactBefore.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contactBefore.separation(), afterSeparation, seconds, "prepared loads include temporary contact reactions");
+        }
+        diagnosticContext = afterContext;
+        contactSolver.setDiagnosticContext(afterContext);
+    }
+
+    private RigidContactTrace.Context contextAfter(double seconds) {
+        if (diagnosticContext == null) {
+            return null;
+        }
+        return new RigidContactTrace.Context(diagnosticContext.tick(), diagnosticContext.subdivision(), diagnosticContext.simulationSeconds() + seconds, diagnosticContext.sampleContact());
     }
 
     /** Carries unresolved event time without advancing past a collision candidate. */

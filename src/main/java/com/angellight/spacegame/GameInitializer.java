@@ -9,6 +9,9 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
 import com.angellight.spacegame.world.UniverseGenerator;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 
 /** Creates new-game contents and surface spawn once; simulation/resume never invokes this generator. */
 public final class GameInitializer {
@@ -16,9 +19,18 @@ public final class GameInitializer {
 
     private GameInitializer() { }
 
+    /** Creates the selected environment and its initial player and spacecraft. */
     public static GameState create(SimulationEnvironment environment) {
+        return create(environment, ThreadLocalRandom.current());
+    }
+
+    /** Creates the selected environment using a caller-owned random source for repeatable spawn selection. */
+    public static GameState create(SimulationEnvironment environment, RandomGenerator random) {
+        Objects.requireNonNull(random, "random");
         GameState state = createWorld(environment);
-        spawnPlayer(state, 1);
+        SpaceShip ship = new SpaceShip(state.identification, state.physics);
+        placePlayer(state, ship, random);
+        state.addPlayer(1, ship);
         return state;
     }
 
@@ -63,7 +75,7 @@ public final class GameInitializer {
             }
         }
         SpaceShip ship = new SpaceShip(state.identification, state.physics);
-        placePlayer(state, ship);
+        placePlayer(state, ship, ThreadLocalRandom.current());
         return state.addPlayer(controlKey, ship);
     }
 
@@ -73,7 +85,7 @@ public final class GameInitializer {
             throw new IllegalStateException("Player is not awaiting respawn");
         }
         SpaceShip ship = new SpaceShip(state.identification, state.physics);
-        placePlayer(state, ship);
+        placePlayer(state, ship, ThreadLocalRandom.current());
         state.replacePlayerSpacecraft(player, ship);
         return ship;
     }
@@ -94,11 +106,11 @@ public final class GameInitializer {
      * Places a new ship using the current environment: clear test-space coordinates or a randomized
      * planet-relative surface point with inherited translational and rotational surface velocity.
      */
-    private static void placePlayer(GameState state, SpaceShip ship) {
+    private static void placePlayer(GameState state, SpaceShip ship, RandomGenerator random) {
         if (state.getEnvironment() == SimulationEnvironment.COMBAT_TEST) {
             for (int attempt = 0; attempt < 1000; attempt++) {
-                double angle = java.util.concurrent.ThreadLocalRandom.current().nextDouble(2 * Math.PI);
-                double distance = java.util.concurrent.ThreadLocalRandom.current().nextDouble(3, 8);
+                double angle = random.nextDouble(2 * Math.PI);
+                double distance = random.nextDouble(3, 8);
                 double x = Math.cos(angle) * distance;
                 double y = Math.sin(angle) * distance;
                 if (occupied(state, null, x, y, ship.physicalBody.getCollider().getRadius())) {
@@ -125,7 +137,7 @@ public final class GameInitializer {
             double rearSupport = ship.physicalBody.getCollider().getGeometry().support(-1, 0);
             double distance = planetRadius + rearSupport + 2 * Math.max(Math.ulp(position.x), Math.ulp(position.y));
             for (int attempt = 0; attempt < 10000; attempt++) {
-                double angle = java.util.concurrent.ThreadLocalRandom.current().nextDouble(2 * Math.PI);
+                double angle = random.nextDouble(2 * Math.PI);
                 double nx = Math.cos(angle);
                 double ny = Math.sin(angle);
                 x = position.x + distance * nx;

@@ -203,6 +203,17 @@ public final class RigidCollisionDetector {
         return distanceTolerance(a, MotionTrajectory.capture(a).at(0), b, MotionTrajectory.capture(b).at(0));
     }
 
+    /** Samples signed separation for diagnostics even when the pair is currently outside contact tolerance. */
+    Contact contactAtCurrentState(PhysicalBody a, PhysicalBody b) {
+        if (!active(a) || !active(b)) {
+            return null;
+        }
+        MotionTrajectory.State stateA = MotionTrajectory.capture(a).at(0);
+        MotionTrajectory.State stateB = MotionTrajectory.capture(b).at(0);
+        double tolerance = distanceTolerance(a, stateA, b, stateB);
+        return sample(a, stateA, b, stateB, 0, tolerance);
+    }
+
     /**
      * Queries one pair over a finite nonnegative duration. A present initial overlap or touch is
      * reported at time zero, including separating contacts. Trajectories hold prepared forces

@@ -181,6 +181,16 @@ tasks.register('benchmarkRestingContacts', JavaExec) {
     if (providers.gradleProperty('contactProfile').isPresent()) jvmArgs '-XX:StartFlightRecording=filename=build/contact-profile.jfr,settings=profile,dumponexit=true'
 }
 
+tasks.register('reproduceRestingContacts', JavaExec) {
+    group = 'verification'
+    description = 'Runs deterministic 240 TPS surface-contact scenarios and retains opt-in solver traces.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.RestingContactReproductionRunner'
+    systemProperty 'java.awt.headless', 'true'
+    args providers.gradleProperty('restingSeconds').getOrElse('60'), providers.gradleProperty('restingOutput').getOrElse('investigations/resting-contact-reproduction-2026-12-07/run-01'), providers.gradleProperty('restingScenario').getOrElse('all'), providers.gradleProperty('restingTraceEverySubdivision').getOrElse('false')
+}
+
 tasks.register('benchmarkSimulationScale', JavaExec) {
     group = 'verification'
     description = 'Measures production simulation cost for sparse and resting worlds across body counts and substeps.'

@@ -9,6 +9,7 @@ import com.angellight.spacegame.physics.CollisionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.physics.MaterialFailure;
 import com.angellight.spacegame.physics.RigidCollisionAdvancer;
+import com.angellight.spacegame.physics.RigidContactTrace;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.snapshot.CollisionSnapshot;
@@ -19,6 +20,7 @@ public final class GameSimulation {
     private final GravitySolver gravity;
     private final RigidCollisionAdvancer rigidCollisions;
     private boolean collisionDiagnosticsEnabled;
+    private long updateSequence;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0, RigidCollisionAdvancer.LimitReason.NONE, 0);
 
     /** Adopts state without initialization, registration, placement or clock changes. */
@@ -37,6 +39,16 @@ public final class GameSimulation {
     /** Enables read-only rigid-contact snapshots for inspection and network publication. */
     public void enableCollisionDiagnostics() {
         collisionDiagnosticsEnabled = true;
+    }
+
+    /** Enables opt-in contact tracing; the caller owns and must close the trace. */
+    public void enableRigidContactTrace(RigidContactTrace trace) {
+        rigidCollisions.setDiagnosticTrace(Objects.requireNonNull(trace, "trace"));
+    }
+
+    /** Stops writing observations while leaving ownership of the trace with its caller. */
+    public void disableRigidContactTrace() {
+        rigidCollisions.setDiagnosticTrace(null);
     }
 
     /** Reads active rigid contacts and solved support forces without invoking the compliant solver. */
@@ -83,6 +95,7 @@ public final class GameSimulation {
         IdentityHashMap<SpaceShip, SpaceShipIntent> intents = new IdentityHashMap<>();
         for (var command : commands.entrySet()) intents.put(state.getPlayer(command.getKey()).spacecraft(), command.getValue());
         rigidCollisions.beginWorkWindow();
+        long tick = updateSequence++;
         int impactsApplied = 0;
         double uncheckedCollisionSeconds = 0;
         RigidCollisionAdvancer.LimitReason limitReason = RigidCollisionAdvancer.LimitReason.NONE;
@@ -94,6 +107,7 @@ public final class GameSimulation {
             }
             state.universe.updateForces();
             gravity.updateForces();
+            rigidCollisions.beginDiagnosticStep(tick, step, physicsSteps, start + step * dt);
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }

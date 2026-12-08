@@ -34,7 +34,11 @@ public final class SerializationParser {
     private DataNode section(String path, int depth, int maxSectionDepth) {
         Map<String, DataNode> children = new LinkedHashMap<>();
         while (hasMoreLines) {
-            readLine();
+            findCurrentLineBoundaries();
+            offset = findNextLineStart();
+            lineNumber++;
+            hasMoreLines = lineEnd < input.length();
+
             int start = trimStart(lineStart, lineEnd);
             int end = trimEnd(start, lineEnd);
             if (start == end) {
@@ -113,25 +117,36 @@ public final class SerializationParser {
         return new DataNode(input.substring(scalarStart, scalarEnd), null, path + "." + name);
     }
 
-    /** Advances to the next CR, LF, or CRLF-delimited line without materializing a line string. */
-    private void readLine() {
+    /**
+     * Determines the current line's boundaries starting at offset.
+     * Mutates lineStart and lineEnd without advancing offset.
+     * The ending boundary is exclusive and excludes line separators.
+     */
+    private void findCurrentLineBoundaries() {
         lineStart = offset;
         int end = offset;
         while (end < input.length() && input.charAt(end) != '\r' && input.charAt(end) != '\n') {
             end++;
         }
         lineEnd = end;
-        if (end == input.length()) {
-            offset = end + 1;
-            hasMoreLines = false;
-        } else {
-            char separator = input.charAt(end++);
-            if (separator == '\r' && end < input.length() && input.charAt(end) == '\n') {
-                end++;
-            }
-            offset = end;
+    }
+
+    /**
+     * Calculates the next line's starting offset using the current lineEnd.
+     * Accounts for CR, LF, and CRLF line separators.
+     * Does not modify parser state.
+     *
+     * @return the next line's offset, or input.length() + 1 when no lines remain
+     */
+    private int findNextLineStart() {
+        if (lineEnd == input.length()) {
+            return lineEnd + 1;
         }
-        lineNumber++;
+        int nextOffset = lineEnd + 1;
+        if (input.charAt(lineEnd) == '\r' && nextOffset < input.length() && input.charAt(nextOffset) == '\n') {
+            nextOffset++;
+        }
+        return nextOffset;
     }
 
     /** Applies String.trim's historical U+0020-and-below whitespace rule to a source range. */

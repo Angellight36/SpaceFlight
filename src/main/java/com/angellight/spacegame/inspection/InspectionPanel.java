@@ -41,6 +41,7 @@ public final class InspectionPanel extends Panel {
     private final ActionButton copy;
     private ForceBreakdownSnapshot displayed;
     private NavigationReadout displayedNavigation;
+    private EntitySnapshot displayedEntity;
     private List<EntitySnapshot> publication;
     private List<Choice> bodyChoices = List.of();
     private List<Choice> referenceChoices = List.of(AUTOMATIC, UNIVERSE);
@@ -108,17 +109,21 @@ public final class InspectionPanel extends Panel {
         rate.setValue(inspection.getDiagnosticRefreshHz());
         if (!details.isSelected()) {
             displayed = null;
+            displayedEntity = null;
             return;
         }
         ForceBreakdownSnapshot current = inspection.getForceBreakdown().orElse(null);
         NavigationReadout navigation = inspection.getNavigationReadout().orElse(null);
-        if (current == null) {
+        EntitySnapshot entity = inspection.get();
+        if (entity == null) {
             readout.setText("No observed body in the current publication.");
         }
-        else if (current != displayed || !java.util.Objects.equals(navigation, displayedNavigation)) {
-            readout.setText(ForceBreakdownText.format(current) + ContactDiagnosticsText.format(inspection.get()) + (navigation == null ? "" : NavigationText.format(navigation)));
+        else if (current != displayed || entity != displayedEntity || !java.util.Objects.equals(navigation, displayedNavigation)) {
+            String forceText = current == null ? "Force diagnostics unavailable for this update.\n" : ForceBreakdownText.format(current);
+            readout.setText(forceText + ContactDiagnosticsText.format(entity) + StructuralDiagnosticsText.format(entity) + (navigation == null ? "" : NavigationText.format(navigation)));
         }
         displayed = current;
+        displayedEntity = entity;
         displayedNavigation = navigation;
     }
 
@@ -203,6 +208,7 @@ public final class InspectionPanel extends Panel {
     public void cancelPointerInput() {
         publication = null;
         displayed = null;
+        displayedEntity = null;
         displayedNavigation = null;
         readout.setText("");
         copy.setCaption("Copy readout");

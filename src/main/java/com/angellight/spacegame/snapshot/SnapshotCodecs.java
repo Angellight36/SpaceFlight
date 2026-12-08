@@ -30,6 +30,7 @@ public final class SnapshotCodecs {
     private static final SerializationCodec<EntityIdentity> IDENTITY = new EntityIdentityCodec();
     private static final SerializationCodec<PhysicsSnapshot> PHYSICS = new PhysicsSnapshotCodec();
     private static final SerializationCodec<ShipSnapshot> SHIP = new ShipSnapshotCodec();
+    private static final SerializationCodec<StructuralSnapshot> STRUCTURAL = new StructuralSnapshotCodec();
     private static final SerializationCodec<CelestialSnapshot> CELESTIAL = new CelestialSnapshotCodec();
     private static final SerializationCodec<ForceSampleSnapshot> FORCE = new ForceSampleSnapshotCodec();
     private static final SerializationCodec<CollisionSnapshot> COLLISION = new CollisionSnapshotCodec();
@@ -51,6 +52,7 @@ public final class SnapshotCodecs {
         registry.register(EntityIdentity.class, IDENTITY);
         registry.register(PhysicsSnapshot.class, PHYSICS);
         registry.register(ShipSnapshot.class, SHIP);
+        registry.register(StructuralSnapshot.class, STRUCTURAL);
         registry.register(CelestialSnapshot.class, CELESTIAL);
         registry.register(ForceSampleSnapshot.class, FORCE);
         registry.register(CollisionSnapshot.class, COLLISION);
@@ -70,6 +72,7 @@ public final class SnapshotCodecs {
         SerializationBuffer components = new SerializationBuffer();
         components.put("Physics", PHYSICS.serialize(entity.physics()));
         putComponent(components, "Ship", entity.component(ShipSnapshot.class), SHIP);
+        putComponent(components, "Structural", entity.component(StructuralSnapshot.class), STRUCTURAL);
         putComponent(components, "Celestial", entity.component(CelestialSnapshot.class), CELESTIAL);
         putComponent(components, "ForceSample", entity.component(ForceSampleSnapshot.class), FORCE);
         putComponent(components, "Collision", entity.component(CollisionSnapshot.class), COLLISION);
@@ -77,7 +80,7 @@ public final class SnapshotCodecs {
         putComponent(components, "ColliderGeometry", entity.component(ColliderGeometrySnapshot.class), COLLIDER_GEOMETRY);
         putComponent(components, "Inspection", entity.component(InspectionSnapshot.class), INSPECTION);
         for (Class<? extends SnapshotComponent> type : entity.components().keySet()) {
-            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != CollisionSnapshot.class && type != VisualSnapshot.class && type != ColliderGeometrySnapshot.class) {
+            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != StructuralSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != CollisionSnapshot.class && type != VisualSnapshot.class && type != ColliderGeometrySnapshot.class) {
                 throw new IllegalArgumentException("Unsupported snapshot component: " + type.getName());
             }
         }
@@ -98,6 +101,7 @@ public final class SnapshotCodecs {
             Class<? extends SnapshotComponent> type = switch (entry.getKey()) {
                 case "Physics" -> PhysicsSnapshot.class;
                 case "Ship" -> ShipSnapshot.class;
+                case "Structural" -> StructuralSnapshot.class;
                 case "Celestial" -> CelestialSnapshot.class;
                 case "ForceSample" -> ForceSampleSnapshot.class;
                 case "Collision" -> CollisionSnapshot.class;
@@ -172,6 +176,15 @@ public final class SnapshotCodecs {
         double value = node.asDouble();
         if (value <= 0) {
             throw new IllegalArgumentException("Snapshot value must be positive: " + value);
+        }
+        return value;
+    }
+
+    /** Decodes optional simulation time whose unset representation is minus one. */
+    private static double atLeastMinusOne(DataNode node) {
+        double value = node.asDouble();
+        if (!Double.isFinite(value) || value < -1) {
+            throw new IllegalArgumentException("Snapshot time must be finite and at least -1: " + value);
         }
         return value;
     }
@@ -349,6 +362,36 @@ public final class SnapshotCodecs {
             double maximumThrust = data.children().containsKey("MaximumThrust") ? nonnegative(data.get("MaximumThrust")) : 0;
             double maximumTorque = data.children().containsKey("MaximumTorque") ? nonnegative(data.get("MaximumTorque")) : 0;
             return new ShipSnapshot(data.get("AppliedThrust").asObject(SnapshotVector.class), data.children().containsKey("Wreck") && data.get("Wreck").asBoolean(), maximumThrust, maximumTorque);
+        }
+    }
+
+    private static final class StructuralSnapshotCodec implements SerializationCodec<StructuralSnapshot> {
+        @Override
+        public SerializationBuffer serialize(StructuralSnapshot value) {
+            SerializationBuffer data = new SerializationBuffer();
+            putNumber(data, "Integrity", value.integrity());
+            putNumber(data, "MaximumIntegrity", value.maximumIntegrity());
+            putNumber(data, "BaseYieldStrengthPascals", value.baseYieldStrengthPascals());
+            putNumber(data, "EffectiveYieldStrengthPascals", value.effectiveYieldStrengthPascals());
+            putNumber(data, "BaseUltimateStrengthPascals", value.baseUltimateStrengthPascals());
+            putNumber(data, "EffectiveUltimateStrengthPascals", value.effectiveUltimateStrengthPascals());
+            putNumber(data, "AccumulatedStressPascals", value.accumulatedStressPascals());
+            putNumber(data, "StressCapacityPascals", value.stressCapacityPascals());
+            putNumber(data, "EstimatedImpactForceNewtons", value.estimatedImpactForceNewtons());
+            putNumber(data, "EstimatedImpactStressPascals", value.estimatedImpactStressPascals());
+            putNumber(data, "RecentDamage", value.recentDamage());
+            data.put("RecentDamageSource", value.recentDamageSource());
+            data.put("Failed", value.failed());
+            data.put("CatastrophicFailure", value.catastrophicFailure());
+            data.put("FailureSource", value.failureSource());
+            data.put("FailureOtherBodyID", value.failureOtherBodyId());
+            putNumber(data, "FailureSimulationSeconds", value.failureSimulationSeconds());
+            return data;
+        }
+
+        @Override
+        public StructuralSnapshot deserialize(DataNode data) {
+            return new StructuralSnapshot(nonnegative(data.get("Integrity")), positive(data.get("MaximumIntegrity")), nonnegative(data.get("BaseYieldStrengthPascals")), nonnegative(data.get("EffectiveYieldStrengthPascals")), nonnegative(data.get("BaseUltimateStrengthPascals")), nonnegative(data.get("EffectiveUltimateStrengthPascals")), nonnegative(data.get("AccumulatedStressPascals")), nonnegative(data.get("StressCapacityPascals")), nonnegative(data.get("EstimatedImpactForceNewtons")), nonnegative(data.get("EstimatedImpactStressPascals")), nonnegative(data.get("RecentDamage")), data.get("RecentDamageSource").asString(), data.get("Failed").asBoolean(), data.get("CatastrophicFailure").asBoolean(), data.get("FailureSource").asString(), data.get("FailureOtherBodyID").asLong(), atLeastMinusOne(data.get("FailureSimulationSeconds")));
         }
     }
 

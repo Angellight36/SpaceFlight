@@ -17,6 +17,7 @@ import com.angellight.spacegame.orbit.OrbitalCalculator;
 import com.angellight.spacegame.physics.ReferenceFrame;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.physics.StructuralIntegrity;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.world.CelestialBody;
@@ -133,6 +134,10 @@ public final class SnapshotGenerator {
             if (ship != null) {
                 components.put(ShipSnapshot.class, new ShipSnapshot(ship.thrust(), ship.wreck(), ship.ship().getMaximumThrust(), ship.ship().getMaximumTorque()));
                 components.put(VisualSnapshot.class, shipVisual(ship.ship()));
+            }
+            StructuralIntegrity structuralIntegrity = body.getStructuralIntegrity();
+            if (structuralIntegrity != null) {
+                components.put(StructuralSnapshot.class, StructuralSnapshot.capture(structuralIntegrity));
             }
             if (projectile != null) {
                 double radius = body.getCollider().getRadius();

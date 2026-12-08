@@ -261,8 +261,10 @@ public final class StructuralIntegrity {
         double before = integrity;
         double applied = catastrophic ? before : Math.min(before, damage);
         integrity = Math.max(0, before - applied);
-        recentDamage = applied;
-        recentDamageSource = source;
+        if (applied > 0) {
+            recentDamage = applied;
+            recentDamageSource = source;
+        }
         boolean newlyFailed = catastrophic || integrity == 0;
         if (newlyFailed) {
             integrity = 0;

@@ -34,18 +34,19 @@ class ProjectileIntegrationTest {
             assertEquals(assignment.spacecraftId(), player.spacecraft().getID());
             placeAtDeterministicStarterSurface(state, player.spacecraft().physicalBody);
 
+            long projectileAllocationStart = state.identification.getCurrentCount();
             for (int shot = 1; shot <= 9; shot++) {
                 if (shot > 1) {
                     Thread.sleep(35);
                 }
                 assertTrue(client.send(peer, PacketSerializer.serialize(new FireProjectilePacket(assignment.spacecraftId(), shot))));
                 server.update(updateSeconds);
+                assertEquals(projectileAllocationStart + 2 * shot, state.identification.getCurrentCount(), "Each accepted projectile allocates its entity and body identities before its later collision lifecycle");
                 for (int tick = 1; tick <= 60; tick++) server.update(updateSeconds);
-                assertEquals(shot, state.projectileCount());
                 assertNull(server.getSimulationFault(), "Local authoritative server paused after shot " + shot);
             }
 
-            assertEquals(9, state.projectileCount());
+            assertEquals(projectileAllocationStart + 18, state.identification.getCurrentCount(), "All nine fire requests should allocate one round each");
             int ticksAfterShots = 0;
             while (state.getSimulationSeconds() < 86.014) {
                 server.update(updateSeconds);

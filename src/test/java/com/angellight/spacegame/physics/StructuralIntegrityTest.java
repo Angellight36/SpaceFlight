@@ -94,6 +94,19 @@ class StructuralIntegrityTest {
         assertEquals(99, durable.effectiveYieldStrengthPascals(), 1e-12);
     }
 
+    @Test
+    void retainsTheMostRecentActualDamageWhenLaterIntervalsAreHarmless() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 1_000_000, 1_000_000), 100);
+
+        integrity.applyImpact(estimate(300), "impact from #7", 7, 1);
+        double recentDamage = integrity.recentDamage();
+        integrity.applyContinuousStress(0, 1, "safe contact", 2);
+
+        assertTrue(recentDamage > 0);
+        assertEquals(recentDamage, integrity.recentDamage(), 0);
+        assertEquals("impact from #7", integrity.recentDamageSource());
+    }
+
     private static StructuralIntegrity fatigueIntegrity() {
         return new StructuralIntegrity(material(1000, 2000, 10, 100, 10), 1_000_000);
     }

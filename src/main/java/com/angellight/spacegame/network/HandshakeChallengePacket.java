@@ -8,7 +8,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** Server-issued challenge required before a connection can join gameplay. */
 public record HandshakeChallengePacket(String challenge, int protocolVersion) implements Packet<HandshakeChallengePacket> {
-    public static final int PROTOCOL_VERSION = 3;
+    public static final int PROTOCOL_VERSION = 4;
     static final SerializationCodec<HandshakeChallengePacket> CODEC = new Codec();
 
     public HandshakeChallengePacket {

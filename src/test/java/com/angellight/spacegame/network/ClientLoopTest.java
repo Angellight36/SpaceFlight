@@ -47,6 +47,33 @@ class ClientLoopTest {
     private static final long BODY = 80;
 
     @Test
+    void incompatibleOlderServerProtocolIsRejectedBeforeAssignmentWithVisibleReason() throws InterruptedException {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            long connection = connected(server);
+            RenderableRegistry registry = new RenderableRegistry();
+            ClientLoop loop = new ClientLoop(client, registry, new Camera(registry, new WorldScale(1)), new UIRegistry());
+            send(server, connection, new HandshakeChallengePacket("a".repeat(64), HandshakeChallengePacket.PROTOCOL_VERSION - 1));
+
+            step(loop);
+
+            assertTrue(loop.getAssignment().isEmpty());
+            assertTrue(loop.getLatestSnapshot().isEmpty());
+            String status = loop.getConnectionStatus();
+            assertTrue(status.toLowerCase(java.util.Locale.ROOT).contains("incompatible"), status);
+            assertTrue(status.contains(Integer.toString(HandshakeChallengePacket.PROTOCOL_VERSION - 1)), status);
+            boolean receivedResponse = false;
+            TransportEvent event;
+            while ((event = server.pollEvent()) != null) {
+                if (event instanceof TransportEvent.Message message && message.connectionId() == connection) {
+                    receivedResponse = true;
+                }
+            }
+            assertFalse(receivedResponse, "An incompatible client must not answer the old server challenge");
+        }
+    }
+
+    @Test
     void appliesOnlyTheNewestPublicationOnTheUpdateThreadAndReusesLiveVisuals() {
         try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
                 Transport client = server.connect()) {

@@ -63,6 +63,7 @@ public final class ClientLoop implements SimulationLoop {
     private boolean contactsKeyWasDown;
     private boolean networkKeyWasDown;
     private boolean respondedToChallenge;
+    private String protocolCompatibilityFailure;
     private Long connectionId;
     private PlayerAssignmentPacket assignment;
     private WorldSnapshotPacket latest;
@@ -181,10 +182,12 @@ public final class ClientLoop implements SimulationLoop {
                 if (connectionId == null) {
                     connectionId = connected.connectionId();
                     respondedToChallenge = false;
+                    protocolCompatibilityFailure = null;
                     status.awaitingHandshake();
                 }
             } else if (event instanceof TransportEvent.Disconnected disconnected && isServer(disconnected.connectionId())) {
-                status.disconnected(disconnected.reason(), assignment != null);
+                String reason = protocolCompatibilityFailure == null ? disconnected.reason() : protocolCompatibilityFailure;
+                status.disconnected(reason, assignment != null);
                 LOGGER.log(System.Logger.Level.WARNING, status.message());
                 clearConnection();
                 newest = null;
@@ -207,7 +210,9 @@ public final class ClientLoop implements SimulationLoop {
                         LOGGER.log(System.Logger.Level.WARNING, "Server repeated the handshake challenge on connection {0}", message.connectionId());
                         transport.disconnect(message.connectionId());
                     } else if (challenge.protocolVersion() != HandshakeChallengePacket.PROTOCOL_VERSION) {
-                        LOGGER.log(System.Logger.Level.WARNING, "Server protocol version {0} is incompatible with client version {1}", challenge.protocolVersion(), HandshakeChallengePacket.PROTOCOL_VERSION);
+                        protocolCompatibilityFailure = "Incompatible server protocol version " + challenge.protocolVersion() + "; this client supports " + HandshakeChallengePacket.PROTOCOL_VERSION;
+                        status.disconnected(protocolCompatibilityFailure, false);
+                        LOGGER.log(System.Logger.Level.WARNING, protocolCompatibilityFailure);
                         transport.disconnect(message.connectionId());
                     } else if (!transport.send(message.connectionId(), PacketSerializer.serialize(new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION)))) {
                         LOGGER.log(System.Logger.Level.WARNING, "Could not respond to the handshake challenge on connection {0}", message.connectionId());

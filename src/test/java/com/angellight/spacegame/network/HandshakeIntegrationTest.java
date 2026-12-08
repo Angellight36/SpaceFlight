@@ -80,6 +80,7 @@ class HandshakeIntegrationTest {
             reject(listener, server, PacketSerializer.serialize(new TimeAccelerationPacket(2)), 1);
             reject(listener, server, "", 2);
             reject(listener, server, "", 3);
+            reject(listener, server, "", 4);
             assertFalse(state.players.iterator().hasNext());
             assertFalse(state.spacecraft.iterator().hasNext());
             assertFalse(state.physics.bodies.iterator().hasNext());
@@ -164,8 +165,9 @@ class HandshakeIntegrationTest {
             if (kind == 2) {
                 payload = PacketSerializer.serialize(new HandshakeResponsePacket("0".repeat(64), HandshakeChallengePacket.PROTOCOL_VERSION));
             }
-            if (kind == 3) {
-                payload = PacketSerializer.serialize(new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION + 1));
+            if (kind == 3 || kind == 4) {
+                int incompatibleVersion = kind == 3 ? HandshakeChallengePacket.PROTOCOL_VERSION - 1 : HandshakeChallengePacket.PROTOCOL_VERSION + 1;
+                payload = PacketSerializer.serialize(new HandshakeResponsePacket(challenge.challenge(), incompatibleVersion));
             }
             assertTrue(client.send(peer, payload));
             server.update(0.001);

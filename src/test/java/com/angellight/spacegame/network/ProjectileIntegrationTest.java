@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
+import com.angellight.spacegame.combat.Projectile;
 import com.angellight.spacegame.combat.StarterProjectileLauncher;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameState;
@@ -35,18 +39,22 @@ class ProjectileIntegrationTest {
             placeAtDeterministicStarterSurface(state, player.spacecraft().physicalBody);
 
             long projectileAllocationStart = state.identification.getCurrentCount();
+            List<Projectile> launchedProjectiles = new ArrayList<>();
             for (int shot = 1; shot <= 9; shot++) {
                 if (shot > 1) {
                     Thread.sleep(35);
                 }
                 assertTrue(client.send(peer, PacketSerializer.serialize(new FireProjectilePacket(assignment.spacecraftId(), shot))));
                 server.update(updateSeconds);
+                captureNewProjectiles(state, launchedProjectiles);
+                assertEquals(shot, launchedProjectiles.size(), "Each accepted fire request creates one inspectable projectile");
                 assertEquals(projectileAllocationStart + 2 * shot, state.identification.getCurrentCount(), "Each accepted projectile allocates its entity and body identities before its later collision lifecycle");
                 for (int tick = 1; tick <= 60; tick++) server.update(updateSeconds);
                 assertNull(server.getSimulationFault(), "Local authoritative server paused after shot " + shot);
             }
 
             assertEquals(projectileAllocationStart + 18, state.identification.getCurrentCount(), "All nine fire requests should allocate one round each");
+            assertProjectileCollisionLifecycle(state, launchedProjectiles);
             int ticksAfterShots = 0;
             while (state.getSimulationSeconds() < 86.014) {
                 server.update(updateSeconds);
@@ -57,6 +65,59 @@ class ProjectileIntegrationTest {
             assertEquals(0, state.projectileCount(), "All starter projectiles should reach their configured 30-second lifetime");
             assertTrue(state.getSimulationSeconds() >= 86.014);
         }
+    }
+
+    private static void captureNewProjectiles(GameState state, List<Projectile> launchedProjectiles) {
+        for (Projectile projectile : state.projectiles) {
+            if (!launchedProjectiles.contains(projectile)) {
+                launchedProjectiles.add(projectile);
+            }
+        }
+    }
+
+    private static void assertProjectileCollisionLifecycle(GameState state, List<Projectile> launchedProjectiles) {
+        int collisionDestroyed = 0;
+        int unaffectedAndActive = 0;
+        for (Projectile projectile : launchedProjectiles) {
+            PhysicalBody body = projectile.getPhysicalBody();
+            if (body.getStructuralIntegrity().failed()) {
+                collisionDestroyed++;
+                assertTrue(body.getStructuralIntegrity().failureSource().startsWith("impact with body #"));
+                assertTrue(body.getStructuralIntegrity().failureSimulationSeconds() < state.getSimulationSeconds());
+                assertFalseContains(state.projectiles, projectile, "A failed projectile must be removed from active projectile membership");
+                assertTrue(!containsBody(state, body), "A failed projectile body must be removed after its resolved impact");
+            }
+            else {
+                unaffectedAndActive++;
+                assertTrue(contains(state.projectiles, projectile), "Unaffected rounds must remain active after the two collision removals");
+                assertTrue(containsBody(state, body), "Unaffected rounds must remain registered in the physics world");
+            }
+        }
+        assertEquals(2, collisionDestroyed, "The two mutually colliding rounds should be removed by structural failure");
+        assertEquals(7, unaffectedAndActive, "The other seven launched rounds should survive and stay active");
+        assertEquals(7, state.projectileCount());
+    }
+
+    private static boolean contains(Iterable<Projectile> projectiles, Projectile target) {
+        for (Projectile projectile : projectiles) {
+            if (projectile == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsBody(GameState state, PhysicalBody target) {
+        for (PhysicalBody body : state.physics.bodies) {
+            if (body == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void assertFalseContains(Iterable<Projectile> projectiles, Projectile target, String message) {
+        assertTrue(!contains(projectiles, target), message);
     }
 
     private static void placeAtDeterministicStarterSurface(GameState state, PhysicalBody ship) {

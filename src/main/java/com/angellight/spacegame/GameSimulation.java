@@ -1,6 +1,7 @@
 package com.angellight.spacegame;
 
 import java.util.IdentityHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -8,8 +9,11 @@ import java.util.function.DoubleConsumer;
 import com.angellight.spacegame.physics.CollisionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.physics.MaterialFailure;
+import com.angellight.spacegame.physics.MechanicalDamageSystem;
 import com.angellight.spacegame.physics.RigidCollisionAdvancer;
 import com.angellight.spacegame.physics.RigidContactTrace;
+import com.angellight.spacegame.physics.StructuralFailure;
+import com.angellight.spacegame.physics.StructuralLoad;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.snapshot.CollisionSnapshot;
@@ -19,6 +23,7 @@ public final class GameSimulation {
     private final GameState state;
     private final GravitySolver gravity;
     private final RigidCollisionAdvancer rigidCollisions;
+    private final MechanicalDamageSystem mechanicalDamage;
     private boolean collisionDiagnosticsEnabled;
     private long updateSequence;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0, RigidCollisionAdvancer.LimitReason.NONE, 0);
@@ -28,6 +33,7 @@ public final class GameSimulation {
         this.state = Objects.requireNonNull(state, "state");
         gravity = new GravitySolver(state.physics);
         rigidCollisions = new RigidCollisionAdvancer(state.physics);
+        mechanicalDamage = new MechanicalDamageSystem(state.physics);
     }
 
     /** Returns the authoritative state advanced by this simulation. */
@@ -112,6 +118,15 @@ public final class GameSimulation {
                 finalPreparedObserver.accept(start + step * dt);
             }
             RigidCollisionAdvancer.AdvanceResult intervalResult = rigidCollisions.advance(dt);
+            List<StructuralLoad> structuralLoads = new ArrayList<>(rigidCollisions.structuralLoads());
+            for (SpaceShip ship : state.spacecraft) {
+                StructuralLoad propulsion = ship.getPreparedStructuralLoad();
+                if (propulsion != null) {
+                    structuralLoads.add(propulsion);
+                }
+            }
+            List<StructuralFailure> failures = mechanicalDamage.applyInterval(start + step * dt, dt, rigidCollisions.drainMechanicalImpacts(), structuralLoads);
+            state.applyStructuralFailures(failures);
             impactsApplied += intervalResult.impactsApplied();
             uncheckedCollisionSeconds += intervalResult.uncheckedCollisionSeconds();
             if (intervalResult.limitReason() != RigidCollisionAdvancer.LimitReason.NONE) {

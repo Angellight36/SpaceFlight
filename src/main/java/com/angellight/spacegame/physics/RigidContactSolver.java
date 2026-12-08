@@ -767,6 +767,7 @@ final class RigidContactSolver {
     /** Applies solved equal-and-opposite contact forces temporarily for one trajectory segment. */
     private PreparedLoads applyReactionForces(PhysicsRegistry registry, List<ConstraintRow> rows, double segmentDuration) {
         IdentityHashMap<PhysicalBody, LoadAccumulator> loads = new IdentityHashMap<>();
+        IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> structuralLoads = null;
         Map<RigidCollisionDetector.BodyPair, LoadAccumulator> pairForces = new HashMap<>();
         Map<RigidCollisionDetector.BodyPair, ReactionAccumulator> pairReactions = trace == null ? null : new HashMap<>();
         for (PhysicalBody body : registry.bodies) {
@@ -789,6 +790,12 @@ final class RigidContactSolver {
             }
             if (row.lambda() != 0) {
                 accumulateContactLoad(loads, row.contact(), row.axisX(), row.axisY(), row.lambda());
+                if (row.contact().a().getStructuralIntegrity() != null || row.contact().b().getStructuralIntegrity() != null) {
+                    if (structuralLoads == null) {
+                        structuralLoads = new IdentityHashMap<>();
+                    }
+                    accumulateStructuralMagnitude(structuralLoads, row.contact(), row.axisX(), row.axisY(), row.lambda());
+                }
                 if (pair == null) {
                     pair = pair(row.contact());
                 }
@@ -828,7 +835,39 @@ final class RigidContactSolver {
             body.addTorque(load.torque);
             prepared.add(new PreparedLoad(body, forceBefore, torqueBefore));
         }
-        return new PreparedLoads(prepared, nextKineticTransition(rows, segmentDuration));
+        List<StructuralLoad> damageLoads = structuralLoads == null ? List.of() : structuralLoadSnapshots(structuralLoads);
+        return new PreparedLoads(prepared, nextKineticTransition(rows, segmentDuration), damageLoads);
+    }
+
+    /** Retains the magnitude of each solved contact row instead of allowing opposing supports to cancel. */
+    private static void accumulateStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, RigidCollisionDetector.Contact contact, double axisX, double axisY, double magnitude) {
+        addStructuralMagnitude(loads, contact.a(), contact, -magnitude, axisX, axisY);
+        addStructuralMagnitude(loads, contact.b(), contact, magnitude, axisX, axisY);
+    }
+
+    private static void addStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, PhysicalBody body, RigidCollisionDetector.Contact contact, double magnitude, double axisX, double axisY) {
+        if (body.getStructuralIntegrity() == null) {
+            return;
+        }
+        double forceX = axisX * magnitude;
+        double forceY = axisY * magnitude;
+        Vec2 arm = arm(contact, body);
+        StructuralLoadAccumulator load = loads.get(body);
+        if (load == null) {
+            load = new StructuralLoadAccumulator();
+            loads.put(body, load);
+        }
+        load.forceMagnitude += Math.hypot(forceX, forceY);
+        load.torqueMagnitude += Math.abs(arm.x * forceY - arm.y * forceX);
+    }
+
+    private static List<StructuralLoad> structuralLoadSnapshots(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads) {
+        List<StructuralLoad> result = new ArrayList<>(loads.size());
+        for (java.util.Map.Entry<PhysicalBody, StructuralLoadAccumulator> entry : loads.entrySet()) {
+            StructuralLoadAccumulator load = entry.getValue();
+            result.add(new StructuralLoad(entry.getKey(), load.forceMagnitude, load.torqueMagnitude, "contact reaction"));
+        }
+        return List.copyOf(result);
     }
 
     /** Finds the earliest kinetic-slip zero crossing so static capture is reconsidered at that instant. */
@@ -992,14 +1031,17 @@ final class RigidContactSolver {
     static final class PreparedLoads implements AutoCloseable {
         private final List<PreparedLoad> loads;
         private final double nextKineticTransitionSeconds;
+        private final List<StructuralLoad> structuralLoads;
         private boolean closed;
 
-        private PreparedLoads(List<PreparedLoad> loads, double nextKineticTransitionSeconds) {
+        private PreparedLoads(List<PreparedLoad> loads, double nextKineticTransitionSeconds, List<StructuralLoad> structuralLoads) {
             this.loads = loads;
             this.nextKineticTransitionSeconds = nextKineticTransitionSeconds;
+            this.structuralLoads = structuralLoads;
         }
 
         double nextKineticTransitionSeconds() { return nextKineticTransitionSeconds; }
+        List<StructuralLoad> structuralLoads() { return structuralLoads; }
 
         @Override
         public void close() {
@@ -1023,6 +1065,11 @@ final class RigidContactSolver {
         private double x;
         private double y;
         private double torque;
+    }
+
+    private static final class StructuralLoadAccumulator {
+        private double forceMagnitude;
+        private double torqueMagnitude;
     }
 
     private static final class ReactionAccumulator {

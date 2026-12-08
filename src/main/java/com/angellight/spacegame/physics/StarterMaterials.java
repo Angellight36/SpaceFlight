@@ -15,6 +15,7 @@ public final class StarterMaterials {
 
     /** Applies the appropriate starter material to a newly generated celestial surface. */
     public static void configure(CelestialBody body) {
+        StructuralMaterials.configureCelestial(body);
         Collider collider = body.physicalBody.getCollider();
         if (collider == null) {
             return;

@@ -1,6 +1,7 @@
 package com.angellight.spacegame.physics;
 
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -18,6 +19,8 @@ public final class RigidCollisionAdvancer {
     private final RigidCollisionResponse response = new RigidCollisionResponse();
     private final RigidContactSolver contactSolver;
     private final Set<RigidCollisionDetector.BodyPair> persistentPairs = new HashSet<>();
+    private final List<MechanicalImpact> mechanicalImpacts = new ArrayList<>();
+    private List<StructuralLoad> structuralLoads = List.of();
     private RigidContactTrace trace;
     private RigidContactTrace.Context diagnosticContext;
 
@@ -71,6 +74,16 @@ public final class RigidCollisionAdvancer {
         return contactSolver.captureDiagnostics(physics);
     }
 
+    /** Returns the damageable bodies' most recently solved persistent-contact load magnitudes. */
+    public List<StructuralLoad> structuralLoads() { return structuralLoads; }
+
+    /** Returns and clears each resolved, damage-relevant impact from the latest interval. */
+    public List<MechanicalImpact> drainMechanicalImpacts() {
+        List<MechanicalImpact> result = List.copyOf(mechanicalImpacts);
+        mechanicalImpacts.clear();
+        return result;
+    }
+
     /**
      * Consumes the already prepared forces over the full interval, splitting motion at each
      * earliest closing impact while persistent contacts supply normal and Coulomb tangential
@@ -92,6 +105,8 @@ public final class RigidCollisionAdvancer {
         if (!Double.isFinite(duration) || duration <= 0) {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
         }
+        mechanicalImpacts.clear();
+        structuralLoads = List.of();
         if (trace != null && diagnosticContext == null) {
             beginDiagnosticStep(0, 0, 1, 0);
         }
@@ -105,6 +120,7 @@ public final class RigidCollisionAdvancer {
                 contactSolver.setDiagnosticContext(new RigidContactTrace.Context(diagnosticContext.tick(), diagnosticContext.subdivision(), diagnosticContext.simulationSeconds() + elapsed, diagnosticContext.sampleContact()));
             }
             try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs, remaining)) {
+                structuralLoads = contactLoads.structuralLoads();
                 Set<RigidCollisionDetector.BodyPair> currentPairs = new HashSet<>();
                 for (RigidCollisionDetector.Contact current : detector.contactsAtCurrentState(physics)) {
                     currentPairs.add(new RigidCollisionDetector.BodyPair(current.a(), current.b()));
@@ -171,6 +187,10 @@ public final class RigidCollisionAdvancer {
                     if (results.get(index).applied()) {
                         impacts++;
                         work.impactEvent();
+                        if (contact.a().getStructuralIntegrity() != null || contact.b().getStructuralIntegrity() != null) {
+                            RigidCollisionResponse.Result result = results.get(index);
+                            mechanicalImpacts.add(new MechanicalImpact(contact.a(), contact.b(), result.impulseMagnitude(), result.tangentialImpulseMagnitude(), elapsed));
+                        }
                     } else {
                         ignoredPairs.add(pair);
                     }

@@ -1,0 +1,108 @@
+package com.angellight.spacegame.physics;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class StructuralIntegrityTest {
+    @Test
+    void appliesLinearImpactDamageAndQuadraticWeakeningAgainstRawIntegrity() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 1_000_000, 1_000_000), 100);
+
+        integrity.applyImpact(estimate(99), "test", 2, 0);
+        assertEquals(100, integrity.integrity(), 0);
+        StructuralIntegrity.DamageResult damage = integrity.applyImpact(estimate(300), "test", 2, 1);
+
+        assertEquals(20, damage.damageApplied(), 1e-12);
+        assertEquals(80, integrity.integrity(), 1e-12);
+        assertEquals(0.96, integrity.strengthMultiplier(), 1e-12);
+        assertEquals(96, integrity.effectiveYieldStrengthPascals(), 1e-12);
+        assertEquals(960, integrity.effectiveUltimateStrengthPascals(), 1e-12);
+    }
+
+    @Test
+    void countsEveryImpactAndConsumesOnlyExposureAboveCapacity() {
+        StructuralIntegrity tenImpacts = fatigueIntegrity();
+        StructuralIntegrity thousandImpacts = fatigueIntegrity();
+
+        for (int index = 0; index < 10; index++) tenImpacts.applyImpact(estimate(20), "impact", 2, index * 0.001);
+        for (int index = 0; index < 1000; index++) thousandImpacts.applyImpact(estimate(20), "impact", 2, index * 0.001);
+
+        assertTrue(thousandImpacts.integrity() < tenImpacts.integrity());
+        assertEquals(100, tenImpacts.accumulatedStressPascals(), 1e-9);
+        assertEquals(100, thousandImpacts.accumulatedStressPascals(), 1e-6);
+        double integrityAfterConsumption = thousandImpacts.integrity();
+        thousandImpacts.advanceAccumulationTime(0);
+        assertEquals(integrityAfterConsumption, thousandImpacts.integrity(), 0);
+    }
+
+    @Test
+    void expiresOldBucketsWithoutRestoringIntegrity() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 100, 1000), 100);
+        integrity.applyImpact(estimate(50), "impact", 2, 0);
+
+        integrity.advanceAccumulationTime(10);
+
+        assertEquals(0, integrity.accumulatedStressPascals(), 1e-9);
+        assertEquals(100, integrity.integrity(), 0);
+    }
+
+    @Test
+    void unchangedSafeLoadDoesNotAccumulateButOverloadDamagesWithElapsedTime() {
+        StructuralIntegrity safe = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 100);
+        StructuralIntegrity overloaded = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 100);
+
+        for (int index = 0; index < 100; index++) safe.applyContinuousStress(50, 1, "safe", index);
+        for (int index = 0; index < 100; index++) overloaded.applyContinuousStress(150, 0.1, "thrust", index * 0.1);
+
+        assertEquals(100, safe.integrity(), 0);
+        assertEquals(50, safe.accumulatedStressPascals(), 0);
+        assertEquals(99.5, overloaded.integrity(), 1e-4);
+    }
+
+    @Test
+    void sustainedDamageRemainsCloseAcrossDifferentPhysicsSubdivisionCounts() {
+        StructuralMaterial material = new StructuralMaterial(2700, 1000, 2000, 1_000_000, 1000, 1, 10_000, 1_000_000, 10, 0.01, 1);
+        StructuralIntegrity oneStep = new StructuralIntegrity(material, 100);
+        StructuralIntegrity oneHundredSteps = new StructuralIntegrity(material, 100);
+
+        oneStep.applyContinuousStress(1500, 1, "thrust", 1);
+        for (int index = 0; index < 100; index++) oneHundredSteps.applyContinuousStress(1500, 0.01, "thrust", (index + 1) * 0.01);
+
+        assertEquals(oneStep.integrity(), oneHundredSteps.integrity(), 1e-4);
+    }
+
+    @Test
+    void catastrophicOverloadFailsOnceAndDifferentMaximumIntegrityChangesDurabilityOnly() {
+        StructuralIntegrity shortLived = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 10);
+        StructuralIntegrity durable = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 100);
+        StructuralIntegrity.DamageResult first = shortLived.applyImpact(estimate(200), "impact", 4, 1);
+        StructuralIntegrity.DamageResult second = shortLived.applyImpact(estimate(1000), "impact", 4, 2);
+        StructuralIntegrity.DamageResult durableImpact = durable.applyImpact(estimate(200), "impact", 4, 1);
+
+        assertTrue(first.newlyFailed());
+        assertFalse(first.catastrophic());
+        assertFalse(second.newlyFailed());
+        assertEquals(0, shortLived.integrity(), 0);
+        assertEquals(10, shortLived.maxIntegrity(), 0);
+        assertEquals(10, first.damageApplied(), 1e-12);
+        assertEquals(90, durable.integrity(), 1e-12);
+        assertEquals(10, durableImpact.damageApplied(), 1e-12);
+        assertEquals(100, durable.maxIntegrity(), 0);
+        assertEquals(99, durable.effectiveYieldStrengthPascals(), 1e-12);
+    }
+
+    private static StructuralIntegrity fatigueIntegrity() {
+        return new StructuralIntegrity(material(1000, 2000, 10, 100, 10), 1_000_000);
+    }
+
+    private static StructuralMaterial material(double yield, double ultimate, double instantaneousResistance, double capacity, double accumulationResistance) {
+        return new StructuralMaterial(2700, yield, ultimate, instantaneousResistance, 1000, 1, capacity, accumulationResistance, 10, 0.01, 0.01);
+    }
+
+    private static ImpactStressEstimator.Estimate estimate(double stressPascals) {
+        return new ImpactStressEstimator.Estimate(0.01, 0.01, stressPascals * 0.01, 0, stressPascals);
+    }
+}

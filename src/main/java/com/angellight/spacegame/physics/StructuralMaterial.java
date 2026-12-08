@@ -5,6 +5,18 @@ package com.angellight.spacegame.physics;
  * expressed per raw integrity point: Pa per point for instantaneous and accumulated damage,
  * and Pa seconds per point for sustained damage. The accumulation threshold applies to an
  * individual impact stress or a positive continuous stress increase.
+ *
+ * @param densityKilogramsPerCubicMeter density in kg/m³; it does not alter the current body's mass
+ * @param yieldStrengthPascals yield stress in Pa
+ * @param ultimateStrengthPascals catastrophic failure stress in Pa
+ * @param instantaneousDamageResistance instantaneous resistance in Pa per raw integrity point
+ * @param sustainedDamageResistance sustained resistance in Pa·s per raw integrity point
+ * @param minStressToCountTowardsAccumulation stress threshold in Pa, inclusive
+ * @param accumulatedStressCapacityPascals rolling stress exposure capacity in Pa
+ * @param accumulatedStressDamageResistance accumulated exposure resistance in Pa per raw integrity point
+ * @param stressAccumulationWindowSeconds rolling exposure window in simulated seconds
+ * @param estimatedImpactDurationSeconds hypothetical deformation duration in seconds
+ * @param effectiveContactAreaSquareMeters effective impact area in m²
  */
 public record StructuralMaterial(double densityKilogramsPerCubicMeter, double yieldStrengthPascals, double ultimateStrengthPascals, double instantaneousDamageResistance, double sustainedDamageResistance, double minStressToCountTowardsAccumulation, double accumulatedStressCapacityPascals, double accumulatedStressDamageResistance, double stressAccumulationWindowSeconds, double estimatedImpactDurationSeconds, double effectiveContactAreaSquareMeters) {
     public StructuralMaterial {

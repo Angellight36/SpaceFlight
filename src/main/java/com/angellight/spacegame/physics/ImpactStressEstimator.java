@@ -1,6 +1,12 @@
 package com.angellight.spacegame.physics;
 
-/** Estimates average hypothetical impact stress without changing rigid collision response. */
+/**
+ * Estimates average hypothetical impact stress without changing rigid collision response.
+ * The game collision geometry is two-dimensional, so configured effective areas represent an
+ * assumed physical contact patch in square meters. The shared patch is the smaller configured
+ * area, normal and tangential stresses combine by their orthogonal resultant, and the result is
+ * an average force estimate rather than an exact peak-force prediction.
+ */
 public final class ImpactStressEstimator {
     private ImpactStressEstimator() { }
 

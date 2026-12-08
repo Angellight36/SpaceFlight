@@ -1,0 +1,97 @@
+package com.angellight.spacegame.physics;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.angellight.spacegame.IDGenerator;
+
+class MechanicalDamageSystemTest {
+    @Test
+    void opposingLoadsAccumulateAndDamageDoesNotChangeMomentum() {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        PhysicalBody body = new PhysicalBody(identification, 10);
+        body.setStructuralIntegrity(new StructuralIntegrity(material(15_000, 1_000_000, 1_000_000, 0.001), 100));
+        body.setVelocity(3, 4);
+        body.setAngularVelocity(2);
+        physics.bodies.add(body);
+        MechanicalDamageSystem damage = new MechanicalDamageSystem(physics);
+
+        damage.applyInterval(0, 1, List.of(), List.of(new StructuralLoad(body, 10, 0, "left support"), new StructuralLoad(body, 10, 0, "right support")));
+
+        assertEquals(95, body.getStructuralIntegrity().integrity(), 1e-12);
+        assertEquals(3, body.getVelocity().x, 0);
+        assertEquals(4, body.getVelocity().y, 0);
+        assertEquals(2, body.getAngularVelocity(), 0);
+    }
+
+    @Test
+    void everyImpactIsCountedEvenWhenManyArriveWithinOneDamageInterval() {
+        StructuralIntegrity tenImpactIntegrity = integrity();
+        StructuralIntegrity thousandImpactIntegrity = integrity();
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry tenPhysics = new PhysicsRegistry(identification);
+        PhysicsRegistry thousandPhysics = new PhysicsRegistry(identification);
+        PhysicalBody tenBody = body(identification, tenImpactIntegrity);
+        PhysicalBody thousandBody = body(identification, thousandImpactIntegrity);
+        PhysicalBody target = new PhysicalBody(identification, 1);
+        tenPhysics.bodies.add(tenBody);
+        tenPhysics.bodies.add(target);
+        thousandPhysics.bodies.add(thousandBody);
+        thousandPhysics.bodies.add(target);
+
+        new MechanicalDamageSystem(tenPhysics).applyInterval(0, 1, impacts(tenBody, target, 10), List.of());
+        new MechanicalDamageSystem(thousandPhysics).applyInterval(0, 1, impacts(thousandBody, target, 1000), List.of());
+
+        assertTrue(thousandImpactIntegrity.integrity() < tenImpactIntegrity.integrity());
+        assertEquals(100, thousandImpactIntegrity.accumulatedStressPascals(), 1e-6);
+    }
+
+    @Test
+    void catastrophicImpactEmitsOneFailureEventForTheComponent() {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        PhysicalBody body = new PhysicalBody(identification, 1);
+        PhysicalBody target = new PhysicalBody(identification, 1);
+        body.setStructuralIntegrity(new StructuralIntegrity(new StructuralMaterial(2700, 10_000, 20_000, 1000, 1000, 1, 1_000_000, 1000, 10, 0.01, 0.01), 100));
+        physics.bodies.add(body);
+        physics.bodies.add(target);
+        MechanicalDamageSystem damage = new MechanicalDamageSystem(physics);
+        MechanicalImpact impact = new MechanicalImpact(body, target, 2, 0, 0);
+
+        List<StructuralFailure> first = damage.applyInterval(0, 0.01, List.of(impact), List.of());
+        List<StructuralFailure> second = damage.applyInterval(0.01, 0.01, List.of(new MechanicalImpact(body, target, 2, 0, 0)), List.of());
+
+        assertEquals(1, first.size());
+        assertTrue(first.get(0).catastrophic());
+        assertEquals(body.getID(), first.get(0).bodyId());
+        assertTrue(second.isEmpty());
+    }
+
+    private static StructuralIntegrity integrity() {
+        return new StructuralIntegrity(material(1000, 100, 10, 0.01), 1_000_000);
+    }
+
+    private static StructuralMaterial material(double yield, double capacity, double accumulationResistance, double area) {
+        return new StructuralMaterial(2700, yield, yield * 2, 100, 1000, 1, capacity, accumulationResistance, 10, 0.01, area);
+    }
+
+    private static PhysicalBody body(IDGenerator identification, StructuralIntegrity integrity) {
+        PhysicalBody body = new PhysicalBody(identification, 1);
+        body.setStructuralIntegrity(integrity);
+        return body;
+    }
+
+    private static List<MechanicalImpact> impacts(PhysicalBody body, PhysicalBody target, int count) {
+        List<MechanicalImpact> impacts = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            impacts.add(new MechanicalImpact(body, target, 0.002, 0, index / (double) count));
+        }
+        return impacts;
+    }
+}

@@ -11,6 +11,8 @@ import com.angellight.spacegame.geometry.Point;
 import java.util.List;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.physics.StarterMaterials;
+import com.angellight.spacegame.physics.StructuralMaterials;
+import com.angellight.spacegame.physics.StructuralLoad;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.render.ShipRenderable;
 import com.angellight.spacegame.serialization.SerializationBuffer;
@@ -34,6 +36,8 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     private final FlightController flightController;
     private final ThrusterAllocator thrusterAllocator = new ThrusterAllocator(thrusters);
     private final Vec2 thrust = new Vec2(0, 0);
+    private double structuralThrustMagnitude;
+    private double structuralTorqueMagnitude;
     /** Placeholder mass is 1 kg until construction determines the ship's actual mass. */
     public final PhysicalBody physicalBody;
 
@@ -74,6 +78,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
             physicalBody.setMassGeometry(STARTER_GEOMETRY);
             StarterMaterials.configureSpacecraft(physicalBody.getCollider());
         }
+        StructuralMaterials.configureSpacecraft(this.physicalBody);
         renderable = new ShipRenderable(physicalBody.getPositionView(), physicalBody);
     }
 
@@ -119,12 +124,16 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         thrusterAllocator.allocate(intent.power() * MAX_THRUST_NEWTONS, requestedTorque);
         thrust.x = 0;
         thrust.y = 0;
+        structuralThrustMagnitude = 0;
+        structuralTorqueMagnitude = 0;
         for (int index = 0; index < thrusters.size(); index++) {
             Thruster thruster = thrusters.get(index);
             thruster.setThrottle(thruster.maximumThrust() == 0 ? 0 : thrusterAllocator.getAllocatedForce(index) / thruster.maximumThrust());
             Vec2 force = thruster.apply(physicalBody);
             thrust.x += force.x;
             thrust.y += force.y;
+            structuralThrustMagnitude += Math.hypot(force.x, force.y);
+            structuralTorqueMagnitude += Math.abs(thruster.mount().x() * force.y - thruster.mount().y() * force.x);
         }
     }
 
@@ -139,6 +148,14 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
 
     /** Returns the total force actually produced at the latest force preparation. */
     public Vec2 getThrust() { return new Vec2(thrust.x, thrust.y); }
+
+    /** Returns non-cancelling magnitudes of this ship's prepared engine loads for damage estimation. */
+    public StructuralLoad getPreparedStructuralLoad() {
+        if (physicalBody.getStructuralIntegrity() == null) {
+            return null;
+        }
+        return new StructuralLoad(physicalBody, structuralThrustMagnitude, structuralTorqueMagnitude, "propulsion");
+    }
 
     /** Returns the sum of the mounted thrusters' rated force in newtons. */
     public double getMaximumThrust() {
@@ -159,17 +176,18 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         for (Thruster thruster : thrusters) thruster.setThrottle(0);
         thrust.x = 0;
         thrust.y = 0;
+        structuralThrustMagnitude = 0;
+        structuralTorqueMagnitude = 0;
     }
 
     /** A failed ship remains a physical object but cannot produce thrust. */
     public boolean isWreck() { return wreck; }
 
-    /** Keeps the failed surface collidable with its current compliance as interim wreckage. */
+    /** Disables operations while preserving the body's complete physical and collision state. */
     public void becomeWreck() {
         if (wreck) {
             return;
         }
-        physicalBody.getCollider().restoreAsWreck();
         wreck = true;
         clearThrust();
     }
@@ -211,14 +229,11 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
                 configuration = new FlightController.Configuration(data.get("FlightControllerProportionalGain").asDouble(), data.get("FlightControllerDerivativeGain").asDouble());
             }
             SpaceShip ship = new SpaceShip(identification, registry, null, identification.requireIssued(id), body, false, configuration);
-            if (data.children().containsKey("Wreck")) {
-                ship.wreck = data.get("Wreck").asBoolean();
-            }
-            else if (body.getCollider() != null && body.getCollider().isFailed()) {
+            boolean savedWreck = data.children().containsKey("Wreck") && data.get("Wreck").asBoolean();
+            boolean structuralFailure = body.getStructuralIntegrity() != null && body.getStructuralIntegrity().failed();
+            boolean legacyFailure = body.getCollider() != null && body.getCollider().isFailed();
+            if (savedWreck || structuralFailure || legacyFailure) {
                 ship.becomeWreck();
-            }
-            if (ship.wreck && (body.getCollider() == null || body.getCollider().isFailed() || body.getCollider().getMaterial().breakable())) {
-                throw new IllegalArgumentException("Wreck must have an active unbreakable collider");
             }
             return data.context().define(id, ship);
         }

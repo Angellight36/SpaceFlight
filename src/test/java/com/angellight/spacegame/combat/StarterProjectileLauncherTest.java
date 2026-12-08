@@ -104,7 +104,7 @@ class StarterProjectileLauncherTest {
 
         assertTrue(target.isWreck(), "A high-speed round should fail the starter spacecraft through its collision material; target velocity=" + target.physicalBody.getVelocity() + " projectile position=" + projectile.getPhysicalBody().getPosition() + " work=" + simulation.collisionWork());
         assertFalse(target.physicalBody.getCollider().isFailed(), "Interim wreckage remains physically collidable");
-        assertFalse(target.physicalBody.getCollider().getMaterial().breakable());
+        assertTrue(target.physicalBody.getCollider().getMaterial().breakable(), "Structural failure preserves the rigid solver's collision material");
         Vec2 momentumAfterImpact = totalMomentum(state);
         assertEquals(momentumAfterLaunch.x, momentumAfterImpact.x, 1e-6);
         assertEquals(momentumAfterLaunch.y, momentumAfterImpact.y, 1e-6);

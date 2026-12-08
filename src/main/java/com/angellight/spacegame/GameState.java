@@ -11,6 +11,7 @@ import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.StructuralFailure;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.world.SimulationEnvironment;
@@ -165,6 +166,35 @@ public final class GameState implements Identification, Storable<GameState> {
             }
         }
         for (Projectile projectile : expired) {
+            registeredProjectiles.remove(projectile);
+            physics.bodies.remove(projectile.getPhysicalBody());
+        }
+    }
+
+    /** Applies structural consequences after rigid collision processing has left the solver boundary. */
+    public void applyStructuralFailures(List<StructuralFailure> failures) {
+        Objects.requireNonNull(failures, "failures");
+        if (failures.isEmpty()) {
+            return;
+        }
+        for (SpaceShip ship : spacecraft) {
+            for (StructuralFailure failure : failures) {
+                if (failure.bodyId() == ship.physicalBody.getID()) {
+                    ship.becomeWreck();
+                    break;
+                }
+            }
+        }
+        List<Projectile> destroyedProjectiles = new ArrayList<>();
+        for (Projectile projectile : projectiles) {
+            for (StructuralFailure failure : failures) {
+                if (failure.bodyId() == projectile.getPhysicalBody().getID()) {
+                    destroyedProjectiles.add(projectile);
+                    break;
+                }
+            }
+        }
+        for (Projectile projectile : destroyedProjectiles) {
             registeredProjectiles.remove(projectile);
             physics.bodies.remove(projectile.getPhysicalBody());
         }

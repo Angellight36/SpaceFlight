@@ -8,6 +8,7 @@ import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.physics.StructuralMaterials;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
@@ -41,6 +42,7 @@ public final class Projectile implements Identification, Storable<Projectile> {
         this.physicsRegistry = registry;
         this.physicalBody = Objects.requireNonNull(physicalBody, "physicalBody");
         this.ageSeconds = ageSeconds;
+        StructuralMaterials.configureProjectile(this.physicalBody);
     }
 
     @Override public long getID() { return id; }

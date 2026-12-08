@@ -41,6 +41,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     private long pendingReferenceFrameID = -1;
     private double mass;
     private Collider collider;
+    private StructuralIntegrity structuralIntegrity;
     private Geometry massGeometry;
     private Point centerOfMass = Point.ORIGIN;
     private final Angle2D heading = new Angle2D();
@@ -231,6 +232,15 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         return mass;
     }
 
+    /** Returns this component's optional structural integrity state, or null when damage is disabled. */
+    public StructuralIntegrity getStructuralIntegrity() {
+        return structuralIntegrity;
+    }
+
+    /** Configures this body as one damageable structural component. */
+    public void setStructuralIntegrity(StructuralIntegrity structuralIntegrity) {
+        this.structuralIntegrity = java.util.Objects.requireNonNull(structuralIntegrity, "structuralIntegrity");
+    }
     public double getMomentOfInertia() {
         return momentOfInertia;
     }
@@ -634,6 +644,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             data.put("AngularVelocity", object.angularVelocity);
             data.put("AngularAcceleration", object.angularAcceleration);
             data.put("AccumulatedTorque", object.accumulatedTorque);
+            if (object.structuralIntegrity != null) {
+                data.put("StructuralIntegrity", object.structuralIntegrity.serialize());
+            }
             return data;
         }
 
@@ -664,6 +677,9 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             body.angularVelocity = data.get("AngularVelocity").asDouble();
             body.angularAcceleration = data.get("AngularAcceleration").asDouble();
             body.accumulatedTorque = data.get("AccumulatedTorque").asDouble();
+            if (data.children().containsKey("StructuralIntegrity")) {
+                body.structuralIntegrity = StructuralIntegrity.deserialize(data.get("StructuralIntegrity"));
+            }
             return body;
         }
     }

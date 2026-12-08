@@ -14,7 +14,7 @@ public final class RigidCollisionResponse {
     private static final double IMPACT_SOLVE_TOLERANCE = 1e-10;
 
     /** Result of checking a contact; impulse magnitude is measured in newton seconds. */
-    public record Result(boolean applied, double impulseMagnitude, double normalSpeedBefore, double normalSpeedAfter) { }
+    public record Result(boolean applied, double impulseMagnitude, double tangentialImpulseMagnitude, double normalSpeedBefore, double normalSpeedAfter) { }
 
     /**
      * Applies equal and opposite normal and tangential impulses when the contact points are
@@ -97,6 +97,7 @@ public final class RigidCollisionResponse {
                 ImpactConstraint tangent = new ImpactConstraint(row, tangentX, tangentY, tangentSpeed, false, staticFriction, kineticFriction, direction);
                 tangent.setNormalPartner(normal);
                 normal.setTangentPartner(tangent);
+                row.setTangentConstraint(tangent);
                 constraints.add(tangent);
             }
             rows.add(row);
@@ -143,7 +144,8 @@ public final class RigidCollisionResponse {
             for (ImpactConstraint other : constraints) {
                 normalSpeedAfter += effectiveInverseMass(normal, other) * other.lambda();
             }
-            results.add(new Result(normal.lambda() > 0, normal.lambda(), row.normalSpeed(), normalSpeedAfter));
+            double tangentialImpulse = row.tangentConstraint() == null ? 0 : Math.abs(row.tangentConstraint().lambda());
+            results.add(new Result(normal.lambda() > 0, normal.lambda(), tangentialImpulse, row.normalSpeed(), normalSpeedAfter));
         }
         return List.copyOf(results);
     }
@@ -346,6 +348,7 @@ public final class RigidCollisionResponse {
         private final Vec2 armB;
         private final double normalSpeed;
         private ImpactConstraint normalConstraint;
+        private ImpactConstraint tangentConstraint;
 
         private ImpactRow(RigidCollisionDetector.Contact contact, Vec2 armA, Vec2 armB, double normalSpeed) {
             this.contact = contact;
@@ -361,6 +364,8 @@ public final class RigidCollisionResponse {
         private double normalSpeed() { return normalSpeed; }
         private ImpactConstraint normalConstraint() { return normalConstraint; }
         private void setNormalConstraint(ImpactConstraint constraint) { normalConstraint = constraint; }
+        private ImpactConstraint tangentConstraint() { return tangentConstraint; }
+        private void setTangentConstraint(ImpactConstraint constraint) { tangentConstraint = constraint; }
     }
 
     /** One normal or tangent velocity row in the simultaneous impact complementarity solve. */

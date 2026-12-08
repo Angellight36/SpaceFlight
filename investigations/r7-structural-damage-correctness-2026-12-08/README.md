@@ -8,6 +8,8 @@ This folder preserves the probe sources, exact captured output, snapshot fixture
 
 The corrected high-speed planet reproduction and its quantitative result are in [planetary-impact.md](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/r7-structural-damage-correctness-2026-12-08/planetary-impact.md).
 
+The full R7.4 finding map, tolerances, final test results, and unresolved failures are in [r7.4-completion.md](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/r7-structural-damage-correctness-2026-12-08/r7.4-completion.md).
+
 ## Re-running the probes
 
 Run [replay-probes.ps1](C:/Users/antho/Desktop/devenv/Angellight/SpaceFlight/investigations/r7-structural-damage-correctness-2026-12-08/replay-probes.ps1). It builds the main and test classpaths, compiles the probe sources, then runs the mechanics, fatigue, projectile, snapshot, and legacy-save probes. Temporary classes, Gradle helper files, and JVM diagnostics go under build/investigations/r7-structural-damage-review/. Add the Online switch if the local Gradle cache lacks the pinned dependencies.

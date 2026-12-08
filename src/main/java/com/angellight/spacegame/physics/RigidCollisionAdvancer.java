@@ -217,7 +217,7 @@ public final class RigidCollisionAdvancer {
                                 work.impactEvent();
                                 if (contact.a().getStructuralIntegrity() != null || contact.b().getStructuralIntegrity() != null) {
                                     RigidCollisionResponse.Result result = results.get(index);
-                                    MechanicalImpact impact = new MechanicalImpact(contact.a(), contact.b(), result.impulseMagnitude(), result.tangentialImpulseMagnitude(), elapsed);
+                                    MechanicalImpact impact = new MechanicalImpact(contact.a(), contact.b(), result.impulseMagnitude(), result.tangentialImpulseMagnitude(), result.normalSpeedBefore(), result.tangentialSpeedBefore(), result.normalSpeedAfter(), result.normalEffectiveMassKilograms(), elapsed);
                                     mechanicalImpacts.add(impact);
                                     resolvedImpacts.add(impact);
                                 }

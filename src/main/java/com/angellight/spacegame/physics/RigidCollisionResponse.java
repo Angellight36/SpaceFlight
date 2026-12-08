@@ -14,7 +14,7 @@ public final class RigidCollisionResponse {
     private static final double IMPACT_SOLVE_TOLERANCE = 1e-10;
 
     /** Result of checking a contact; impulse magnitude is measured in newton seconds. */
-    public record Result(boolean applied, double impulseMagnitude, double tangentialImpulseMagnitude, double normalSpeedBefore, double normalSpeedAfter) { }
+    public record Result(boolean applied, double impulseMagnitude, double tangentialImpulseMagnitude, double normalSpeedBefore, double tangentialSpeedBefore, double normalSpeedAfter, double normalEffectiveMassKilograms) { }
 
     /**
      * Applies equal and opposite normal and tangential impulses when the contact points are
@@ -87,7 +87,7 @@ public final class RigidCollisionResponse {
             double restitution = Math.sqrt(colliderA.getMaterial().restitution() * colliderB.getMaterial().restitution());
             double staticFriction = combineFriction(colliderA.getStaticFriction(), colliderB.getStaticFriction());
             double kineticFriction = combineFriction(colliderA.getKineticFriction(), colliderB.getKineticFriction());
-            ImpactRow row = new ImpactRow(contact, armA, armB, normalSpeed);
+            ImpactRow row = new ImpactRow(contact, armA, armB, normalSpeed, tangentSpeed);
             double impactSpeed = normalSpeed < -NORMAL_SPEED_TOLERANCE ? normalSpeed : 0;
             ImpactConstraint normal = new ImpactConstraint(row, nx, ny, (1 + restitution) * impactSpeed, true, staticFriction, kineticFriction, 0);
             row.setNormalConstraint(normal);
@@ -145,7 +145,8 @@ public final class RigidCollisionResponse {
                 normalSpeedAfter += effectiveInverseMass(normal, other) * other.lambda();
             }
             double tangentialImpulse = row.tangentConstraint() == null ? 0 : Math.abs(row.tangentConstraint().lambda());
-            results.add(new Result(normal.lambda() > 0, normal.lambda(), tangentialImpulse, row.normalSpeed(), normalSpeedAfter));
+            double normalEffectiveMass = 1 / effectiveInverseMass(normal, normal);
+            results.add(new Result(normal.lambda() > 0, normal.lambda(), tangentialImpulse, row.normalSpeed(), row.tangentialSpeed(), normalSpeedAfter, normalEffectiveMass));
         }
         return List.copyOf(results);
     }
@@ -347,14 +348,16 @@ public final class RigidCollisionResponse {
         private final Vec2 armA;
         private final Vec2 armB;
         private final double normalSpeed;
+        private final double tangentialSpeed;
         private ImpactConstraint normalConstraint;
         private ImpactConstraint tangentConstraint;
 
-        private ImpactRow(RigidCollisionDetector.Contact contact, Vec2 armA, Vec2 armB, double normalSpeed) {
+        private ImpactRow(RigidCollisionDetector.Contact contact, Vec2 armA, Vec2 armB, double normalSpeed, double tangentialSpeed) {
             this.contact = contact;
             this.armA = armA;
             this.armB = armB;
             this.normalSpeed = normalSpeed;
+            this.tangentialSpeed = tangentialSpeed;
         }
 
         private RigidCollisionDetector.Contact contact() { return contact; }
@@ -362,6 +365,7 @@ public final class RigidCollisionResponse {
         private Vec2 armB() { return armB; }
         private Vec2 arm(PhysicalBody body) { return body == contact.a() ? armA : armB; }
         private double normalSpeed() { return normalSpeed; }
+        private double tangentialSpeed() { return tangentialSpeed; }
         private ImpactConstraint normalConstraint() { return normalConstraint; }
         private void setNormalConstraint(ImpactConstraint constraint) { normalConstraint = constraint; }
         private ImpactConstraint tangentConstraint() { return tangentConstraint; }

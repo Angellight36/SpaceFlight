@@ -24,6 +24,7 @@ public final class GameSimulation {
     private final GravitySolver gravity;
     private final RigidCollisionAdvancer rigidCollisions;
     private final MechanicalDamageSystem mechanicalDamage;
+    private final List<ResolvedStructuralImpact> resolvedStructuralImpacts = new ArrayList<>();
     private boolean collisionDiagnosticsEnabled;
     private long updateSequence;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0, RigidCollisionAdvancer.LimitReason.NONE, 0);
@@ -72,6 +73,9 @@ public final class GameSimulation {
     /** Returns active rigid solver searches, constraints, corrections and failures for the latest advance call. */
     public RigidCollisionAdvancer.Work rigidCollisionWork() { return rigidCollisions.work(); }
 
+    /** Returns immutable structural impacts resolved during the latest caller-sized advance. */
+    public List<ResolvedStructuralImpact> resolvedStructuralImpacts() { return List.copyOf(resolvedStructuralImpacts); }
+
     /** Advances one caller-sized physics interval; missing player intents mean no thrust. */
     public void step(double seconds, Map<Long, SpaceShipIntent> playerIntents) {
         advance(seconds, 1, playerIntents);
@@ -98,6 +102,7 @@ public final class GameSimulation {
             throw new IllegalArgumentException("Physics interval or resulting clock is not representable");
         }
         Map<Long, SpaceShipIntent> commands = Map.copyOf(Objects.requireNonNull(playerIntents, "playerIntents"));
+        resolvedStructuralImpacts.clear();
         IdentityHashMap<SpaceShip, SpaceShipIntent> intents = new IdentityHashMap<>();
         for (var command : commands.entrySet()) intents.put(state.getPlayer(command.getKey()).spacecraft(), command.getValue());
         rigidCollisions.beginWorkWindow();
@@ -158,6 +163,9 @@ public final class GameSimulation {
             if (elapsedSeconds > 0) {
                 failures.addAll(mechanicalDamage.applyContinuousLoads(simulationStartSeconds + startOffsetSeconds, elapsedSeconds, loads));
             }
+            for (com.angellight.spacegame.physics.MechanicalImpact impact : impacts) {
+                resolvedStructuralImpacts.add(new ResolvedStructuralImpact(impact.a().getID(), impact.b().getID(), impact.normalImpulseNewtonSeconds(), impact.tangentialImpulseNewtonSeconds(), impact.normalSpeedBeforeMetersPerSecond(), impact.tangentialSpeedBeforeMetersPerSecond(), impact.normalSpeedAfterMetersPerSecond(), impact.normalEffectiveMassKilograms(), simulationStartSeconds + impact.timeOffsetSeconds()));
+            }
             if (!impacts.isEmpty()) {
                 failures.addAll(mechanicalDamage.applyImpactBatch(simulationStartSeconds, impacts));
             }
@@ -176,6 +184,15 @@ public final class GameSimulation {
                 }
             }
             return loads;
+        }
+    }
+
+    /** One read-only record of a resolved structural impact consumed by the damage system. */
+    public record ResolvedStructuralImpact(long firstBodyId, long secondBodyId, double normalImpulseNewtonSeconds, double tangentialImpulseNewtonSeconds, double normalSpeedBeforeMetersPerSecond, double tangentialSpeedBeforeMetersPerSecond, double normalSpeedAfterMetersPerSecond, double normalEffectiveMassKilograms, double simulationSeconds) {
+        public ResolvedStructuralImpact {
+            if (firstBodyId < 0 || secondBodyId < 0 || firstBodyId == secondBodyId || !Double.isFinite(normalImpulseNewtonSeconds) || normalImpulseNewtonSeconds < 0 || !Double.isFinite(tangentialImpulseNewtonSeconds) || tangentialImpulseNewtonSeconds < 0 || !Double.isFinite(normalSpeedBeforeMetersPerSecond) || !Double.isFinite(tangentialSpeedBeforeMetersPerSecond) || !Double.isFinite(normalSpeedAfterMetersPerSecond) || !Double.isFinite(normalEffectiveMassKilograms) || normalEffectiveMassKilograms <= 0 || !Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
+                throw new IllegalArgumentException("Resolved structural impact details must be finite and valid");
+            }
         }
     }
 }

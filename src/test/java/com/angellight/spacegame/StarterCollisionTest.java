@@ -11,6 +11,7 @@ import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.CollisionSolver;
+import com.angellight.spacegame.physics.StructuralIntegrity;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.serialization.SaveStorage;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -102,13 +103,17 @@ class StarterCollisionTest {
 
     @Test
     void starterImpactIsConsistentAcrossGlobalPhysicsIntervals() {
-        double coarse = impactVelocity(1);
-        double fine = impactVelocity(100);
-        System.out.println("Starter impact at 0.1 s versus 0.001 s intervals: " + coarse + ", " + fine + " m/s");
-        assertEquals(fine, coarse, 0.1);
+        ImpactOutcome coarse = impactOutcome(1);
+        ImpactOutcome fine = impactOutcome(100);
+        System.out.println("Starter impact at 0.1 s versus 0.001 s intervals: velocity=" + coarse.relativeVelocity() + ", " + fine.relativeVelocity() + " m/s, integrity=" + coarse.integrity() + ", " + fine.integrity());
+        assertEquals(fine.relativeVelocity(), coarse.relativeVelocity(), 0.1);
+        assertEquals(fine.integrity(), coarse.integrity(), 0);
+        assertEquals(fine.failed(), coarse.failed());
+        assertEquals(fine.failureSeconds(), coarse.failureSeconds(), 0.001);
+        assertTrue(coarse.failed(), "A direct 300 m/s starter spacecraft impact must traverse the resolved collision-to-damage path");
     }
 
-    private static double impactVelocity(int steps) {
+    private static ImpactOutcome impactOutcome(int steps) {
         GameState state = TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
         var planet = state.physics.bodies.get(0);
         var ship = state.getFirstPlayer().spacecraft();
@@ -125,8 +130,11 @@ class StarterCollisionTest {
         assertTrue(simulation.rigidCollisionAdvance().impactsApplied() > 0, "Rigid impact must be applied at " + steps + " physics steps");
         double relativeVelocity = ship.physicalBody.getVelocity().x - planet.getVelocity().x;
         assertTrue(relativeVelocity > -299, "Impact response must change the projectile velocity; final relative vx=" + relativeVelocity);
-        return relativeVelocity;
+        StructuralIntegrity integrity = ship.physicalBody.getStructuralIntegrity();
+        return new ImpactOutcome(relativeVelocity, integrity.integrity(), integrity.failureSimulationSeconds(), integrity.failed());
     }
+
+    private record ImpactOutcome(double relativeVelocity, double integrity, double failureSeconds, boolean failed) { }
 
     @Test
     void reportStarterRestingContact() {

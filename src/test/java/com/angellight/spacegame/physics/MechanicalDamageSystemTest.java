@@ -32,6 +32,34 @@ class MechanicalDamageSystemTest {
     }
 
     @Test
+    void contactLoadAppliesOnlyDuringItsSegmentAndStopsAfterRelease() {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        PhysicalBody body = body(identification, new StructuralIntegrity(material(100, 1_000_000, 1_000_000, 1), 100));
+        physics.bodies.add(body);
+        new MechanicalDamageSystem(physics).applyInterval(0, 1, List.of(), List.of(new StructuralLoad(body, 150, 0, "late contact", 0.5, 1)));
+
+        StructuralIntegrity expected = new StructuralIntegrity(material(100, 1_000_000, 1_000_000, 1), 100);
+        expected.applyContinuousStress(0, 0.5, "unloaded", 0.5);
+        expected.applyContinuousStress(150, 0.5, "late contact", 1);
+
+        assertEquals(expected.integrity(), body.getStructuralIntegrity().integrity(), 1e-10);
+        assertEquals(150, body.getStructuralIntegrity().previousContinuousStressPascals(), 0);
+    }
+
+    @Test
+    void releasedContactReturnsToUnloadedStressForTheRemainingInterval() {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        PhysicalBody body = body(identification, new StructuralIntegrity(material(100, 1_000_000, 1_000_000, 1), 100));
+        physics.bodies.add(body);
+        new MechanicalDamageSystem(physics).applyInterval(0, 1, List.of(), List.of(new StructuralLoad(body, 150, 0, "released contact", 0, 0.5)));
+
+        assertTrue(body.getStructuralIntegrity().integrity() < 100);
+        assertEquals(0, body.getStructuralIntegrity().previousContinuousStressPascals(), 0);
+    }
+
+    @Test
     void everyImpactIsCountedEvenWhenManyArriveWithinOneDamageInterval() {
         StructuralIntegrity tenImpactIntegrity = integrity();
         StructuralIntegrity thousandImpactIntegrity = integrity();

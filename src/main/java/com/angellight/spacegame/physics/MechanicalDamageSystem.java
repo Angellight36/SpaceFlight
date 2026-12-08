@@ -1,9 +1,11 @@
 package com.angellight.spacegame.physics;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 
 /** Converts resolved impulses and independent continuous loads into structural integrity changes. */
 public final class MechanicalDamageSystem {
@@ -14,9 +16,9 @@ public final class MechanicalDamageSystem {
     }
 
     /**
-     * Evaluates one simulated interval. Impacts are consumed individually and in event order;
-     * continuous load magnitudes are summed by source so opposing forces cannot cancel as a net
-     * resultant. Damage changes integrity only and never applies physical momentum.
+     * Evaluates each continuous-load segment and impact at its event time. Independent load
+     * magnitudes are summed so opposing forces cannot cancel as a net resultant. Damage changes
+     * integrity only and never applies physical momentum.
      */
     public List<StructuralFailure> applyInterval(double simulationStartSeconds, double elapsedSeconds, List<MechanicalImpact> impacts, List<StructuralLoad> loads) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0 || !Double.isFinite(elapsedSeconds) || elapsedSeconds <= 0) {
@@ -24,40 +26,50 @@ public final class MechanicalDamageSystem {
         }
         Objects.requireNonNull(impacts, "impacts");
         Objects.requireNonNull(loads, "loads");
-        IdentityHashMap<PhysicalBody, LoadAccumulator> loadByBody = collectLoads(loads);
-        IdentityHashMap<PhysicalBody, List<MechanicalImpact>> impactsByBody = collectImpacts(impacts, elapsedSeconds);
+        IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody = collectLoads(loads);
         List<StructuralFailure> failures = new ArrayList<>();
+        TreeSet<Double> eventTimes = new TreeSet<>();
+        eventTimes.add(0.0);
+        eventTimes.add(elapsedSeconds);
+        for (StructuralLoad load : loads) {
+            if (load.startOffsetSeconds() <= elapsedSeconds) {
+                eventTimes.add(load.startOffsetSeconds());
+            }
+            if (Double.isFinite(load.endOffsetSeconds()) && load.endOffsetSeconds() <= elapsedSeconds) {
+                eventTimes.add(load.endOffsetSeconds());
+            }
+        }
+        for (MechanicalImpact impact : impacts) {
+            if (impact.timeOffsetSeconds() > elapsedSeconds) {
+                throw new IllegalArgumentException("Impact time lies beyond its simulated interval");
+            }
+            eventTimes.add(impact.timeOffsetSeconds());
+        }
+        double cursor = 0;
+        for (double eventTime : eventTimes) {
+            if (eventTime > cursor) {
+                applyContinuousSegment(simulationStartSeconds, cursor, eventTime, loadsByBody, failures);
+            }
+            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures);
+            cursor = eventTime;
+        }
+        return List.copyOf(failures);
+    }
+
+    private void applyContinuousSegment(double simulationStartSeconds, double startOffsetSeconds, double endOffsetSeconds, IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody, List<StructuralFailure> failures) {
+        double elapsedSeconds = endOffsetSeconds - startOffsetSeconds;
         for (PhysicalBody body : physics.bodies) {
             StructuralIntegrity integrity = body.getStructuralIntegrity();
             if (integrity == null) {
                 continue;
             }
-            LoadAccumulator load = loadByBody.get(body);
+            LoadAccumulator load = activeLoad(body, loadsByBody.get(body), startOffsetSeconds, endOffsetSeconds);
             double stress = load == null ? 0 : continuousStress(body, load, integrity.material());
             String source = load == null ? "unloaded" : load.source;
-            List<MechanicalImpact> bodyImpacts = impactsByBody.get(body);
-            double cursor = 0;
-            if (bodyImpacts != null) {
-                for (MechanicalImpact impact : bodyImpacts) {
-                    double gap = impact.timeOffsetSeconds() - cursor;
-                    StructuralIntegrity.DamageResult continuous = integrity.applyContinuousStress(stress, gap, source, simulationStartSeconds + impact.timeOffsetSeconds());
-                    recordFailure(failures, body, integrity, continuous);
-                    integrity.advanceAccumulationTime(gap);
-                    PhysicalBody other = impact.a() == body ? impact.b() : impact.a();
-                    StructuralIntegrity otherIntegrity = other.getStructuralIntegrity();
-                    StructuralMaterial otherMaterial = otherIntegrity == null ? null : otherIntegrity.material();
-                    ImpactStressEstimator.Estimate estimate = ImpactStressEstimator.estimate(integrity.material(), otherMaterial, impact.normalImpulseNewtonSeconds(), impact.tangentialImpulseNewtonSeconds());
-                    StructuralIntegrity.DamageResult impactDamage = integrity.applyImpact(estimate, "impact with body #" + other.getID(), other.getID(), simulationStartSeconds + impact.timeOffsetSeconds());
-                    recordFailure(failures, body, integrity, impactDamage);
-                    cursor = impact.timeOffsetSeconds();
-                }
-            }
-            double remainder = elapsedSeconds - cursor;
-            StructuralIntegrity.DamageResult continuous = integrity.applyContinuousStress(stress, remainder, source, simulationStartSeconds + elapsedSeconds);
+            StructuralIntegrity.DamageResult continuous = integrity.applyContinuousStress(stress, elapsedSeconds, source, simulationStartSeconds + endOffsetSeconds);
             recordFailure(failures, body, integrity, continuous);
-            integrity.advanceAccumulationTime(remainder);
+            integrity.advanceAccumulationTime(elapsedSeconds);
         }
-        return List.copyOf(failures);
     }
 
     /** Converts non-cancelling force and moment magnitudes into an effective average stress. */
@@ -73,50 +85,83 @@ public final class MechanicalDamageSystem {
         return stress;
     }
 
-    private IdentityHashMap<PhysicalBody, LoadAccumulator> collectLoads(List<StructuralLoad> loads) {
-        IdentityHashMap<PhysicalBody, LoadAccumulator> result = new IdentityHashMap<>();
+    private IdentityHashMap<PhysicalBody, List<StructuralLoad>> collectLoads(List<StructuralLoad> loads) {
+        IdentityHashMap<PhysicalBody, List<StructuralLoad>> result = new IdentityHashMap<>();
         for (StructuralLoad load : loads) {
             if (load.body().getStructuralIntegrity() == null) {
                 continue;
             }
-            LoadAccumulator accumulator = result.get(load.body());
-            if (accumulator == null) {
-                accumulator = new LoadAccumulator();
-                result.put(load.body(), accumulator);
+            List<StructuralLoad> bodyLoads = result.get(load.body());
+            if (bodyLoads == null) {
+                bodyLoads = new ArrayList<>();
+                result.put(load.body(), bodyLoads);
             }
-            accumulator.forceMagnitude += load.forceMagnitudeNewtons();
-            accumulator.torqueMagnitude += load.torqueMagnitudeNewtonMeters();
-            if (accumulator.source.equals("")) {
-                accumulator.source = load.source();
-            } else if (!accumulator.source.contains(load.source())) {
-                accumulator.source += " + " + load.source();
-            }
+            bodyLoads.add(load);
         }
         return result;
     }
 
-    private IdentityHashMap<PhysicalBody, List<MechanicalImpact>> collectImpacts(List<MechanicalImpact> impacts, double elapsedSeconds) {
-        IdentityHashMap<PhysicalBody, List<MechanicalImpact>> result = new IdentityHashMap<>();
+    private static LoadAccumulator activeLoad(PhysicalBody body, List<StructuralLoad> loads, double startOffsetSeconds, double endOffsetSeconds) {
+        if (loads == null) {
+            return null;
+        }
+        List<Double> forceMagnitudes = new ArrayList<>();
+        List<Double> torqueMagnitudes = new ArrayList<>();
+        TreeSet<String> sources = new TreeSet<>();
+        for (StructuralLoad load : loads) {
+            if (load.startOffsetSeconds() <= startOffsetSeconds && load.endOffsetSeconds() >= endOffsetSeconds) {
+                forceMagnitudes.add(load.forceMagnitudeNewtons());
+                torqueMagnitudes.add(load.torqueMagnitudeNewtonMeters());
+                sources.add(load.source());
+            }
+        }
+        if (forceMagnitudes.isEmpty()) {
+            return null;
+        }
+        Collections.sort(forceMagnitudes);
+        Collections.sort(torqueMagnitudes);
+        LoadAccumulator result = new LoadAccumulator();
+        result.forceMagnitude = compensatedSum(forceMagnitudes);
+        result.torqueMagnitude = compensatedSum(torqueMagnitudes);
+        result.source = String.join(" + ", sources);
+        return result;
+    }
+
+    private static double compensatedSum(List<Double> values) {
+        double sum = 0;
+        double correction = 0;
+        for (double value : values) {
+            double adjusted = value - correction;
+            double next = sum + adjusted;
+            correction = (next - sum) - adjusted;
+            sum = next;
+        }
+        if (!Double.isFinite(sum)) {
+            throw new IllegalArgumentException("Combined structural load is outside the finite numeric range");
+        }
+        return sum;
+    }
+
+    private void applyImpactsAtTime(double simulationStartSeconds, double eventTimeSeconds, List<MechanicalImpact> impacts, List<StructuralFailure> failures) {
         for (MechanicalImpact impact : impacts) {
-            if (impact.timeOffsetSeconds() > elapsedSeconds) {
-                throw new IllegalArgumentException("Impact time lies beyond its simulated interval");
+            if (impact.timeOffsetSeconds() != eventTimeSeconds) {
+                continue;
             }
-            addImpact(result, impact.a(), impact);
-            addImpact(result, impact.b(), impact);
+            applyImpactToBody(simulationStartSeconds, eventTimeSeconds, impact, impact.a(), impact.b(), failures);
+            applyImpactToBody(simulationStartSeconds, eventTimeSeconds, impact, impact.b(), impact.a(), failures);
         }
-        return result;
     }
 
-    private static void addImpact(IdentityHashMap<PhysicalBody, List<MechanicalImpact>> impactsByBody, PhysicalBody body, MechanicalImpact impact) {
-        if (body.getStructuralIntegrity() == null) {
+    private static void applyImpactToBody(double simulationStartSeconds, double eventTimeSeconds, MechanicalImpact impact, PhysicalBody body, PhysicalBody other, List<StructuralFailure> failures) {
+        StructuralIntegrity integrity = body.getStructuralIntegrity();
+        if (integrity == null) {
             return;
         }
-        List<MechanicalImpact> bodyImpacts = impactsByBody.get(body);
-        if (bodyImpacts == null) {
-            bodyImpacts = new ArrayList<>();
-            impactsByBody.put(body, bodyImpacts);
-        }
-        bodyImpacts.add(impact);
+        StructuralIntegrity otherIntegrity = other.getStructuralIntegrity();
+        StructuralMaterial otherMaterial = otherIntegrity == null ? null : otherIntegrity.material();
+        ImpactStressEstimator.Estimate estimate = ImpactStressEstimator.estimate(integrity.material(), otherMaterial, impact.normalImpulseNewtonSeconds(), impact.tangentialImpulseNewtonSeconds());
+        StructuralIntegrity.DamageResult result = integrity.applyImpact(estimate, "impact with body #" + other.getID(), other.getID(), simulationStartSeconds + eventTimeSeconds);
+        recordFailure(failures, body, integrity, result);
     }
 
     private static double continuousStress(PhysicalBody body, LoadAccumulator load, StructuralMaterial material) {
@@ -135,6 +180,6 @@ public final class MechanicalDamageSystem {
     private static final class LoadAccumulator {
         private double forceMagnitude;
         private double torqueMagnitude;
-        private String source = "";
+        private String source = "unloaded";
     }
 }

@@ -20,7 +20,7 @@ public final class RigidCollisionAdvancer {
     private final RigidContactSolver contactSolver;
     private final Set<RigidCollisionDetector.BodyPair> persistentPairs = new HashSet<>();
     private final List<MechanicalImpact> mechanicalImpacts = new ArrayList<>();
-    private List<StructuralLoad> structuralLoads = List.of();
+    private final List<StructuralLoad> structuralLoads = new ArrayList<>();
     private RigidContactTrace trace;
     private RigidContactTrace.Context diagnosticContext;
 
@@ -75,7 +75,7 @@ public final class RigidCollisionAdvancer {
     }
 
     /** Returns the damageable bodies' most recently solved persistent-contact load magnitudes. */
-    public List<StructuralLoad> structuralLoads() { return structuralLoads; }
+    public List<StructuralLoad> structuralLoads() { return List.copyOf(structuralLoads); }
 
     /** Returns and clears each resolved, damage-relevant impact from the latest interval. */
     public List<MechanicalImpact> drainMechanicalImpacts() {
@@ -106,7 +106,7 @@ public final class RigidCollisionAdvancer {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
         }
         mechanicalImpacts.clear();
-        structuralLoads = List.of();
+        structuralLoads.clear();
         if (trace != null && diagnosticContext == null) {
             beginDiagnosticStep(0, 0, 1, 0);
         }
@@ -120,7 +120,6 @@ public final class RigidCollisionAdvancer {
                 contactSolver.setDiagnosticContext(new RigidContactTrace.Context(diagnosticContext.tick(), diagnosticContext.subdivision(), diagnosticContext.simulationSeconds() + elapsed, diagnosticContext.sampleContact()));
             }
             try (RigidContactSolver.PreparedLoads contactLoads = contactSolver.prepare(physics, persistentPairs, remaining)) {
-                structuralLoads = contactLoads.structuralLoads();
                 Set<RigidCollisionDetector.BodyPair> currentPairs = new HashSet<>();
                 for (RigidCollisionDetector.Contact current : detector.contactsAtCurrentState(physics)) {
                     currentPairs.add(new RigidCollisionDetector.BodyPair(current.a(), current.b()));
@@ -141,6 +140,7 @@ public final class RigidCollisionAdvancer {
                     }
                     work.integrationSegment();
                     integratePrepared(stepTime, List.of());
+                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + stepTime);
                     remaining -= stepTime;
                     elapsed += stepTime;
                     continue;
@@ -148,6 +148,7 @@ public final class RigidCollisionAdvancer {
                 if (next.isEmpty()) {
                     work.integrationSegment();
                     integratePrepared(remaining, List.of());
+                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + remaining);
                     elapsed += remaining;
                     remaining = 0;
                     continue;
@@ -168,6 +169,7 @@ public final class RigidCollisionAdvancer {
                     }
                     work.integrationSegment();
                     integratePrepared(stepTime, next);
+                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + stepTime);
                     remaining -= stepTime;
                     elapsed += stepTime;
                     ignoredPairs.clear();
@@ -199,6 +201,15 @@ public final class RigidCollisionAdvancer {
         }
         physics.clearPreparedForces();
         return new AdvanceResult(impacts, LimitReason.NONE, 0);
+    }
+
+    private void recordStructuralLoads(List<StructuralLoad> loads, double startOffsetSeconds, double endOffsetSeconds) {
+        if (endOffsetSeconds <= startOffsetSeconds) {
+            return;
+        }
+        for (StructuralLoad load : loads) {
+            structuralLoads.add(new StructuralLoad(load.body(), load.forceMagnitudeNewtons(), load.torqueMagnitudeNewtonMeters(), load.source(), startOffsetSeconds, endOffsetSeconds));
+        }
     }
 
     /** Integrates one already prepared segment and records exact signed gaps for observed pairs. */

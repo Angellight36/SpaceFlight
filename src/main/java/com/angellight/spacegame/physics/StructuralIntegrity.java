@@ -5,13 +5,19 @@ import java.util.Objects;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 
-/** Raw integrity and fixed-size simulated-time stress history for one structural component. */
+/**
+ * Raw integrity and fixed-size simulated-time stress history for one structural component.
+ * The FIFO divides its exposure window into 100 time buckets, so a contribution expires within
+ * one bucket duration (one percent of the configured window). Capacity consumption removes the
+ * newest retained exposure first; each bucket remains an aggregate rather than an event log.
+ */
 public final class StructuralIntegrity {
     private static final int STRESS_BUCKET_COUNT = 100;
 
     private final StructuralMaterial material;
     private final double maxIntegrity;
     private final double[] stressBuckets = new double[STRESS_BUCKET_COUNT];
+    private final double[] stressBucketCorrections = new double[STRESS_BUCKET_COUNT];
     private double integrity;
     private double accumulatedStressPascals;
     private double bucketElapsedSeconds;
@@ -63,8 +69,7 @@ public final class StructuralIntegrity {
     /** Returns the remaining-strength multiplier defined by quadratic integrity weakening. */
     public double strengthMultiplier() {
         double integrityRatio = integrity / maxIntegrity;
-        double damageRatio = 1.0 - integrityRatio;
-        return 1.0 - damageRatio * damageRatio;
+        return integrityRatio * (2.0 - integrityRatio);
     }
 
     public double effectiveYieldStrengthPascals() { return material.yieldStrengthPascals() * strengthMultiplier(); }
@@ -107,18 +112,24 @@ public final class StructuralIntegrity {
         if (failed) {
             return DamageResult.NONE;
         }
-        double effectiveYield = effectiveYieldStrengthPascals();
-        double effectiveUltimate = effectiveUltimateStrengthPascals();
+        double intervalStartSeconds = Math.max(0, simulationSeconds - elapsedSeconds);
         double stressIncrease = Math.max(0, stressPascals - previousContinuousStressPascals);
         if (stressIncrease >= material.minStressToCountTowardsAccumulation()) {
             addAccumulatedStress(stressIncrease);
         }
-        previousContinuousStressPascals = stressPascals;
         double fatigueDamage = consumeAccumulatedExcess() / material.accumulatedStressDamageResistance();
-        double overload = Math.max(0, stressPascals - effectiveYield);
-        double sustainedDamage = overload * elapsedSeconds / material.sustainedDamageResistance();
-        boolean catastrophic = stressPascals >= effectiveUltimate;
-        return applyDamage(fatigueDamage + sustainedDamage, source, -1, simulationSeconds, catastrophic);
+        double integrityAfterFatigue = Math.max(0, integrity - fatigueDamage);
+        previousContinuousStressPascals = stressPascals;
+        if (integrityAfterFatigue == 0) {
+            return applyDamage(fatigueDamage, source, -1, intervalStartSeconds, false);
+        }
+        SustainedPlan sustained = planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
+        double totalDamage = fatigueDamage + sustained.damage();
+        if (!Double.isFinite(totalDamage)) {
+            throw new IllegalArgumentException("Derived sustained structural damage is outside the finite numeric range");
+        }
+        double failureTime = sustained.catastrophic() ? intervalStartSeconds + sustained.failureOffsetSeconds() : simulationSeconds;
+        return applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
     }
 
     /** Advances the FIFO by simulated time, expiring each old bucket once from the cached sum. */
@@ -127,13 +138,20 @@ public final class StructuralIntegrity {
         double bucketSeconds = material.stressAccumulationWindowSeconds() / STRESS_BUCKET_COUNT;
         double total = bucketElapsedSeconds + elapsedSeconds;
         double completeBuckets = Math.floor(total / bucketSeconds);
+        if (!Double.isFinite(total) || !Double.isFinite(completeBuckets)) {
+            throw new IllegalArgumentException("Stress-history time advance exceeds the finite numeric range");
+        }
         bucketElapsedSeconds = total - completeBuckets * bucketSeconds;
         if (bucketElapsedSeconds < 0) {
             bucketElapsedSeconds = 0;
+        } else if (bucketElapsedSeconds >= bucketSeconds) {
+            bucketElapsedSeconds = 0;
+            completeBuckets++;
         }
         if (completeBuckets >= STRESS_BUCKET_COUNT) {
             for (int index = 0; index < stressBuckets.length; index++) {
                 stressBuckets[index] = 0;
+                stressBucketCorrections[index] = 0;
             }
             accumulatedStressPascals = 0;
             currentBucket = (currentBucket + (int) (completeBuckets % STRESS_BUCKET_COUNT)) % STRESS_BUCKET_COUNT;
@@ -142,12 +160,10 @@ public final class StructuralIntegrity {
         int steps = (int) completeBuckets;
         for (int step = 0; step < steps; step++) {
             currentBucket = (currentBucket + 1) % STRESS_BUCKET_COUNT;
-            accumulatedStressPascals -= stressBuckets[currentBucket];
             stressBuckets[currentBucket] = 0;
+            stressBucketCorrections[currentBucket] = 0;
         }
-        if (accumulatedStressPascals < 1e-12) {
-            accumulatedStressPascals = 0;
-        }
+        accumulatedStressPascals = sumStressBuckets();
     }
 
     /** Stores component state and the complete stress history inside its physical-body save. */
@@ -182,6 +198,7 @@ public final class StructuralIntegrity {
         data.put("StressBucketCount", STRESS_BUCKET_COUNT);
         for (int index = 0; index < stressBuckets.length; index++) {
             data.put("StressBucket" + index, stressBuckets[index]);
+            data.put("StressBucketCorrection" + index, stressBucketCorrections[index]);
         }
         return data;
     }
@@ -193,19 +210,25 @@ public final class StructuralIntegrity {
             throw new IllegalArgumentException("Saved structural stress history has an unsupported bucket count");
         }
         StructuralIntegrity result = new StructuralIntegrity(material, data.get("MaxIntegrity").asDouble(), data.get("Integrity").asDouble());
-        double calculatedSum = 0;
         for (int index = 0; index < result.stressBuckets.length; index++) {
             double bucket = data.get("StressBucket" + index).asDouble();
             if (!Double.isFinite(bucket) || bucket < 0) {
                 throw new IllegalArgumentException("Saved structural stress history contains an invalid bucket");
             }
             result.stressBuckets[index] = bucket;
-            calculatedSum += bucket;
+            String correctionKey = "StressBucketCorrection" + index;
+            double correction = data.children().containsKey(correctionKey) ? data.get(correctionKey).asDouble() : 0;
+            if (!Double.isFinite(correction) || Math.abs(correction) > bucket) {
+                throw new IllegalArgumentException("Saved structural stress history contains an invalid bucket correction");
+            }
+            result.stressBucketCorrections[index] = correction;
         }
-        result.accumulatedStressPascals = data.get("AccumulatedStressPascals").asDouble();
-        if (!Double.isFinite(result.accumulatedStressPascals) || result.accumulatedStressPascals < 0 || Math.abs(calculatedSum - result.accumulatedStressPascals) > Math.max(1, calculatedSum) * 1e-10) {
-            throw new IllegalArgumentException("Saved structural stress sum does not match its FIFO buckets");
+        double savedAccumulatedStress = data.get("AccumulatedStressPascals").asDouble();
+        double calculatedSum = result.sumStressBuckets();
+        if (!Double.isFinite(savedAccumulatedStress) || savedAccumulatedStress < 0 || !Double.isFinite(calculatedSum)) {
+            throw new IllegalArgumentException("Saved structural stress history contains an invalid accumulated total");
         }
+        result.accumulatedStressPascals = calculatedSum;
         result.bucketElapsedSeconds = data.get("BucketElapsedSeconds").asDouble();
         result.currentBucket = (int) data.get("CurrentBucket").asLong();
         if (!Double.isFinite(result.bucketElapsedSeconds) || result.bucketElapsedSeconds < 0 || result.bucketElapsedSeconds >= material.stressAccumulationWindowSeconds() / STRESS_BUCKET_COUNT || result.currentBucket < 0 || result.currentBucket >= STRESS_BUCKET_COUNT) {
@@ -228,6 +251,7 @@ public final class StructuralIntegrity {
     }
 
     private double consumeAccumulatedExcess() {
+        accumulatedStressPascals = sumStressBuckets();
         double excess = accumulatedStressPascals - material.accumulatedStressCapacityPascals();
         if (excess <= 0) {
             return 0;
@@ -235,20 +259,143 @@ public final class StructuralIntegrity {
         double remaining = excess;
         for (int offset = 0; offset < STRESS_BUCKET_COUNT && remaining > 0; offset++) {
             int index = (currentBucket - offset + STRESS_BUCKET_COUNT) % STRESS_BUCKET_COUNT;
-            double removed = Math.min(stressBuckets[index], remaining);
-            stressBuckets[index] -= removed;
-            accumulatedStressPascals -= removed;
+            double bucketAmount = stressBuckets[index] - stressBucketCorrections[index];
+            double removed = Math.min(bucketAmount, remaining);
+            if (removed >= bucketAmount) {
+                stressBuckets[index] = 0;
+                stressBucketCorrections[index] = 0;
+            } else {
+                addToStressBucket(index, -removed);
+            }
             remaining -= removed;
         }
-        if (accumulatedStressPascals < 0) {
-            accumulatedStressPascals = 0;
-        }
+        accumulatedStressPascals = sumStressBuckets();
         return excess;
     }
 
     private void addAccumulatedStress(double stressPascals) {
-        stressBuckets[currentBucket] += stressPascals;
-        accumulatedStressPascals += stressPascals;
+        double previousBucket = stressBuckets[currentBucket];
+        double previousCorrection = stressBucketCorrections[currentBucket];
+        addToStressBucket(currentBucket, stressPascals);
+        double total = sumStressBuckets();
+        if (!Double.isFinite(total)) {
+            stressBuckets[currentBucket] = previousBucket;
+            stressBucketCorrections[currentBucket] = previousCorrection;
+            throw new IllegalArgumentException("Accumulated structural stress is outside the finite numeric range");
+        }
+        accumulatedStressPascals = total;
+    }
+
+    private void addToStressBucket(int index, double value) {
+        double adjusted = value - stressBucketCorrections[index];
+        double sum = stressBuckets[index] + adjusted;
+        double correction = (sum - stressBuckets[index]) - adjusted;
+        if (!Double.isFinite(sum) || !Double.isFinite(correction) || sum - correction < 0) {
+            throw new IllegalArgumentException("Stress-history bucket is outside its valid numeric range");
+        }
+        stressBuckets[index] = sum;
+        stressBucketCorrections[index] = correction;
+    }
+
+    private double sumStressBuckets() {
+        double sum = 0;
+        double correction = 0;
+        for (int index = 0; index < stressBuckets.length; index++) {
+            double adjustedBucket = stressBuckets[index] - correction;
+            double nextBucket = sum + adjustedBucket;
+            correction = (nextBucket - sum) - adjustedBucket;
+            sum = nextBucket;
+            double adjustedCorrection = -stressBucketCorrections[index] - correction;
+            double nextCorrection = sum + adjustedCorrection;
+            correction = (nextCorrection - sum) - adjustedCorrection;
+            sum = nextCorrection;
+        }
+        return sum;
+    }
+
+    private SustainedPlan planSustainedDamage(double stressPascals, double elapsedSeconds, double startingIntegrity) {
+        if (elapsedSeconds == 0 || stressPascals == 0) {
+            return SustainedPlan.NONE;
+        }
+        double startRatio = startingIntegrity / maxIntegrity;
+        double startMultiplier = startRatio * (2.0 - startRatio);
+        double effectiveYield = material.yieldStrengthPascals() * startMultiplier;
+        double effectiveUltimate = material.ultimateStrengthPascals() * startMultiplier;
+        if (stressPascals >= effectiveUltimate) {
+            return new SustainedPlan(startingIntegrity, true, 0);
+        }
+        if (stressPascals <= effectiveYield) {
+            return SustainedPlan.NONE;
+        }
+        double catastrophicRatio = strengthRatioAtStress(stressPascals, material.ultimateStrengthPascals());
+        if (catastrophicRatio >= startRatio) {
+            return new SustainedPlan(startingIntegrity, true, 0);
+        }
+        double normalizedElapsed = elapsedSeconds / Math.max(maxIntegrity, material.sustainedDamageResistance()) / Math.min(maxIntegrity, material.sustainedDamageResistance());
+        double integralToFailure = sustainedIntegral(startRatio, catastrophicRatio, stressPascals);
+        if (integralToFailure <= normalizedElapsed) {
+            double failureOffset = normalizedElapsed == 0 ? 0 : elapsedSeconds * (integralToFailure / normalizedElapsed);
+            return new SustainedPlan(startingIntegrity, true, Math.min(elapsedSeconds, failureOffset));
+        }
+        double lower = catastrophicRatio;
+        double upper = startRatio;
+        for (int iteration = 0; iteration < 64; iteration++) {
+            double middle = lower + (upper - lower) * 0.5;
+            if (middle == lower || middle == upper) {
+                break;
+            }
+            if (sustainedIntegral(startRatio, middle, stressPascals) > normalizedElapsed) {
+                lower = middle;
+            } else {
+                upper = middle;
+            }
+        }
+        double endRatio = lower + (upper - lower) * 0.5;
+        double endIntegrity = Math.max(0, endRatio * maxIntegrity);
+        double damage = startingIntegrity - endIntegrity;
+        if (!Double.isFinite(damage) || damage < 0) {
+            throw new IllegalArgumentException("Derived sustained structural damage is outside the finite numeric range");
+        }
+        return new SustainedPlan(damage, false, -1);
+    }
+
+    private double sustainedIntegral(double startRatio, double endRatio, double stressPascals) {
+        if (endRatio >= startRatio) {
+            return 0;
+        }
+        double yieldStrength = material.yieldStrengthPascals();
+        double stressAboveYield = stressPascals - yieldStrength;
+        if (stressAboveYield > 0) {
+            double rootScale = Math.sqrt(yieldStrength / stressAboveYield);
+            double denominator = Math.sqrt(yieldStrength) * Math.sqrt(stressAboveYield);
+            return (Math.atan((startRatio - 1) * rootScale) - Math.atan((endRatio - 1) * rootScale)) / denominator;
+        }
+        if (stressAboveYield == 0) {
+            return (1.0 / (yieldStrength * (1 - startRatio)) - 1.0 / (yieldStrength * (1 - endRatio)));
+        }
+        double subYieldRatio = stressPascals / yieldStrength;
+        double root = Math.sqrt(1 - subYieldRatio);
+        double startPrimitive = subYieldPrimitive(startRatio, root, yieldStrength);
+        double endPrimitive = subYieldPrimitive(endRatio, root, yieldStrength);
+        return startPrimitive - endPrimitive;
+    }
+
+    private static double subYieldPrimitive(double integrityRatio, double root, double yieldStrength) {
+        double shifted = integrityRatio - 1;
+        return Math.log((shifted - root) / (shifted + root)) / (2 * yieldStrength * root);
+    }
+
+    private static double strengthRatioAtStress(double stressPascals, double baseStrengthPascals) {
+        double normalizedStress = stressPascals / baseStrengthPascals;
+        if (normalizedStress >= 1) {
+            return 1;
+        }
+        double root = Math.sqrt(1 - normalizedStress);
+        return normalizedStress / (1 + root);
+    }
+
+    private record SustainedPlan(double damage, boolean catastrophic, double failureOffsetSeconds) {
+        private static final SustainedPlan NONE = new SustainedPlan(0, false, -1);
     }
 
     private DamageResult applyDamage(double damage, String source, long otherBodyId, double simulationSeconds, boolean catastrophic) {

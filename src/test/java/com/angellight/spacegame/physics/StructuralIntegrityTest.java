@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import com.angellight.spacegame.serialization.SerializationBuffer;
+import com.angellight.spacegame.serialization.SerializationParser;
+
 class StructuralIntegrityTest {
     @Test
     void appliesLinearImpactDamageAndQuadraticWeakeningAgainstRawIntegrity() {
@@ -36,6 +39,8 @@ class StructuralIntegrityTest {
         double integrityAfterConsumption = thousandImpacts.integrity();
         thousandImpacts.advanceAccumulationTime(0);
         assertEquals(integrityAfterConsumption, thousandImpacts.integrity(), 0);
+        StructuralIntegrity restored = StructuralIntegrity.deserialize(SerializationParser.parse(thousandImpacts.serialize().toString()));
+        assertEquals(thousandImpacts.accumulatedStressPascals(), restored.accumulatedStressPascals(), 0);
     }
 
     @Test
@@ -72,6 +77,51 @@ class StructuralIntegrityTest {
         for (int index = 0; index < 100; index++) oneHundredSteps.applyContinuousStress(1500, 0.01, "thrust", (index + 1) * 0.01);
 
         assertEquals(oneStep.integrity(), oneHundredSteps.integrity(), 1e-4);
+    }
+
+    @Test
+    void progressiveWeakeningAndUltimateFailureTimeAreSubdivisionIndependent() {
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 200, 1_000_000, 1, 1000, 1_000_000, 1_000_000, 10, 0.01, 0.01);
+        StructuralIntegrity oneStep = new StructuralIntegrity(material, 100);
+        StructuralIntegrity oneHundredSteps = new StructuralIntegrity(material, 100);
+
+        oneStep.applyContinuousStress(150, 1, "test overload", 1);
+        for (int index = 0; index < 100; index++) oneHundredSteps.applyContinuousStress(150, 0.01, "test overload", (index + 1) * 0.01);
+
+        assertTrue(oneStep.failed());
+        assertTrue(oneHundredSteps.failed());
+        assertEquals(0, oneStep.integrity(), 0);
+        assertEquals(oneStep.failureSimulationSeconds(), oneHundredSteps.failureSimulationSeconds(), 1e-10);
+        assertEquals(Math.sqrt(2) * Math.atan(1 / Math.sqrt(2)), oneStep.failureSimulationSeconds(), 1e-10);
+    }
+
+    @Test
+    void smallExposureSurvivesOlderLargeBucketExpiryAndSavedTotalsComeFromBuckets() {
+        StructuralMaterial material = new StructuralMaterial(2700, 1e20, 2e20, 1e20, 1e20, 0, 1e30, 1e20, 100, 0.01, 0.01);
+        StructuralIntegrity integrity = new StructuralIntegrity(material, 100);
+        integrity.applyImpact(estimate(1e16), "large", 2, 0);
+        integrity.advanceAccumulationTime(1);
+        integrity.applyImpact(estimate(1), "small", 2, 1);
+
+        integrity.advanceAccumulationTime(99);
+
+        assertEquals(1, integrity.accumulatedStressPascals(), 0);
+        String saved = integrity.serialize().toString().replace("AccumulatedStressPascals:1.0\n", "AccumulatedStressPascals:10000000000000000\n");
+        StructuralIntegrity restored = StructuralIntegrity.deserialize(SerializationParser.parse(saved));
+        assertEquals(1, restored.accumulatedStressPascals(), 0);
+    }
+
+    @Test
+    void consumesNewestExposureFirstAndRetainsOlderHistory() {
+        StructuralMaterial material = new StructuralMaterial(2700, 1e20, 2e20, 1e20, 1e20, 0, 100, 1e20, 100, 0.01, 0.01);
+        StructuralIntegrity integrity = new StructuralIntegrity(material, 100);
+        integrity.applyImpact(estimate(80), "older", 2, 0);
+        integrity.advanceAccumulationTime(1);
+        integrity.applyImpact(estimate(70), "newer", 2, 1);
+
+        assertEquals(100, integrity.accumulatedStressPascals(), 0);
+        integrity.advanceAccumulationTime(99);
+        assertEquals(20, integrity.accumulatedStressPascals(), 0);
     }
 
     @Test

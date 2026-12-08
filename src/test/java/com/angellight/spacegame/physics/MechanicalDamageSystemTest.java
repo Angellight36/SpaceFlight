@@ -24,7 +24,8 @@ class MechanicalDamageSystemTest {
 
         damage.applyInterval(0, 1, List.of(), List.of(new StructuralLoad(body, 10, 0, "left support"), new StructuralLoad(body, 10, 0, "right support")));
 
-        assertEquals(95, body.getStructuralIntegrity().integrity(), 1e-12);
+        assertTrue(body.getStructuralIntegrity().integrity() < 95);
+        assertTrue(body.getStructuralIntegrity().integrity() > 94.9);
         assertEquals(3, body.getVelocity().x, 0);
         assertEquals(4, body.getVelocity().y, 0);
         assertEquals(2, body.getAngularVelocity(), 0);

@@ -36,8 +36,10 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     private final FlightController flightController;
     private final ThrusterAllocator thrusterAllocator = new ThrusterAllocator(thrusters);
     private final Vec2 thrust = new Vec2(0, 0);
+    private final Vec2 preparedPropulsionForce = new Vec2(0, 0);
     private double structuralThrustMagnitude;
     private double structuralTorqueMagnitude;
+    private double preparedPropulsionTorque;
     /** Placeholder mass is 1 kg until construction determines the ship's actual mass. */
     public final PhysicalBody physicalBody;
 
@@ -132,8 +134,13 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
             Vec2 force = thruster.apply(physicalBody);
             thrust.x += force.x;
             thrust.y += force.y;
+            preparedPropulsionForce.x += force.x;
+            preparedPropulsionForce.y += force.y;
             structuralThrustMagnitude += Math.hypot(force.x, force.y);
-            structuralTorqueMagnitude += Math.abs(thruster.mount().x() * force.y - thruster.mount().y() * force.x);
+            Vec2 mountOffset = physicalBody.getHeading().rotate(new Vec2(thruster.mount().x(), thruster.mount().y()));
+            double moment = mountOffset.x * force.y - mountOffset.y * force.x;
+            structuralTorqueMagnitude += Math.abs(moment);
+            preparedPropulsionTorque += moment;
         }
     }
 
@@ -183,13 +190,23 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** A failed ship remains a physical object but cannot produce thrust. */
     public boolean isWreck() { return wreck; }
 
-    /** Disables operations while preserving the body's complete physical and collision state. */
+    /** Stops remaining prepared propulsion at the failure boundary while preserving current motion and collision state. */
     public void becomeWreck() {
         if (wreck) {
             return;
         }
         wreck = true;
+        physicalBody.addForce(-preparedPropulsionForce.x, -preparedPropulsionForce.y);
+        physicalBody.addTorque(-preparedPropulsionTorque);
+        clearPreparedPropulsionTracking();
         clearThrust();
+    }
+
+    /** Clears propulsion bookkeeping after the prepared force has been integrated and consumed. */
+    public void clearPreparedPropulsionTracking() {
+        preparedPropulsionForce.x = 0;
+        preparedPropulsionForce.y = 0;
+        preparedPropulsionTorque = 0;
     }
 
     @Override

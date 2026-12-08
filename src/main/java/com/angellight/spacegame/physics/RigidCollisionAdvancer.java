@@ -30,6 +30,14 @@ public final class RigidCollisionAdvancer {
     /** Outcome for one fully advanced interval; completed intervals report no unchecked collision time. */
     public record AdvanceResult(int impactsApplied, LimitReason limitReason, double uncheckedCollisionSeconds) { }
 
+    /** Receives safe event boundaries after temporary contact forces have been restored. */
+    public interface StructuralEventHandler {
+        /** Limits one proposed solver segment to the earliest predicted continuous structural failure. */
+        double limitSegmentSeconds(double elapsedOffsetSeconds, double proposedSeconds, List<StructuralLoad> contactLoads);
+        /** Applies damage and consequences after a completed segment and any impact at its end. */
+        void completeEvent(double startOffsetSeconds, double endOffsetSeconds, List<StructuralLoad> contactLoads, List<MechanicalImpact> impacts);
+    }
+
     /** Work performed by the active rigid solver during one outer simulation update. */
     public record Work(long trajectoryChecks, long sweepIterations, long impactEvents, long constraintIterations, long frictionIterations, long overlapCorrections, long convergenceFailures, long searchLimitHits, long integrationSegments) { }
 
@@ -102,6 +110,11 @@ public final class RigidCollisionAdvancer {
      * @throws RigidContactSolver.ContactResolutionException if a contact constraint cannot converge
      */
     public AdvanceResult advance(double duration) {
+        return advance(duration, null);
+    }
+
+    /** Advances while delivering structural work at solver-safe segment and impact boundaries. */
+    public AdvanceResult advance(double duration, StructuralEventHandler structuralEvents) {
         if (!Double.isFinite(duration) || duration <= 0) {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
         }
@@ -116,6 +129,11 @@ public final class RigidCollisionAdvancer {
         double elapsed = 0;
         Set<RigidCollisionDetector.BodyPair> ignoredPairs = new HashSet<>();
         while (remaining > 0) {
+            double segmentStart = elapsed;
+            double segmentDuration = 0;
+            List<StructuralLoad> completedContactLoads = List.of();
+            List<MechanicalImpact> completedImpacts = List.of();
+            boolean intervalComplete = false;
             if (diagnosticContext != null) {
                 contactSolver.setDiagnosticContext(new RigidContactTrace.Context(diagnosticContext.tick(), diagnosticContext.subdivision(), diagnosticContext.simulationSeconds() + elapsed, diagnosticContext.sampleContact()));
             }
@@ -127,76 +145,95 @@ public final class RigidCollisionAdvancer {
                 ignoredPairs.retainAll(currentPairs);
 
                 List<RigidCollisionDetector.Contact> next = detector.earliestImpactBatch(physics, remaining, ignoredPairs, persistentPairs);
-                double frictionTransition = contactLoads.nextKineticTransitionSeconds();
                 double impactTime = next.isEmpty() ? Double.POSITIVE_INFINITY : next.get(0).time();
-                if (frictionTransition < impactTime) {
+                if (!next.isEmpty() && (!Double.isFinite(impactTime) || impactTime < 0 || impactTime > remaining)) {
+                    throw new IllegalStateException("Rigid collision detector returned an event outside the remaining interval");
+                }
+                double frictionTransition = contactLoads.nextKineticTransitionSeconds();
+                boolean frictionFirst = frictionTransition < impactTime;
+                double proposedTime = frictionFirst ? frictionTransition : next.isEmpty() ? remaining : impactTime;
+                proposedTime = Math.min(proposedTime, remaining);
+                if (!Double.isFinite(proposedTime) || proposedTime < 0) {
+                    throw new IllegalStateException("Rigid solver returned an invalid segment duration");
+                }
+                double stepTime = proposedTime;
+                boolean structuralCut = false;
+                if (structuralEvents != null && proposedTime > 0) {
+                    double predicted = structuralEvents.limitSegmentSeconds(elapsed, proposedTime, contactLoads.structuralLoads());
+                    if (!Double.isFinite(predicted) || predicted < 0 || predicted > proposedTime) {
+                        throw new IllegalStateException("Structural event handler returned a segment outside the proposed interval");
+                    }
+                    stepTime = predicted;
+                    structuralCut = predicted < proposedTime;
+                    if (structuralCut && stepTime == 0) {
+                        stepTime = Math.nextUp(0.0);
+                    }
+                }
+                if (!structuralCut && frictionFirst) {
                     processedEvents++;
                     if (processedEvents > MAX_CONTACT_EVENTS_PER_INTERVAL) {
                         throw new EventLimitException(remaining, "Rigid friction transition limit reached before the remaining interval completed");
                     }
-                    double stepTime = frictionTransition;
-                    if (remaining - stepTime == remaining) {
-                        stepTime = remaining - Math.nextDown(remaining);
-                    }
-                    work.integrationSegment();
-                    integratePrepared(stepTime, List.of());
-                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + stepTime);
-                    remaining -= stepTime;
-                    elapsed += stepTime;
-                    continue;
-                }
-                if (next.isEmpty()) {
-                    work.integrationSegment();
-                    integratePrepared(remaining, List.of());
-                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + remaining);
-                    elapsed += remaining;
-                    remaining = 0;
-                    continue;
-                }
-                if (processedEvents + next.size() > MAX_CONTACT_EVENTS_PER_INTERVAL) {
+                } else if (!structuralCut && !next.isEmpty() && processedEvents + next.size() > MAX_CONTACT_EVENTS_PER_INTERVAL) {
                     RigidCollisionDetector.Contact candidate = next.get(0);
                     throw new EventLimitException(remaining, "Rigid collision event limit reached after " + processedEvents + " events with candidate " + candidate.a().getID() + "/" + candidate.b().getID() + " at t=" + candidate.time() + " vn=" + candidate.normalSpeed() + " kind=" + candidate.kind());
                 }
-
-                double eventTime = next.get(0).time();
-                if (!Double.isFinite(eventTime) || eventTime < 0 || eventTime > remaining) {
-                    throw new IllegalStateException("Rigid collision detector returned an event outside the remaining interval");
+                if (!structuralCut && frictionFirst && stepTime == 0 && remaining > 0) {
+                    stepTime = remaining - Math.nextDown(remaining);
                 }
-                if (eventTime > 0) {
-                    double stepTime = eventTime;
-                    if (remaining - stepTime == remaining) {
+                if (stepTime > 0) {
+                    if (!structuralCut && stepTime == proposedTime && remaining - stepTime == remaining) {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
                     work.integrationSegment();
-                    integratePrepared(stepTime, next);
+                    integratePrepared(stepTime, !structuralCut && !frictionFirst && !next.isEmpty() ? next : List.of());
                     recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + stepTime);
                     remaining -= stepTime;
                     elapsed += stepTime;
-                    ignoredPairs.clear();
-                }
-
-                List<RigidCollisionResponse.Result> results = response.resolveBatch(physics, next);
-                processedEvents += next.size();
-                for (int index = 0; index < next.size(); index++) {
-                    RigidCollisionDetector.Contact contact = next.get(index);
-                    RigidCollisionDetector.BodyPair pair = new RigidCollisionDetector.BodyPair(contact.a(), contact.b());
-                    persistentPairs.add(pair);
-                    if (trace != null) {
-                        RigidCollisionDetector.Contact after = traceDetector.contactAtCurrentState(contact.a(), contact.b());
-                        RigidContactTrace.Reaction reaction = contactSolver.reactionFor(contact);
-                        trace.record("IMPACT", diagnosticContext, contact, traceDetector.spatialTolerance(contact.a(), contact.b()), RigidContactTrace.captureCurrentLoads(contact.a()), RigidContactTrace.captureCurrentLoads(contact.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contact.separation(), after == null ? Double.NaN : after.separation(), 0, "applied=" + results.get(index).applied());
+                    segmentDuration = stepTime;
+                    completedContactLoads = contactLoads.structuralLoads();
+                    if (!structuralCut && !frictionFirst && !next.isEmpty()) {
+                        ignoredPairs.clear();
                     }
-                    if (results.get(index).applied()) {
-                        impacts++;
-                        work.impactEvent();
-                        if (contact.a().getStructuralIntegrity() != null || contact.b().getStructuralIntegrity() != null) {
-                            RigidCollisionResponse.Result result = results.get(index);
-                            mechanicalImpacts.add(new MechanicalImpact(contact.a(), contact.b(), result.impulseMagnitude(), result.tangentialImpulseMagnitude(), elapsed));
-                        }
+                }
+                if (!structuralCut && !frictionFirst) {
+                    if (next.isEmpty()) {
+                        intervalComplete = true;
                     } else {
-                        ignoredPairs.add(pair);
+                        List<RigidCollisionResponse.Result> results = response.resolveBatch(physics, next);
+                        processedEvents += next.size();
+                        List<MechanicalImpact> resolvedImpacts = new ArrayList<>();
+                        for (int index = 0; index < next.size(); index++) {
+                            RigidCollisionDetector.Contact contact = next.get(index);
+                            RigidCollisionDetector.BodyPair pair = new RigidCollisionDetector.BodyPair(contact.a(), contact.b());
+                            persistentPairs.add(pair);
+                            if (trace != null) {
+                                RigidCollisionDetector.Contact after = traceDetector.contactAtCurrentState(contact.a(), contact.b());
+                                RigidContactTrace.Reaction reaction = contactSolver.reactionFor(contact);
+                                trace.record("IMPACT", diagnosticContext, contact, traceDetector.spatialTolerance(contact.a(), contact.b()), RigidContactTrace.captureCurrentLoads(contact.a()), RigidContactTrace.captureCurrentLoads(contact.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contact.separation(), after == null ? Double.NaN : after.separation(), 0, "applied=" + results.get(index).applied());
+                            }
+                            if (results.get(index).applied()) {
+                                impacts++;
+                                work.impactEvent();
+                                if (contact.a().getStructuralIntegrity() != null || contact.b().getStructuralIntegrity() != null) {
+                                    RigidCollisionResponse.Result result = results.get(index);
+                                    MechanicalImpact impact = new MechanicalImpact(contact.a(), contact.b(), result.impulseMagnitude(), result.tangentialImpulseMagnitude(), elapsed);
+                                    mechanicalImpacts.add(impact);
+                                    resolvedImpacts.add(impact);
+                                }
+                            } else {
+                                ignoredPairs.add(pair);
+                            }
+                        }
+                        completedImpacts = List.copyOf(resolvedImpacts);
                     }
                 }
+            }
+            if (structuralEvents != null && (segmentDuration > 0 || !completedImpacts.isEmpty())) {
+                structuralEvents.completeEvent(segmentStart, elapsed, completedContactLoads, completedImpacts);
+            }
+            if (intervalComplete) {
+                break;
             }
         }
         physics.clearPreparedForces();

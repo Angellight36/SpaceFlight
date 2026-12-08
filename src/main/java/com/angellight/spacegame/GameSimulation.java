@@ -117,16 +117,11 @@ public final class GameSimulation {
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }
-            RigidCollisionAdvancer.AdvanceResult intervalResult = rigidCollisions.advance(dt);
-            List<StructuralLoad> structuralLoads = new ArrayList<>(rigidCollisions.structuralLoads());
+            double intervalStart = start + step * dt;
+            RigidCollisionAdvancer.AdvanceResult intervalResult = rigidCollisions.advance(dt, new StructuralBoundaryHandler(intervalStart));
             for (SpaceShip ship : state.spacecraft) {
-                StructuralLoad propulsion = ship.getPreparedStructuralLoad();
-                if (propulsion != null) {
-                    structuralLoads.add(propulsion);
-                }
+                ship.clearPreparedPropulsionTracking();
             }
-            List<StructuralFailure> failures = mechanicalDamage.applyInterval(start + step * dt, dt, rigidCollisions.drainMechanicalImpacts(), structuralLoads);
-            state.applyStructuralFailures(failures);
             impactsApplied += intervalResult.impactsApplied();
             uncheckedCollisionSeconds += intervalResult.uncheckedCollisionSeconds();
             if (intervalResult.limitReason() != RigidCollisionAdvancer.LimitReason.NONE) {
@@ -136,9 +131,51 @@ public final class GameSimulation {
                     limitReason = RigidCollisionAdvancer.LimitReason.MULTIPLE;
                 }
             }
-            state.advanceProjectiles(dt);
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
         rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(impactsApplied, limitReason, uncheckedCollisionSeconds);
+    }
+
+    private final class StructuralBoundaryHandler implements RigidCollisionAdvancer.StructuralEventHandler {
+        private final double simulationStartSeconds;
+
+        private StructuralBoundaryHandler(double simulationStartSeconds) {
+            this.simulationStartSeconds = simulationStartSeconds;
+        }
+
+        @Override
+        public double limitSegmentSeconds(double elapsedOffsetSeconds, double proposedSeconds, List<StructuralLoad> contactLoads) {
+            List<StructuralLoad> loads = activeStructuralLoads(contactLoads);
+            double failureOffset = mechanicalDamage.earliestContinuousFailureSeconds(proposedSeconds, loads);
+            return failureOffset < proposedSeconds ? failureOffset : proposedSeconds;
+        }
+
+        @Override
+        public void completeEvent(double startOffsetSeconds, double endOffsetSeconds, List<StructuralLoad> contactLoads, List<com.angellight.spacegame.physics.MechanicalImpact> impacts) {
+            List<StructuralLoad> loads = activeStructuralLoads(contactLoads);
+            List<StructuralFailure> failures = new ArrayList<>();
+            double elapsedSeconds = endOffsetSeconds - startOffsetSeconds;
+            if (elapsedSeconds > 0) {
+                failures.addAll(mechanicalDamage.applyContinuousLoads(simulationStartSeconds + startOffsetSeconds, elapsedSeconds, loads));
+            }
+            if (!impacts.isEmpty()) {
+                failures.addAll(mechanicalDamage.applyImpactBatch(simulationStartSeconds, impacts));
+            }
+            state.applyStructuralFailures(failures);
+            if (elapsedSeconds > 0) {
+                state.advanceProjectiles(elapsedSeconds);
+            }
+        }
+
+        private List<StructuralLoad> activeStructuralLoads(List<StructuralLoad> contactLoads) {
+            List<StructuralLoad> loads = new ArrayList<>(contactLoads);
+            for (SpaceShip ship : state.spacecraft) {
+                StructuralLoad propulsion = ship.getPreparedStructuralLoad();
+                if (propulsion != null) {
+                    loads.add(propulsion);
+                }
+            }
+            return loads;
+        }
     }
 }

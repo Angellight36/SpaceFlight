@@ -247,6 +247,30 @@ public final class StructuralIntegrity {
         return applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
     }
 
+    /** Predicts the earliest failure offset for a constant load without changing integrity or history; infinity means no failure within the interval. */
+    public double predictContinuousFailureOffsetSeconds(double stressPascals, double elapsedSeconds) {
+        requireStress(stressPascals);
+        requireElapsedTime(elapsedSeconds);
+        if (failed || elapsedSeconds == 0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        ContinuousExcursion excursion = nextContinuousExcursion(stressPascals);
+        double candidateExposure = sumStressBuckets() + excursion.exposurePascals();
+        if (!Double.isFinite(candidateExposure)) {
+            throw new IllegalArgumentException("Accumulated structural stress is outside the finite numeric range");
+        }
+        double fatigueDamage = Math.max(0, candidateExposure - material.accumulatedStressCapacityPascals()) / material.accumulatedStressDamageResistance();
+        if (!Double.isFinite(fatigueDamage)) {
+            throw new IllegalArgumentException("Derived fatigue damage is outside the finite numeric range");
+        }
+        double integrityAfterFatigue = Math.max(0, integrity - fatigueDamage);
+        if (integrityAfterFatigue == 0) {
+            return 0;
+        }
+        SustainedPlan sustained = planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
+        return sustained.catastrophic() ? sustained.failureOffsetSeconds() : Double.POSITIVE_INFINITY;
+    }
+
     private ContinuousExcursion nextContinuousExcursion(double stressPascals) {
         double baseline = continuousExcursionBaselinePascals;
         double nextBaseline = baseline;

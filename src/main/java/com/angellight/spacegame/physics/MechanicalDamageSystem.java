@@ -56,6 +56,58 @@ public final class MechanicalDamageSystem {
         return List.copyOf(failures);
     }
 
+    /** Predicts the earliest constant-load failure within this solver segment without mutation; infinity means none. */
+    public double earliestContinuousFailureSeconds(double maximumSeconds, List<StructuralLoad> loads) {
+        if (!Double.isFinite(maximumSeconds) || maximumSeconds <= 0) {
+            throw new IllegalArgumentException("Failure preview duration must be positive and finite");
+        }
+        Objects.requireNonNull(loads, "loads");
+        IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody = collectLoads(loads);
+        double earliest = Double.POSITIVE_INFINITY;
+        for (PhysicalBody body : physics.bodies) {
+            StructuralIntegrity integrity = body.getStructuralIntegrity();
+            if (integrity == null) {
+                continue;
+            }
+            LoadAccumulator load = activeLoad(body, loadsByBody.get(body), 0, maximumSeconds);
+            double stress = load == null ? 0 : continuousStress(body, load, integrity.material());
+            double failureOffset = integrity.predictContinuousFailureOffsetSeconds(stress, maximumSeconds);
+            earliest = Math.min(earliest, failureOffset);
+        }
+        return earliest;
+    }
+
+    /** Applies continuous damage and history for one completed constant-load solver segment. */
+    public List<StructuralFailure> applyContinuousLoads(double simulationStartSeconds, double elapsedSeconds, List<StructuralLoad> loads) {
+        if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0 || !Double.isFinite(elapsedSeconds) || elapsedSeconds <= 0) {
+            throw new IllegalArgumentException("Structural segment must have a finite nonnegative start and positive duration");
+        }
+        Objects.requireNonNull(loads, "loads");
+        List<StructuralFailure> failures = new ArrayList<>();
+        applyContinuousSegment(simulationStartSeconds, 0, elapsedSeconds, collectLoads(loads), failures);
+        return List.copyOf(failures);
+    }
+
+    /** Applies every resolved impulse at its shared event time as one per-body batch. */
+    public List<StructuralFailure> applyImpactBatch(double simulationStartSeconds, List<MechanicalImpact> impacts) {
+        if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0) {
+            throw new IllegalArgumentException("Structural impact start time must be finite and nonnegative");
+        }
+        Objects.requireNonNull(impacts, "impacts");
+        List<StructuralFailure> failures = new ArrayList<>();
+        TreeSet<Double> eventTimes = new TreeSet<>();
+        for (MechanicalImpact impact : impacts) {
+            if (!Double.isFinite(impact.timeOffsetSeconds()) || impact.timeOffsetSeconds() < 0) {
+                throw new IllegalArgumentException("Impact time must be finite and nonnegative");
+            }
+            eventTimes.add(impact.timeOffsetSeconds());
+        }
+        for (double eventTime : eventTimes) {
+            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures);
+        }
+        return List.copyOf(failures);
+    }
+
     private void applyContinuousSegment(double simulationStartSeconds, double startOffsetSeconds, double endOffsetSeconds, IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody, List<StructuralFailure> failures) {
         double elapsedSeconds = endOffsetSeconds - startOffsetSeconds;
         for (PhysicalBody body : physics.bodies) {

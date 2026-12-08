@@ -14,8 +14,14 @@ import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSerialization;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.Collider;
+import com.angellight.spacegame.physics.CollisionMaterial;
+import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.StructuralIntegrity;
+import com.angellight.spacegame.physics.StructuralMaterial;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
@@ -112,6 +118,28 @@ class StarterProjectileLauncherTest {
     }
 
     @Test
+    void projectileFailureAtFirstImpactRemovesItBeforeLaterSameSubdivisionTargets() {
+        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        SpaceShip shooter = state.getFirstPlayer().spacecraft();
+        shooter.physicalBody.setPosition(-10, 0);
+        shooter.physicalBody.setVelocity(0, 0);
+        shooter.physicalBody.setHeading(new Angle2D(0));
+        Projectile projectile = StarterProjectileLauncher.fire(state, shooter);
+        projectile.getPhysicalBody().setStructuralIntegrity(new StructuralIntegrity(new StructuralMaterial(7800, 1_000, 10_000, 100, 1_000, 1e12, 1e15, 1e15, 1, 0.004, 0.02), 10));
+
+        PhysicalBody firstTarget = stationaryTarget(state, -5, 1000);
+        PhysicalBody laterTarget = stationaryTarget(state, -1, 1);
+        GameSimulation simulation = new GameSimulation(state);
+        simulation.advance(0.5, 1, Map.of());
+
+        assertEquals(0, state.projectileCount());
+        assertTrue(projectile.getPhysicalBody().getStructuralIntegrity().failed());
+        assertTrue(firstTarget.getVelocity().x > 0);
+        assertEquals(0, laterTarget.getVelocity().x, 1e-6);
+        assertEquals(1, simulation.rigidCollisionAdvance().impactsApplied());
+    }
+
+    @Test
     void launcherStopsAtItsGlobalActiveProjectileLimit() {
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         SpaceShip ship = state.getFirstPlayer().spacecraft();
@@ -128,6 +156,15 @@ class StarterProjectileLauncherTest {
             momentum.y += body.getMass() * velocity.y;
         }
         return momentum;
+    }
+
+    private static PhysicalBody stationaryTarget(GameState state, double x, double mass) {
+        PhysicalBody target = new PhysicalBody(state.identification, mass);
+        target.setCollider(new Collider(new Circle(0.5)));
+        target.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 0));
+        target.setPosition(x, 0);
+        state.physics.bodies.add(target);
+        return target;
     }
 
     private static boolean hasBody(GameState state, com.angellight.spacegame.physics.PhysicalBody expected) {

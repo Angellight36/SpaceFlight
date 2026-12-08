@@ -5,13 +5,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.DoubleConsumer;
 import org.junit.jupiter.api.Test;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.StructuralIntegrity;
+import com.angellight.spacegame.physics.StructuralMaterial;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
+import com.angellight.spacegame.ship.Thruster;
 import com.angellight.spacegame.snapshot.ForceSampleSnapshot;
 import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotContext;
@@ -61,6 +65,51 @@ class GameSimulationTest {
             assertEquals(0.1, state.getSimulationSeconds());
             assertEquals(0, ship.physicalBody.getAccumulatedForceRef().y);
         }
+    }
+
+    @Test
+    void continuousFailureStopsPreparedThrustAtItsIntraSubdivisionFailureTime() {
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
+        SpaceShip ship = state.getPlayer(1).spacecraft();
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 500, 1e9, 1, 1e12, 1e15, 1e15, 10, 0.01, 0.02);
+        ship.physicalBody.setStructuralIntegrity(new StructuralIntegrity(material, 100));
+        GameSimulation simulation = new GameSimulation(state);
+
+        simulation.advance(0.5, 1, Map.of(1L, new SpaceShipIntent(1, 0)));
+
+        StructuralIntegrity integrity = ship.physicalBody.getStructuralIntegrity();
+        assertTrue(ship.isWreck());
+        assertTrue(integrity.failureSimulationSeconds() > 0);
+        assertTrue(integrity.failureSimulationSeconds() < 0.5);
+        double expectedVelocity = SpaceShip.MAX_THRUST_NEWTONS / ship.physicalBody.getMass() * integrity.failureSimulationSeconds();
+        assertEquals(expectedVelocity, ship.physicalBody.getVelocity().x, 1e-8);
+        assertEquals(0, ship.physicalBody.getAccumulatedForce().x, 0);
+
+        double wreckVelocity = ship.physicalBody.getVelocity().x;
+        simulation.advance(0.1, 1, Map.of(1L, new SpaceShipIntent(1, 0)));
+        assertEquals(wreckVelocity, ship.physicalBody.getVelocity().x, 0);
+    }
+
+    @Test
+    void rotatedPropulsionStressUsesConsistentMomentsAndWreckClearsOnlyPreparedThrust() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        SpaceShip ship = state.registerSpacecraft(new SpaceShip(state.identification, state.physics));
+        ship.physicalBody.setHeading(new Angle2D(Math.PI / 2));
+        ship.updateForces(new SpaceShipIntent(1, 0));
+        double expectedTorqueMagnitude = 0;
+        for (Thruster thruster : ship.getThrusters()) {
+            double force = thruster.throttle() * thruster.maximumThrust();
+            double localForceX = thruster.direction().x() * force;
+            double localForceY = thruster.direction().y() * force;
+            expectedTorqueMagnitude += Math.abs(thruster.mount().x() * localForceY - thruster.mount().y() * localForceX);
+        }
+        assertTrue(expectedTorqueMagnitude > 0);
+        assertEquals(expectedTorqueMagnitude, ship.getPreparedStructuralLoad().torqueMagnitudeNewtonMeters(), 1e-12);
+
+        ship.becomeWreck();
+        assertEquals(0, ship.physicalBody.getAccumulatedForce().x, 1e-12);
+        assertEquals(0, ship.physicalBody.getAccumulatedForce().y, 1e-12);
+        assertEquals(0, ship.physicalBody.getAccumulatedTorque(), 1e-12);
     }
 
     @Test

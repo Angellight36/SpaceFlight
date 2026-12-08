@@ -157,7 +157,7 @@ public final class GameState implements Identification, Storable<GameState> {
     /** Returns active simulated rounds. */
     public int projectileCount() { return registeredProjectiles.size(); }
 
-    /** Advances lifetime and removes expired projectiles at the completed physics interval boundary. */
+    /** Advances lifetime and removes expired projectiles at a completed solver segment boundary. */
     void advanceProjectiles(double seconds) {
         List<Projectile> expired = new ArrayList<>();
         for (Projectile projectile : projectiles) {

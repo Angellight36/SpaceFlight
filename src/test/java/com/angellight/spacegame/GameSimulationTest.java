@@ -92,6 +92,11 @@ class GameSimulationTest {
 
     @Test
     void rotatedPropulsionStressUsesConsistentMomentsAndWreckClearsOnlyPreparedThrust() {
+        double unrotatedStress = propulsionStressAtHeading(0);
+        double rotatedStress = propulsionStressAtHeading(Math.PI / 2);
+        assertTrue(unrotatedStress > 0);
+        assertEquals(unrotatedStress, rotatedStress, 1e-9, "Rigidly rotating the same prepared propulsion load must not change estimated stress");
+
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         SpaceShip ship = state.registerSpacecraft(new SpaceShip(state.identification, state.physics));
         ship.physicalBody.setHeading(new Angle2D(Math.PI / 2));
@@ -110,6 +115,16 @@ class GameSimulationTest {
         assertEquals(0, ship.physicalBody.getAccumulatedForce().x, 1e-12);
         assertEquals(0, ship.physicalBody.getAccumulatedForce().y, 1e-12);
         assertEquals(0, ship.physicalBody.getAccumulatedTorque(), 1e-12);
+    }
+
+    private static double propulsionStressAtHeading(double heading) {
+        GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
+        SpaceShip ship = state.getFirstPlayer().spacecraft();
+        ship.physicalBody.setHeading(new Angle2D(heading));
+        long playerId = state.getFirstPlayer().id();
+        SpaceShipIntent intent = new SpaceShipIntent(1, heading + 0.25);
+        new GameSimulation(state).advance(0.01, 1, Map.of(playerId, intent));
+        return ship.physicalBody.getStructuralIntegrity().previousContinuousStressPascals();
     }
 
     @Test

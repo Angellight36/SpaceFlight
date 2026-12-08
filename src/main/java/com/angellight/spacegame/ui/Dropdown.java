@@ -22,6 +22,7 @@ public final class Dropdown<T> extends Panel {
     private int visibleRows;
     private double scroll;
 
+    /** Creates a dropdown whose callbacks run when a choice is committed or its popup opens. */
     public Dropdown(Consumer<T> changed, Runnable opened) {
         this.changed = Objects.requireNonNull(changed, "changed");
         this.opened = Objects.requireNonNull(opened, "opened");
@@ -52,6 +53,7 @@ public final class Dropdown<T> extends Panel {
     /** Closes the popup without changing selection. */
     public void close() { open = false; }
 
+    /** Clears queued pointer actions and closes the popup when routing is cancelled. */
     @Override
     public void cancelPointerInput() {
         pending = null;
@@ -60,19 +62,24 @@ public final class Dropdown<T> extends Panel {
         close();
     }
 
+    /** Returns the number of choice rows that fit in the current popup. */
     private int rows() { return Math.min(choices.size(), visibleRows); }
 
+    /** Keeps the popup's scroll offset within the currently available choices. */
     private void clampScroll() { scroll = Math.max(0, Math.min(choices.size() - rows(), scroll)); }
 
+    /** Tests a screen position against the open popup's visible rows. */
     private boolean hitPopup(double x, double y) {
         return open && x >= x() && x < x() + width() && y >= popupY && y < popupY + rows() * ROW_HEIGHT;
     }
 
+    /** Includes both the closed control and any open popup in screen-space hit testing. */
     @Override
     public boolean hitScreen(double x, double y) {
         return super.hitScreen(x, y) || hitPopup(x, y);
     }
 
+    /** Queues a popup choice or an open/close action for the post-input update. */
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
         if (button != MouseButton.PRIMARY) {
@@ -85,6 +92,7 @@ public final class Dropdown<T> extends Panel {
         }
     }
 
+    /** Scrolls the open choice list while keeping its offset within bounds. */
     @Override
     public void mouseScrolled(MousePosition position, double rotation) {
         if (!open) {
@@ -94,6 +102,7 @@ public final class Dropdown<T> extends Panel {
         clampScroll();
     }
 
+    /** Applies queued input and invokes the corresponding open or selection callback. */
     @Override
     public void update() {
         if (togglePending) {
@@ -114,6 +123,7 @@ public final class Dropdown<T> extends Panel {
         }
     }
 
+    /** Draws the selected value and, when open, the visible choice rows. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         paintBox(graphics, x(), y(), width(), height(), new Color(38, 47, 63));

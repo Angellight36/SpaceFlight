@@ -8,6 +8,7 @@ public final class SystemBodyFactory {
     private final StarSystem starSystem;
     private final IDGenerator identification;
 
+    /** Binds preset builders to a system sharing the supplied identity generator. */
     SystemBodyFactory(IDGenerator identification, StarSystem starSystem) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.starSystem = Objects.requireNonNull(starSystem, "starSystem cannot be null");
@@ -16,18 +17,22 @@ public final class SystemBodyFactory {
         }
     }
 
+    /** Creates a star preset configured to spawn into this system. */
     public BodyFactory star() {
         return BodyFactory.star(identification).setSpawnDestination(starSystem);
     }
 
+    /** Creates a planet preset configured to spawn into this system. */
     public BodyFactory planet() {
         return BodyFactory.planet(identification).setSpawnDestination(starSystem);
     }
 
+    /** Creates an asteroid preset configured to spawn into this system. */
     public BodyFactory asteroid() {
         return BodyFactory.asteroid(identification).setSpawnDestination(starSystem);
     }
 
+    /** Creates a moon preset configured to spawn into this system. */
     public BodyFactory moon() {
         return BodyFactory.moon(identification).setSpawnDestination(starSystem);
     }

@@ -22,14 +22,17 @@ public record EntitySnapshot(EntityIdentity identity, SnapshotContext context, M
         }
     }
 
+    /** Returns the immutable component for a type when this entity has one. */
     public <T extends SnapshotComponent> Optional<T> component(Class<T> type) {
         return Optional.ofNullable(type.cast(components.get(type)));
     }
 
+    /** Returns the required physical state captured for this entity. */
     public PhysicsSnapshot physics() {
         return component(PhysicsSnapshot.class).orElseThrow();
     }
 
+    /** Returns the orbit relative to the nearest celestial surface, if one is available. */
     public Optional<OrbitSnapshot> nearestOrbit() {
         return orbits.isEmpty() ? Optional.empty() : Optional.of(orbits.get(0));
     }

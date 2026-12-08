@@ -201,6 +201,7 @@ public final class SaveLoadPanel extends Panel {
 
     private record PendingOperation(String filename, boolean load, CompletableFuture<Void> result) { }
 
+    /** Returns the current save/load status text for local inspection. */
     String getStatus() {
         return status.getText();
     }

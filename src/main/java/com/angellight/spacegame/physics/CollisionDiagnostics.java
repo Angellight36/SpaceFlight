@@ -19,18 +19,22 @@ final class CollisionDiagnostics {
     private final Map<Long, Transfer> transfers = new HashMap<>();
     private int forcePass;
 
+    /** Clears transient contact samples for a new update while retaining last failure and transfer reports. */
     void beginUpdate() {
         samples.clear();
         forcePass = 0;
     }
 
+    /** Starts a new force sample so stale forces are omitted from the latest capture. */
     void beginForcePass() { forcePass++; }
 
+    /** Retains a material failure and marks its contact pair as measured. */
     void recordFailure(Geometry geometry, MaterialFailure failure) {
         failures.put(failure.bodyId(), failure);
         sample(geometry).hasFailure = true;
     }
 
+    /** Records the latest pair force and adds material and friction energy losses. */
     void recordForce(Geometry geometry, double x, double y, double dampingLoss, double frictionLoss) {
         Sample sample = sample(geometry);
         sample.forcePass = forcePass;
@@ -40,12 +44,14 @@ final class CollisionDiagnostics {
         sample.frictionLoss += frictionLoss;
     }
 
+    /** Adds friction energy loss to the pair's current diagnostic sample. */
     void recordFrictionDissipation(Geometry geometry, double frictionLoss) {
         Sample sample = sample(geometry);
         sample.forcePass = forcePass;
         sample.frictionLoss += frictionLoss;
     }
 
+    /** Records a rigid impulse and its losses for both bodies in the contact pair. */
     void recordImpulse(Geometry geometry, double x, double y, double normalLoss, double frictionLoss) {
         Sample sample = sample(geometry);
         sample.hasImpulse = true;

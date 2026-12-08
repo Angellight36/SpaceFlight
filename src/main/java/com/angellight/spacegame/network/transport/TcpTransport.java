@@ -96,6 +96,7 @@ public final class TcpTransport extends QueuedTransport {
         }
     }
 
+    /** Closes the listening socket, when this endpoint owns one. */
     @Override
     void closeListener() {
         if (listener != null) {

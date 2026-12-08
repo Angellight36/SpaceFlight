@@ -24,14 +24,16 @@ abstract class QueuedTransport implements Transport {
     private int peakIncoming;
     boolean closed;
 
+    /** Creates an endpoint using the supplied lock for its peer and lifecycle state. */
     QueuedTransport(TransportOptions options, Object lock) {
         this.options = Objects.requireNonNull(options, "options");
         this.lock = lock;
     }
 
-    // Connection creation holds the endpoint lock until the link is ready.
+    /** Allocates an endpoint-local connection ID; connection creation must hold the endpoint lock. */
     final long nextConnectionId() { return nextId++; }
 
+    /** Registers a prepared peer and queues its connected event while the endpoint lock is held. */
     final void attach(long id, Link link) {
         peers.put(id, link);
         addEvent(new TransportEvent.Connected(id));
@@ -45,7 +47,7 @@ abstract class QueuedTransport implements Transport {
         }
     }
 
-    // The caller holds the endpoint lock and has validated the payload.
+    /** Queues an already validated payload for one peer; the caller holds the endpoint lock. */
     final boolean enqueue(long connectionId, String payload, byte[] encoded) {
         Link link = peers.get(connectionId);
         if (link == null) {
@@ -93,6 +95,7 @@ abstract class QueuedTransport implements Transport {
         }
     }
 
+    /** Queues a received payload only while its connection is still registered. */
     final void receive(long id, String payload, int length) {
         long receivedNanos = System.nanoTime();
         synchronized (lock) {
@@ -110,11 +113,13 @@ abstract class QueuedTransport implements Transport {
         addEvent(message);
     }
 
+    /** Appends a lifecycle or message event and updates the observed incoming-queue peak. */
     final void addEvent(TransportEvent event) {
         events.add(event);
         peakIncoming = Math.max(peakIncoming, events.size());
     }
 
+    /** Adds payload and framing bytes to the transport's sent-byte counter. */
     final void countSent(int length) { sentBytes.addAndGet(PacketFraming.framedBytes(length)); }
 
     @Override
@@ -150,6 +155,7 @@ abstract class QueuedTransport implements Transport {
     @Override
     public final boolean disconnect(long connectionId) { return disconnect(connectionId, "Disconnected locally"); }
 
+    /** Removes and closes a peer once, then queues a disconnection event with the supplied reason. */
     final boolean disconnect(long id, String reason) {
         synchronized (lock) {
             Link link = peers.remove(id);
@@ -174,17 +180,23 @@ abstract class QueuedTransport implements Transport {
         }
     }
 
+    /** Lets a listening implementation close its accept socket during endpoint shutdown. */
     void closeListener() { }
 
+    /** Logs a packet only when transport packet logging is enabled. */
     private void log(String direction, long id, String payload) {
         if (options.logPackets()) {
             LOGGER.log(System.Logger.Level.INFO, direction + " connection " + id + ": " + payload);
         }
     }
 
+    /** Per-peer queue and lifecycle operations implemented by TCP and in-process links. */
     interface Link {
+        /** Queues a reliable payload in order, returning false when it cannot be accepted. */
         boolean enqueue(String text, byte[] encoded);
+        /** Offers a replaceable snapshot, returning true if it displaced an unsent snapshot. */
         boolean replaceLatest(String text, byte[] encoded);
+        /** Releases this peer's resources and prevents further delivery. */
         void close();
 
         /** In-process links have no separate writer queue or socket. */

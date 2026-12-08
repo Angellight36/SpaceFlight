@@ -33,11 +33,13 @@ public class Collider implements Storable<Collider> {
         this(geometry, 0.6, 0.4);
     }
 
+    /** Creates a collider with the supplied local shape and dimensionless friction coefficients. */
     public Collider(Geometry geometry, double staticFriction, double kineticFriction) {
         setGeometry(geometry);
         setFriction(staticFriction, kineticFriction);
     }
 
+    /** Returns the undeformed collision shape in collider-local coordinates. */
     public final Geometry getGeometry() { return geometry; }
 
     /** Replaces the immutable shape and invalidates prior contact cuts. */
@@ -76,6 +78,7 @@ public class Collider implements Storable<Collider> {
         clearContactPlanes();
     }
 
+    /** Rejects compression limits that could remove the shape's entire interior core. */
     private static void requireCore(Geometry geometry, CollisionMaterial material) {
         if (material.maxCompression() == 0) {
             return;
@@ -118,10 +121,13 @@ public class Collider implements Storable<Collider> {
         return EffectiveGeometry.contains(geometry, contactPlanes, failed, x, y);
     }
 
+    /** Clears derived compression cuts before the solver rebuilds current contact geometry. */
     void clearContactPlanes() { contactPlanes.clear(); }
 
+    /** Adds a contact's local deformation plane to this collider's effective shape. */
     void addContactPlane(ContactPlane plane) { contactPlanes.add(plane); }
 
+    /** Assigns the owning body, rejecting simultaneous ownership by another body. */
     void attach(PhysicalBody body) {
         if (owner != null && owner != body) {
             throw new IllegalArgumentException("A collision surface can belong to only one physical body");
@@ -129,11 +135,13 @@ public class Collider implements Storable<Collider> {
         owner = body;
     }
 
+    /** Releases ownership and removes cuts derived from the old body's contacts. */
     void detach() {
         owner = null;
         clearContactPlanes();
     }
 
+    /** Marks the surface failed and discards its contact cuts. */
     void fail() {
         failed = true;
         clearContactPlanes();
@@ -182,8 +190,10 @@ public class Collider implements Storable<Collider> {
         }
     }
 
+    /** Returns the dimensionless static friction coefficient. */
     public final double getStaticFriction() { return staticFriction; }
 
+    /** Returns the dimensionless kinetic friction coefficient. */
     public final double getKineticFriction() { return kineticFriction; }
 
     /** Sets dimensionless coefficients atomically; both are finite and {@code 0 <= kinetic <= static}. */

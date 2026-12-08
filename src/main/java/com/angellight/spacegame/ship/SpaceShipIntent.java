@@ -9,6 +9,10 @@ public record SpaceShipIntent(double power, double desiredHeadingRadians, double
         this(power, desiredHeadingRadians, 0);
     }
 
+    /**
+     * Validates power and finite angular values, normalizes heading to the signed turn,
+     * and clears heading data for zero power. Heading is in radians and reference angular velocity is in radians per second.
+     */
     public SpaceShipIntent {
         if (!Double.isFinite(power) || power < 0 || power > 1) {
             throw new IllegalArgumentException("Forward power must be between zero and one");

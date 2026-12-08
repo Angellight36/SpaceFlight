@@ -129,6 +129,7 @@ public final class GameState implements Identification, Storable<GameState> {
         return player;
     }
 
+    /** Finds a player by state-local control key, or throws if the key is not registered. */
     public Player getPlayer(long id) {
         for (Player player : players)
             if (player.id() == id) {
@@ -225,10 +226,12 @@ public final class GameState implements Identification, Storable<GameState> {
         return registeredPlayers.get(0);
     }
 
+    /** Returns the authoritative elapsed simulation time in seconds. */
     public double getSimulationSeconds() {
         return simulationSeconds;
     }
 
+    /** Returns the environment used to initialize this state. */
     public SimulationEnvironment getEnvironment() {
         return environment;
     }
@@ -238,7 +241,7 @@ public final class GameState implements Identification, Storable<GameState> {
         return id;
     }
 
-    // Only simulation completion advances the clock; restoring time belongs to construction.
+    /** Records the time of a completed physics step; restoration sets the clock during construction. */
     void completePhysicsStep(double simulationSeconds) {
         this.simulationSeconds = simulationSeconds;
     }
@@ -262,10 +265,12 @@ public final class GameState implements Identification, Storable<GameState> {
             this.persistentID = persistentID;
         }
 
+        /** Returns the state-local player control key, which is distinct from the persistent object ID. */
         public long id() {
             return id;
         }
 
+        /** Returns the currently assigned spacecraft; respawning may replace this reference. */
         public SpaceShip spacecraft() {
             return spacecraft;
         }

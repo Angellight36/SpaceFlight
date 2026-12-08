@@ -13,6 +13,10 @@ final class RadialContactMotion {
     private final double slow;
     private final double fast;
 
+    /**
+     * Initializes one linear contact branch from compression and closing speed, a constant free
+     * acceleration, inverse effective mass, spring stiffness, preload and damping.
+     */
     RadialContactMotion(double compression, double speed, double freeAcceleration, double inverseMass, double stiffness, double preload, double damping) {
         start = compression;
         this.speed = speed;
@@ -33,6 +37,7 @@ final class RadialContactMotion {
         }
     }
 
+    /** Returns compression and closing speed after {@code t} seconds without changing the initial state. */
     State at(double t) {
         if (t == 0) {
             return new State(start, speed);
@@ -121,9 +126,11 @@ final class RadialContactMotion {
         return (lo + hi) * 0.5;
     }
 
+    /** Evaluates the time derivative of a weighted compression-and-speed observable. */
     private double derivative(State state, double p, double v) {
         return p * state.speed() + v * (free - omega2 * state.compression() - 2 * decay * state.speed());
     }
 
+    /** Compression in meters and its signed rate in meters per second at a sampled time. */
     record State(double compression, double speed) { }
 }

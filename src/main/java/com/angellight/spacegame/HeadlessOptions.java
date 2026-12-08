@@ -27,6 +27,7 @@ record HeadlessOptions(int updatesPerSecond, int substeps, double diagnosticsPer
         --help                       Show this message
         """;
 
+    /** Parses and validates command-line options, applying defaults and rejecting duplicates or unknown names. */
     static HeadlessOptions parse(String[] arguments) {
 
         Map<String, String> values = new LinkedHashMap<>();

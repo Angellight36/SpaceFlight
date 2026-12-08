@@ -52,7 +52,9 @@ public final class CollisionSolver {
     }
 
     /** Receives failures after their containing physics interval has committed. */
-    public void setFailureHandler(Consumer<MaterialFailure> handler) { failureHandler = handler; }
+    public void setFailureHandler(Consumer<MaterialFailure> handler) {
+        failureHandler = handler;
+    }
 
     /** Keeps a failed spacecraft surface active because its failure handler converts it into a wreck. */
     public void preserveSurfaceAfterFailure(PhysicalBody body) {
@@ -84,28 +86,41 @@ public final class CollisionSolver {
      * include rejected RK stages; contact begins/separations count accepted states.
      * Sweep limits are conservative-search continuations, not missed collisions.
      */
-    public record Work(long trajectoryChecks, long events, long analyticalSegments, long numericalSegments, long rejectedSegments, long forceEvaluations, long sweepLimitHits, long constraintIterations, long frictionIterations, long staticFrictionTrials, long kineticFrictionTrials, long frictionTransitions, long contactBegins, long separations) { }
+    public record Work(long trajectoryChecks, long events, long analyticalSegments, long numericalSegments, long rejectedSegments, long forceEvaluations, long sweepLimitHits, long constraintIterations, long frictionIterations, long staticFrictionTrials, long kineticFrictionTrials, long frictionTransitions, long contactBegins, long separations) {
+    }
 
-    void forceEvaluation() { forceEvaluations++; }
-    void sweepLimit() { sweepLimitHits++; }
-    void constraintIteration() { constraintIterations++; }
-    void frictionIteration() { frictionIterations++; }
+    /** Counts one contact-force evaluation, including rejected numerical trials. */
+    void forceEvaluation() {
+        forceEvaluations++;
+    }
+    /** Counts a conservative sweep search that reached its iteration limit. */
+    void sweepLimit() {
+        sweepLimitHits++;
+    }
+    /** Counts one coupled rigid-contact constraint iteration. */
+    void constraintIteration() {
+        constraintIterations++;
+    }
+    /** Counts one relaxation iteration for simultaneous contact friction. */
+    void frictionIteration() {
+        frictionIterations++;
+    }
+    /** Counts a trial's friction mode and any proposed transition. */
     void frictionTrial(boolean sliding, boolean changed) {
         if (sliding) {
             kineticFrictionTrials++;
-        }
-        else {
+        } else {
             staticFrictionTrials++;
         }
         if (changed) {
             frictionTransitions++;
         }
     }
+    /** Counts an accepted transition into contact or separation. */
     void contactChanged(boolean touching) {
         if (touching) {
             contactBegins++;
-        }
-        else {
+        } else {
             separations++;
         }
     }
@@ -205,8 +220,7 @@ public final class CollisionSolver {
                 }
                 if (a.getID() > b.getID()) {
                     addCurrentGeometry(active, b, a);
-                }
-                else {
+                } else {
                     addCurrentGeometry(active, a, b);
                 }
             }
@@ -276,15 +290,18 @@ public final class CollisionSolver {
         return false;
     }
 
+    /** Returns whether the body has an active collider eligible for contact. */
     static boolean participates(PhysicalBody body) {
         Collider collider = body.getCollider();
         return collider != null && !collider.isFailed();
     }
 
+    /** Excludes pending failures from this trial unless the body retains a wreck surface. */
     boolean participatesInCurrentInterval(PhysicalBody body) {
         return participates(body) && (!pendingFailureBodies.contains(body) || wreckBodies.contains(body));
     }
 
+    /** Calculates contact tolerance in meters from the bodies' coordinate precision. */
     static double tolerance(PhysicalBody a, PhysicalBody b) {
         var p = a.getPosition();
         var q = b.getPosition();
@@ -292,6 +309,7 @@ public final class CollisionSolver {
         return Math.max(1e-9, 2 * Math.max(coordinate, Math.ulp(radius(a, b))));
     }
 
+    /** Returns combined conservative collider radii, including center-of-mass offsets. */
     static double radius(PhysicalBody a, PhysicalBody b) {
         var ca = a.getCenterOfMass();
         var cb = b.getCenterOfMass();
@@ -302,6 +320,7 @@ public final class CollisionSolver {
         return sum;
     }
 
+    /** Returns A's stiffness-weighted share of compression before either material reaches its limit. */
     static double shareOfA(CollisionMaterial a, CollisionMaterial b) {
         if (a.maxCompression() == 0) {
             return 0;
@@ -315,17 +334,20 @@ public final class CollisionSolver {
         return kb / (ka + kb);
     }
 
+    /** Allocates overlap depth to A while respecting both materials' maximum compression. */
     static double compressionA(CollisionMaterial a, CollisionMaterial b, double depth) {
         double total = Math.max(0, Math.min(depth, a.maxCompression() + b.maxCompression()));
         return Math.max(total - b.maxCompression(), Math.min(total * shareOfA(a, b), a.maxCompression()));
     }
 
+    /** Returns elastic energy in joules stored by both compressed materials. */
     static double elastic(CollisionMaterial a, CollisionMaterial b, double depth) {
         double x = compressionA(a, b, depth);
         double y = Math.max(0, Math.min(depth, a.maxCompression() + b.maxCompression())) - x;
         return 0.5 * a.stiffness() * x * x + 0.5 * b.stiffness() * y * y;
     }
 
+    /** Builds centered-circle diagnostic geometry from a world normal and overlap depth. */
     static CollisionDiagnostics.Geometry geometry(PhysicalBody a, PhysicalBody b, double nx, double ny, double depth) {
         Collider ca = a.getCollider();
         Collider cb = b.getCollider();
@@ -334,6 +356,7 @@ public final class CollisionSolver {
         return new CollisionDiagnostics.Geometry(new CollisionDiagnostics.Pair(a.getID(), b.getID()), nx, ny, ax, bx, nx * (ca.getRadius() - ax), ny * (ca.getRadius() - ax), -nx * (cb.getRadius() - bx), -ny * (cb.getRadius() - bx));
     }
 
+    /** Queues material failure for commit after the collision interval succeeds. */
     void fail(PhysicalBody body, PhysicalBody other, double demand, double available, CollisionDiagnostics.Geometry geometry) {
         if (body.getCollider().isFailed() || !pendingFailureBodies.add(body)) {
             return;
@@ -343,12 +366,16 @@ public final class CollisionSolver {
         pendingFailures.add(new PendingFailure(body, other, Math.max(demand, available), available, geometry));
     }
 
+    /** Returns the pending trial material or the body's current collider material. */
     CollisionMaterial materialFor(PhysicalBody body) {
         CollisionMaterial pending = pendingFailureMaterials.get(body);
         return pending == null ? body.getCollider().getMaterial() : pending;
     }
 
-    boolean failurePending(PhysicalBody body) { return pendingFailureBodies.contains(body); }
+    /** Returns whether this body has a material failure awaiting interval commit. */
+    boolean failurePending(PhysicalBody body) {
+        return pendingFailureBodies.contains(body);
+    }
 
     /** Starts a pending material-failure batch that is committed only after a solver interval succeeds. */
     private void beginFailureTransaction() {
@@ -384,35 +411,57 @@ public final class CollisionSolver {
         }
     }
 
-    boolean observing() { return diagnostics != null; }
+    /** Returns whether contact diagnostics are enabled for the current update. */
+    boolean observing() {
+        return diagnostics != null;
+    }
 
+    /** Records a sampled force and its dissipation when diagnostic observation is enabled. */
     void force(CollisionDiagnostics.Geometry geometry, double fx, double fy, double materialLoss, double frictionLoss) {
         if (diagnostics != null) {
             diagnostics.recordForce(geometry, fx, fy, materialLoss, frictionLoss);
         }
     }
 
+    /** Records friction energy dissipated by an accepted contact operation. */
     void frictionDissipation(CollisionDiagnostics.Geometry geometry, double energy) {
         if (diagnostics != null) {
             diagnostics.recordFrictionDissipation(geometry, energy);
         }
     }
 
+    /** Records a contact impulse and its associated energy losses. */
     void impulse(CollisionDiagnostics.Geometry geometry, double x, double y, double normalLoss, double frictionLoss) {
         if (diagnostics != null) {
             diagnostics.recordImpulse(geometry, x, y, normalLoss, frictionLoss);
         }
     }
 
-    void checked() { trajectoryChecks++; }
-    void event() { events++; }
-    void analytical() { analyticalSegments++; }
-    void numerical() { numericalSegments++; }
-    void rejected() { rejectedSegments++; }
+    /** Counts a candidate trajectory or pair check. */
+    void checked() {
+        trajectoryChecks++;
+    }
+    /** Counts a detected collision event. */
+    void event() {
+        events++;
+    }
+    /** Counts an accepted analytic contact segment. */
+    void analytical() {
+        analyticalSegments++;
+    }
+    /** Counts an accepted numerical contact segment. */
+    void numerical() {
+        numericalSegments++;
+    }
+    /** Counts a rejected numerical trial segment. */
+    void rejected() {
+        rejectedSegments++;
+    }
 
     /** Removes the previous interval's contact planes before rebuilding effective geometry. */
     private void clearGeometry() {
-        for (Collider collider : compressed) collider.clearContactPlanes();
+        for (Collider collider : compressed)
+            collider.clearContactPlanes();
         compressed.clear();
     }
 
@@ -444,7 +493,8 @@ public final class CollisionSolver {
         }
     }
 
-    private record PendingFailure(PhysicalBody body, PhysicalBody other, double demand, double available, CollisionDiagnostics.Geometry geometry) { }
+    private record PendingFailure(PhysicalBody body, PhysicalBody other, double demand, double available, CollisionDiagnostics.Geometry geometry) {
+    }
 
     /** Stores one contact's compression plane in the collider's local undeformed axes. */
     private void addPlane(PhysicalBody body, double nx, double ny, double depth) {

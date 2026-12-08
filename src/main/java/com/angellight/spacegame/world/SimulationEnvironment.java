@@ -23,7 +23,7 @@ public enum SimulationEnvironment {
         return initialScale;
     }
 
-    /** No arguments preserves the solar system; modes use --environment=<environment-name>. */
+    /** No arguments preserves the solar system; modes use {@code --environment=<environment-name>}. */
     public static SimulationEnvironment fromArguments(String[] arguments) {
         if (arguments.length == 0) {
             return SOLAR_SYSTEM;

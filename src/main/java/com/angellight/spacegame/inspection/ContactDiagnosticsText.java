@@ -12,6 +12,7 @@ import com.angellight.spacegame.snapshot.EntitySnapshot;
 final class ContactDiagnosticsText {
     private ContactDiagnosticsText() { }
 
+    /** Formats the selected entity's collision snapshot, including failure and contact data when present. */
     static String format(EntitySnapshot entity) {
         CollisionSnapshot collider = entity.component(CollisionSnapshot.class).orElse(null);
         if (collider == null) {

@@ -10,8 +10,10 @@ final class TcpOutbox {
     private int peak;
     private boolean closed;
 
+    /** Creates a queue with the given maximum number of reliable frames. */
     TcpOutbox(int capacity) { this.capacity = capacity; }
 
+    /** Offers one reliable frame with its enqueue timestamp, rejecting a full or closed queue. */
     synchronized boolean offer(byte[] encoded, long now) {
         if (closed || reliable.size() >= capacity) {
             return false;
@@ -32,6 +34,7 @@ final class TcpOutbox {
         return superseded;
     }
 
+    /** Updates peak queue depth and wakes the waiting writer after an accepted offer. */
     private void noteOffer() {
         peak = Math.max(peak, size());
         notify();
@@ -51,11 +54,15 @@ final class TcpOutbox {
         return frame;
     }
 
+    /** Returns the current number of reliable frames plus any pending snapshot. */
     synchronized int depth() { return size(); }
+    /** Returns the highest observed queue depth for this connection. */
     synchronized int peak() { return peak; }
 
+    /** Counts queued reliable frames and the optional replaceable snapshot. Caller holds the lock. */
     private int size() { return reliable.size() + (latest == null ? 0 : 1); }
 
+    /** Discards pending frames, closes the queue, and wakes any waiting writer. */
     synchronized void close() {
         closed = true;
         latest = null;

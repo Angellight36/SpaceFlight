@@ -37,6 +37,7 @@ public class ActionButton extends Button {
         this.visible = visible;
     }
 
+    /** Moves both the interaction rectangle and caption together. */
     @Override
     public void setPosition(double x, double y) {
         super.setPosition(x, y);
@@ -44,6 +45,7 @@ public class ActionButton extends Button {
         this.y = y;
     }
 
+    /** Resizes both the interaction rectangle and caption area. */
     @Override
     public void setSize(double width, double height) {
         super.setSize(width, height);
@@ -51,15 +53,19 @@ public class ActionButton extends Button {
         this.height = height;
     }
 
+    /** Tests the screen-space area only while the button is visible. */
     @Override public boolean hitScreen(double x, double y) { return visible && super.hitScreen(x, y); }
+    /** Tests the world-space area only while the button is visible. */
     @Override public boolean hitWorld(double x, double y) { return visible && super.hitWorld(x, y); }
 
+    /** Records a captured press for processing after mouse routing. */
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
         super.mousePressed(button, position);
         pendingPress = true;
     }
 
+    /** Runs the action once if the queued press is still active and visible. */
     @Override
     public void update() {
         boolean pressed = pendingPress;
@@ -69,6 +75,7 @@ public class ActionButton extends Button {
         }
     }
 
+    /** Discards an action queued before pointer input was cancelled. */
     @Override
     public void cancelPointerInput() {
         pendingPress = false;
@@ -77,6 +84,7 @@ public class ActionButton extends Button {
     /** Handles a new press after input routing is complete. */
     protected void activate() { action.run(); }
 
+    /** Draws the visible button and caption in screen space. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         if (!visible || !screenSpace) {
@@ -86,6 +94,7 @@ public class ActionButton extends Button {
         Label.drawIn(graphics, caption, x, y, this.width, this.height);
     }
 
+    /** Draws the visible world-space button and a screen-scaled, upright caption. */
     @Override
     public void drawWorld(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         if (!visible || screenSpace) {

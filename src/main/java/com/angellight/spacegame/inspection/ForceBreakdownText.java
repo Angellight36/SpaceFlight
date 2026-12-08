@@ -11,6 +11,7 @@ final class ForceBreakdownText {
     private ForceBreakdownText() {
     }
 
+    /** Formats a frozen force breakdown with its sample phase, reference, and per-source contributions. */
     static String format(ForceBreakdownSnapshot data) {
         StringBuilder text = new StringBuilder();
         text.append(data.observed().name()).append(" relative to ").append(data.reference().isPresent() ? data.reference().orElseThrow().name() : "Universe").append('\n');

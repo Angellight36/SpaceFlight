@@ -42,6 +42,7 @@ public final class Camera {
         updateTracking();
     }
 
+    /** Returns the current immutable pixels-per-world-unit scale, including zoom. */
     public WorldScale getWorldScale() {
         return worldScale;
     }
@@ -60,11 +61,13 @@ public final class Camera {
         return followBounds;
     }
 
+    /** Returns the current camera center's universe X coordinate in world units. */
     public double getX() {
         updateTracking();
         return x;
     }
 
+    /** Returns the current camera center's universe Y coordinate in world units. */
     public double getY() {
         updateTracking();
         return y;
@@ -76,6 +79,7 @@ public final class Camera {
         return following ? selectedTarget : null;
     }
 
+    /** Returns whether a currently registered visual is being followed. */
     public boolean isFollowing() {
         return getFollowTarget() != null;
     }

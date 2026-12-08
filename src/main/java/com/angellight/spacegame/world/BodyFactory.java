@@ -33,14 +33,17 @@ public final class BodyFactory {
         return new SystemBodyFactory(identification, starSystem);
     }
 
+    /** Creates a standalone star builder with the starter mass and radius presets. */
     public static BodyFactory star(IDGenerator identification) {
         return new BodyFactory(identification, CelestialBody.Kind.STAR, 1000, 10);
     }
 
+    /** Creates a standalone planet builder with the starter mass and radius presets. */
     public static BodyFactory planet(IDGenerator identification) {
         return new BodyFactory(identification, CelestialBody.Kind.PLANET, 10, 1);
     }
 
+    /** Creates a standalone asteroid builder with the starter mass and radius presets. */
     public static BodyFactory asteroid(IDGenerator identification) {
         return new BodyFactory(identification, CelestialBody.Kind.ASTEROID, 0.01, 0.05);
     }

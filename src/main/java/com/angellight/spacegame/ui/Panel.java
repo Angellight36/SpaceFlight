@@ -13,16 +13,22 @@ public class Panel implements InteractiveUIComponent {
         bounds.setRect(x, y, Math.max(0, width), Math.max(0, height));
     }
 
+    /** Returns the panel's left edge in viewport pixels. */
     protected final double x() { return bounds.x; }
+    /** Returns the panel's top edge in viewport pixels. */
     protected final double y() { return bounds.y; }
+    /** Returns the panel's width in viewport pixels. */
     protected final double width() { return bounds.width; }
+    /** Returns the panel's height in viewport pixels. */
     protected final double height() { return bounds.height; }
 
+    /** Tests whether a screen position is inside the panel's interactive background. */
     @Override public boolean hitScreen(double x, double y) { return bounds.contains(x, y); }
 
     /** Unhandled wheel input over the panel belongs to the panel. */
     @Override public boolean acceptsWheel() { return true; }
 
+    /** Draws the panel's standard background in screen coordinates. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         paintBox(graphics, x(), y(), width(), height(), new Color(14, 18, 27));

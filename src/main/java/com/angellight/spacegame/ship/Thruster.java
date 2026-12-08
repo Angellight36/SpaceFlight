@@ -12,6 +12,7 @@ public final class Thruster {
     private final double maximumThrust;
     private double throttle;
 
+    /** Creates a fixed local mount and normalizes its direction; maximum thrust is in newtons. */
     public Thruster(Point mount, Point direction, double maximumThrust) {
         this.mount = Objects.requireNonNull(mount, "mount");
         Objects.requireNonNull(direction, "direction");
@@ -26,9 +27,13 @@ public final class Thruster {
         this.maximumThrust = maximumThrust;
     }
 
+    /** Returns the fixed local mounting offset from the center of mass, in meters. */
     public Point mount() { return mount; }
+    /** Returns the normalized thrust direction in local ship axes. */
     public Point direction() { return direction; }
+    /** Returns this thruster's force limit in newtons. */
     public double maximumThrust() { return maximumThrust; }
+    /** Returns the current commanded fraction of maximum thrust, from zero to one. */
     public double throttle() { return throttle; }
 
     /** Selects a fraction of the rated force without changing the mount or direction. */

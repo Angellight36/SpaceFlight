@@ -33,6 +33,7 @@ public final class OrbitalSystem implements OrbitalBody {
         }
     }
 
+    /** Returns the sum of member inertial masses in kilograms, rejecting invalid or overflowing totals. */
     @Override
     public double getMass() {
         double mass = 0;
@@ -62,6 +63,7 @@ public final class OrbitalSystem implements OrbitalBody {
         return mass;
     }
 
+    /** Returns the members' inertial-mass-weighted center of mass in meters. */
     @Override
     public Vec2 getPosition() {
         double mass = getMass();
@@ -76,6 +78,7 @@ public final class OrbitalSystem implements OrbitalBody {
         return new Vec2(x, y);
     }
 
+    /** Returns the members' inertial-mass-weighted average velocity in meters per second. */
     @Override
     public Vec2 getVelocity() {
         double mass = getMass();
@@ -99,6 +102,7 @@ public final class OrbitalSystem implements OrbitalBody {
         }
     }
 
+    /** Traverses nested systems and rejects duplicate leaf bodies by object identity. */
     private static void requireDistinctBodies(OrbitalBody member, Set<OrbitalBody> seen) {
         if (member instanceof OrbitalSystem system) {
             for (OrbitalBody child : system.members) {

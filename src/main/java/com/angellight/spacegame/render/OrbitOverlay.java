@@ -33,14 +33,17 @@ public final class OrbitOverlay implements UIComponent {
     private boolean visible = true;
     private boolean detailLimited;
 
+    /** Creates an overlay that reads the current immutable inspection observation. */
     public OrbitOverlay(Supplier<EntitySnapshot> source) {
         this.source = Objects.requireNonNull(source, "source");
     }
 
+    /** Returns whether orbit rendering is enabled. */
     public boolean isVisible() {
         return visible;
     }
 
+    /** Switches orbit overlay visibility. */
     public void toggle() {
         visible = !visible;
     }
@@ -78,6 +81,7 @@ public final class OrbitOverlay implements UIComponent {
         }
     }
 
+    /** Draws visible periapsis and apoapsis markers and their altitude labels when available. */
     @Override
     public void drawWorldAnnotations(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         OrbitSnapshot orbit = getOrbit();

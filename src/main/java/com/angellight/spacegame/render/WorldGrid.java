@@ -17,14 +17,17 @@ public final class WorldGrid implements UIComponent {
     private static final Color MAJOR_COLOR = new Color(210, 220, 235, 90);
     private boolean visible = true;
 
+    /** Returns whether the world-anchored grid is currently displayed. */
     public boolean isVisible() {
         return visible;
     }
 
+    /** Enables or disables grid rendering. */
     public void setVisible(boolean visible) {
         this.visible = visible;
     }
 
+    /** Switches grid visibility. */
     public void toggle() {
         visible = !visible;
     }
@@ -66,6 +69,7 @@ public final class WorldGrid implements UIComponent {
         return spacing;
     }
 
+    /** Draws one axis family within the clip using world-aligned line indices and camera-relative coordinates. */
     private void drawLines(Graphics2D graphics, Rectangle2D bounds, double cameraCoordinate, double spacing, boolean vertical) {
         double minimum = vertical ? bounds.getMinX() : bounds.getMinY();
         double maximum = vertical ? bounds.getMaxX() : bounds.getMaxY();

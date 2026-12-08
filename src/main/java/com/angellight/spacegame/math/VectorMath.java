@@ -38,10 +38,12 @@ public final class VectorMath {
         return first.x * second.x + first.y * second.y;
     }
 
+    /** Returns the Euclidean magnitude without changing the vector. */
     public static double length(Vec2 vector) {
         return Math.hypot(vector.x, vector.y);
     }
 
+    /** Returns the Euclidean distance between two points represented by vectors. */
     public static double distance(Vec2 first, Vec2 second) {
         return Math.hypot(first.x - second.x, first.y - second.y);
     }

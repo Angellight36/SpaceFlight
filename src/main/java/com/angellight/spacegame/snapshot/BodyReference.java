@@ -8,6 +8,7 @@ public record BodyReference(EntityIdentity identity, PhysicsSnapshot physics, do
         this(identity, physics, surfaceRadius, Optional.empty());
     }
 
+    /** Builds a reference from an entity's frozen physical and optional collider information. */
     public static BodyReference from(EntitySnapshot entity) {
         double radius = 0;
         if (entity.component(CelestialSnapshot.class).isPresent()) {

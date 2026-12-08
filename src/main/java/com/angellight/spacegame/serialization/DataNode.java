@@ -76,6 +76,7 @@ public final class DataNode {
         return new DataNode(child.value, child.children, child.path, registry, context);
     }
 
+    /** Binds codecs to this node, retaining the existing load context or creating one if absent. */
     DataNode withRegistry(SerializationRegistry registry) {
         DeserializationContext load = context;
         if (load == null) {
@@ -84,6 +85,7 @@ public final class DataNode {
         return new DataNode(value, children, path, registry, load);
     }
 
+    /** Binds codecs with a fresh identity context so independent loads do not share reconstructed objects. */
     DataNode forNewLoad(SerializationRegistry registry) {
         return new DataNode(value, children, path, registry, new DeserializationContext());
     }

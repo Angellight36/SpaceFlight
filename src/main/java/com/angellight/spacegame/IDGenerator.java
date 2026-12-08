@@ -61,6 +61,7 @@ public final class IDGenerator implements Storable<IDGenerator> {
         }
     }
 
+    /** Claims this generator for one GameState; a second owner is rejected. */
     synchronized void claim() {
         if (owned) {
             throw new IllegalArgumentException("IDGenerator is already owned by another GameState");

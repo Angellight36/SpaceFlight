@@ -32,6 +32,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     private EntitySnapshot current;
     private boolean dirty = true;
 
+    /** Creates an inspection view backed by publications, initially selecting the supplied entity ID. */
     public EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved) {
         this(source, defaultObserved, new ForceDiagnosticsCache());
     }
@@ -100,12 +101,14 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         dirty = false;
     }
 
+    /** Returns the current selected observation, or null if the publication has no entities. */
     @Override
     public EntitySnapshot get() {
         refresh();
         return current;
     }
 
+    /** Returns the immutable entity list from the most recently refreshed publication. */
     public List<EntitySnapshot> getEntities() {
         refresh();
         return entities;
@@ -117,18 +120,26 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         return diagnostics.get(entities, current);
     }
 
+    /** Enables or disables on-demand detailed force reconstruction. */
     public void setDetailedForcesEnabled(boolean enabled) { diagnostics.setEnabled(enabled); }
+    /** Returns whether detailed force reconstruction is enabled. */
     public boolean isDetailedForcesEnabled() { return diagnostics.isEnabled(); }
+    /** Sets the maximum force-diagnostic refresh frequency in hertz. */
     public void setDiagnosticRefreshHz(double hz) { diagnostics.setRefreshHz(hz); }
+    /** Returns the configured force-diagnostic refresh frequency in hertz. */
     public double getDiagnosticRefreshHz() { return diagnostics.getRefreshHz(); }
+    /** Returns the number of detailed force calculations completed by the cache. */
     public long getDiagnosticCalculationCount() { return diagnostics.getCalculations(); }
+    /** Returns the duration of the last detailed force calculation in nanoseconds. */
     public long getLastDiagnosticNanos() { return diagnostics.getLastCalculationNanos(); }
 
+    /** Returns the persistent identity selected for observation. */
     public long getObservedId() {
         refresh();
         return observed;
     }
 
+    /** Returns how the reference body is selected for inspection. */
     public ReferenceMode getReferenceMode() {
         refresh();
         return mode;
@@ -141,12 +152,14 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         return body == null ? Optional.empty() : Optional.of(body.identity());
     }
 
+    /** Selects an entity from the current publication; rejects identities that are absent. */
     public void observe(long identity) {
         requireBody(identity);
         observed = identity;
         dirty = true;
     }
 
+    /** Selects a specific current entity as the reference for subsequent observations. */
     public void relativeTo(long identity) {
         requireBody(identity);
         reference = identity;
@@ -154,11 +167,13 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         dirty = true;
     }
 
+    /** Selects the stationary universe as the inspection reference. */
     public void relativeToUniverse() {
         mode = ReferenceMode.UNIVERSE;
         dirty = true;
     }
 
+    /** Selects the nearest celestial body automatically when the observation is refreshed. */
     public void relativeToNearest() {
         mode = ReferenceMode.AUTOMATIC;
         dirty = true;
@@ -169,6 +184,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         velocityRepresentation = Objects.requireNonNull(representation, "representation");
     }
 
+    /** Returns the coordinate axes chosen for velocity display. */
     public VelocityRepresentation getVelocityRepresentation() { return velocityRepresentation; }
 
     /** Calculates navigation instrumentation from the current immutable publication. */
@@ -185,6 +201,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         return Optional.of(NavigationCalculator.calculate(current.identity().id(), current.physics(), current.component(ShipSnapshot.class), target, velocityRepresentation));
     }
 
+    /** Refreshes the publication and rejects an identity it does not contain. */
     private void requireBody(long identity) {
         refresh();
         if (find(identity) == null) {
@@ -192,6 +209,7 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         }
     }
 
+    /** Looks up a persistent entity identity in the current publication. */
     private EntitySnapshot find(long identity) {
         for (EntitySnapshot entity : entities) if (entity.identity().id() == identity) {
             return entity;

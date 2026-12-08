@@ -34,16 +34,20 @@ public final class ScrollableText extends Panel {
     /** Returns the current vertical scroll offset in pixels. */
     public double getScrollOffset() { return scroll; }
 
+    /** Computes the largest pixel offset that keeps the end of the wrapped text visible. */
     private double maximumScroll() { return Math.max(0, lines.size() * (double) LINE_HEIGHT + 8 - height()); }
 
+    /** Restricts the current scroll offset to the wrapped text's available range. */
     private void clampScroll() { scroll = Math.max(0, Math.min(scroll, maximumScroll())); }
 
+    /** Scrolls three lines per wheel rotation and clamps the result to the text. */
     @Override
     public void mouseScrolled(MousePosition position, double rotation) {
         scroll += rotation * LINE_HEIGHT * 3;
         clampScroll();
     }
 
+    /** Starts scrollbar dragging for a primary press in the scrollbar strip. */
     @Override
     public void mousePressed(MouseButton button, MousePosition position) {
         dragging = button == MouseButton.PRIMARY && position.screenX() >= x() + width() - BAR_WIDTH;
@@ -52,6 +56,7 @@ public final class ScrollableText extends Panel {
         }
     }
 
+    /** Maps the captured scrollbar drag position to a bounded text offset. */
     @Override
     public void mouseDragged(MouseButton button, MousePosition position) {
         if (!dragging || button != MouseButton.PRIMARY || !position.screenKnown() || height() <= 0) {
@@ -65,17 +70,20 @@ public final class ScrollableText extends Panel {
         clampScroll();
     }
 
+    /** Ends scrollbar dragging when the primary capture ends. */
     @Override public void mouseReleased(MouseButton button) {
         if (button == MouseButton.PRIMARY) {
             dragging = false;
         }
     }
 
+    /** Calculates the scrollbar thumb size from the visible and total wrapped heights. */
     private double thumbHeight() {
         double content = height() + maximumScroll();
         return Math.min(height(), Math.max(12, height() * height() / content));
     }
 
+    /** Wraps and clips visible text and draws a scrollbar when content exceeds the viewport. */
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
         if (width() <= BAR_WIDTH || height() <= 0) {
@@ -105,6 +113,7 @@ public final class ScrollableText extends Panel {
         }
     }
 
+    /** Rebuilds display lines for the available character width, preferring word boundaries. */
     private void wrap(int count) {
         columns = count;
         List<String> wrapped = new ArrayList<>();

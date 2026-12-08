@@ -61,15 +61,19 @@ final class NetworkDiagnostics implements UIComponent {
     private long applyNanos;
     private Rates rates = new Rates(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
+    /** Creates client diagnostics using the transport's current counters as the initial rate baseline. */
     NetworkDiagnostics(Transport transport) {
         this.transport = transport;
         local = transport.statistics();
     }
 
+    /** Toggles the on-screen diagnostics display. */
     void toggle() { visible = !visible; }
 
+    /** Returns the next sequence to use for an outgoing control intent. */
     long nextIntentSequence() { return intentSequence + 1; }
 
+    /** Tracks a successfully queued intent and its input timestamp for later latency measurement. */
     void sentIntent(long sequence, long inputNanos, int bytes) {
         intentSequence = sequence;
         intentsSent++;
@@ -82,6 +86,7 @@ final class NetworkDiagnostics implements UIComponent {
         pending.put(sequence, inputNanos);
     }
 
+    /** Sends at most one diagnostic ping per second while the HUD is visible. */
     void probe(long connectionId, long now) {
         if (!visible || (lastProbeAttempt != null && now - lastProbeAttempt < SECOND)) {
             return;
@@ -99,6 +104,7 @@ final class NetworkDiagnostics implements UIComponent {
         }
     }
 
+    /** Matches a pong to its ping, updates RTT and estimates server clock offset from the midpoint. */
     void receivedPong(PongPacket response, long receivedNanos) {
         Long sent = pendingProbes.remove(response.sequence());
         if (sent == null || response.sequence() <= lastProbeAnswered) {
@@ -118,6 +124,7 @@ final class NetworkDiagnostics implements UIComponent {
         pong = response;
     }
 
+    /** Records snapshot receipt time and payload size before any decoding or coalescing. */
     void snapshotArrived(TransportEvent.Message message) {
         snapshots++;
         if (lastSnapshotReceived != null && message.receivedNanos() > lastSnapshotReceived) {
@@ -128,12 +135,14 @@ final class NetworkDiagnostics implements UIComponent {
         snapshotBytes += message.payloadBytes();
     }
 
+    /** Records decoding duration and the time a received snapshot waited for dispatch. */
     void snapshotDecoded(TransportEvent.Message message, long decodeStart, long decodeFinish) {
         decoded++;
         decodeNanos += decodeFinish - decodeStart;
         queuedNanos += Math.max(0, decodeStart - message.receivedNanos());
     }
 
+    /** Matches an authoritative acknowledgement to the original input timestamp and drops older intents. */
     void acknowledge(long sequence, long receivedNanos) {
         if (sequence <= latestAck) {
             return;
@@ -146,8 +155,10 @@ final class NetworkDiagnostics implements UIComponent {
         }
     }
 
+    /** Counts snapshots skipped while the client selects a newer publication. */
     void skippedSnapshots(int count) { coalesced += count; }
 
+    /** Records application timing and associates an acknowledged intent with the next paint. */
     void appliedSnapshot(long sequence, Long produced, long received, long start, long completed) {
         applications++;
         producedNanos = produced;
@@ -161,6 +172,7 @@ final class NetworkDiagnostics implements UIComponent {
         latestAppliedAt = completed;
     }
 
+    /** Rolls accumulated counters into per-second rates once at least one wall-clock second has elapsed. */
     void updateRates(long now) {
         long nanos = now - window;
         if (nanos < SECOND) {
@@ -179,6 +191,7 @@ final class NetworkDiagnostics implements UIComponent {
         snapshotBytes = decodeNanos = queuedNanos = applyNanos = intentBytes = 0;
     }
 
+    /** Clears latency associations after a state replacement while keeping outgoing sequence numbers monotonic. */
     void clearIntents() {
         pending.clear();
         latestAck = appliedAck = lastPaintedSequence = 0;
@@ -188,6 +201,7 @@ final class NetworkDiagnostics implements UIComponent {
         // Keep the outgoing sequence monotonic across a local save replacement.
     }
 
+    /** Clears connection-specific latency and clock data after the peer disconnects. */
     void disconnected() {
         clearIntents();
         pong = null;
@@ -230,6 +244,7 @@ final class NetworkDiagnostics implements UIComponent {
         }
     }
 
+    /** Records a frame and the first paint latency for an applied, acknowledged input. */
     void recordPaint(long now) {
         frames++;
         paintedAt = now;

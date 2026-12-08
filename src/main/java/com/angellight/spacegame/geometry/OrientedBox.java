@@ -15,6 +15,7 @@ public final class OrientedBox implements Geometry {
     private final List<Point> vertices;
     private final double boundingRadius;
 
+    /** Creates a box with positive half dimensions and a finite local center and rotation in radians. */
     public OrientedBox(double halfWidth, double halfHeight, double x, double y, double angle) {
         if (!(halfWidth > 0) || !(halfHeight > 0) || !Double.isFinite(halfWidth) || !Double.isFinite(halfHeight)) {
             throw new IllegalArgumentException("Box half dimensions must be positive and finite");
@@ -35,31 +36,41 @@ public final class OrientedBox implements Geometry {
         boundingRadius = radius;
     }
 
+    /** Creates an axis-aligned box centered at the local origin. */
     public OrientedBox(double halfWidth, double halfHeight) {
         this(halfWidth, halfHeight, 0, 0, 0);
     }
 
+    /** Returns half the box's local width. */
     public double halfWidth() { return halfWidth; }
+    /** Returns half the box's local height. */
     public double halfHeight() { return halfHeight; }
+    /** Returns the center's X offset in the enclosing local frame. */
     public double x() { return x; }
+    /** Returns the center's Y offset in the enclosing local frame. */
     public double y() { return y; }
+    /** Returns the box rotation relative to its enclosing local frame, in radians. */
     public double angle() { return angle; }
 
     /** Returns the rectangle's cached counterclockwise corners in its enclosing local frame. */
     public List<Point> vertices() { return vertices; }
 
+    /** Transforms a box-local corner into the enclosing local frame. */
     private Point corner(double u, double v) {
         return new Point(x + cos * u - sin * v, y + sin * u + cos * v);
     }
 
+    /** Returns the conservative enclosing radius about the enclosing local origin. */
     @Override
     public double boundingRadius() { return boundingRadius; }
 
+    /** Returns the largest box-point projection onto the supplied local direction. */
     @Override
     public double support(double nx, double ny) {
         return x * nx + y * ny + halfWidth * Math.abs(cos * nx + sin * ny) + halfHeight * Math.abs(-sin * nx + cos * ny);
     }
 
+    /** Tests whether a point in the enclosing local frame lies within the closed box. */
     @Override
     public boolean contains(double px, double py) {
         double dx = px - x;
@@ -67,6 +78,7 @@ public final class OrientedBox implements Geometry {
         return Math.abs(cos * dx + sin * dy) <= halfWidth && Math.abs(-sin * dx + cos * dy) <= halfHeight;
     }
 
+    /** Calculates area, centroid, and centroidal inertia for a uniformly filled box. */
     @Override
     public MassProperties massProperties(double mass) {
         MassProperties.validateMass(mass);

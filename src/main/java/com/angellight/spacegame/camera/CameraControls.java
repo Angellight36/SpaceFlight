@@ -43,10 +43,13 @@ public final class CameraControls implements InteractiveUIComponent {
         snapModifier = shiftHeld;
     }
 
+    /** Claims fallback pointer space for camera rotation while the control modifier is held. */
     @Override public boolean hitFallback(double x, double y) { return rotationModifier; }
 
+    /** Accepts primary-button rotation only while the control modifier is held. */
     @Override public boolean acceptsButton(MouseButton button) { return button == MouseButton.PRIMARY && rotationModifier; }
 
+    /** Captures the initial screen position and camera orientation for a rotation drag. */
     @Override public void mousePressed(MouseButton button, MousePosition position) {
         if (!position.screenKnown()) {
             return;
@@ -55,6 +58,7 @@ public final class CameraControls implements InteractiveUIComponent {
         rotationStartRadians = camera.getOrientationRadians();
     }
 
+    /** Rotates from the captured horizontal displacement, optionally snapping the angle. */
     @Override public void mouseDragged(MouseButton button, MousePosition position) {
         if (rotationStart == null || !position.screenKnown()) {
             return;
@@ -66,8 +70,10 @@ public final class CameraControls implements InteractiveUIComponent {
         camera.setDisplayedOrientationRadians(rotationStartRadians + delta);
     }
 
+    /** Ends the captured rotation drag. */
     @Override public void mouseReleased(MouseButton button) { rotationStart = null; }
 
+    /** Discards the rotation anchor when pointer routing is cancelled. */
     @Override public void cancelPointerInput() { rotationStart = null; }
 
     /**

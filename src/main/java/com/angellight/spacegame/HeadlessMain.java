@@ -28,6 +28,7 @@ public final class HeadlessMain {
 
     }
 
+    /** Runs a loaded or generated state under the engine scheduler, then emits diagnostics and an optional save. */
     static void run(HeadlessOptions options) throws IOException {
         Path defaultDirectory = Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
         SaveStorage storage = new SaveStorage(options.saveDirectory().orElse(defaultDirectory));
@@ -54,6 +55,7 @@ public final class HeadlessMain {
             storage.saveNew(options.saveFile().orElseThrow(), state);
         }
     }
+    /** Runs the same headless simulation without scheduler pacing, then emits diagnostics and an optional save. */
     static void runUnrestricted(HeadlessOptions options) throws IOException {
         Path defaultDirectory = Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
         SaveStorage storage = new SaveStorage(options.saveDirectory().orElse(defaultDirectory));

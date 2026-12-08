@@ -21,6 +21,7 @@ public record HandshakeChallengePacket(String challenge, int protocolVersion) im
     @Override public PacketType getType() { return PacketType.HANDSHAKE_CHALLENGE; }
     @Override public SerializationCodec<HandshakeChallengePacket> getCodec() { return CODEC; }
 
+    /** Requires 64 lowercase hexadecimal digits encoding a 32-byte challenge. */
     static void validateChallenge(String challenge) {
         Objects.requireNonNull(challenge, "challenge");
         if (!challenge.matches("[0-9a-f]{64}")) {

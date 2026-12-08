@@ -16,14 +16,19 @@ final class ClientStatus implements UIComponent {
     ClientStatus() { this(System::nanoTime); }
     ClientStatus(LongSupplier clock) { this.clock = clock; }
 
+    /** Displays protocol-verification progress and clears any previous publication time. */
     void awaitingHandshake() { message = "Verifying SpaceFlight connection..."; publicationNanos = null; }
+    /** Displays the wait for the first authoritative world publication. */
     void awaitingWorld() { message = "Waiting for authoritative world..."; }
+    /** Clears connection progress text and records the latest applied publication time. */
     void published() { message = ""; publicationNanos = clock.getAsLong(); }
+    /** Displays a disconnection or handshake failure and stops publication-age reporting. */
     void disconnected(String reason, boolean assigned) {
         message = (assigned ? "Disconnected: " : "Connection failed during protocol verification: ") + reason;
         publicationNanos = null;
     }
 
+    /** Returns current connection text or a stall warning once a publication is at least two seconds old. */
     String message() {
         if (!message.isEmpty()) {
             return message;

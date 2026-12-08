@@ -17,6 +17,7 @@ public record Point(double x, double y) {
         return new Point(heading.getCos() * x - heading.getSin() * y, heading.getSin() * x + heading.getCos() * y);
     }
 
+    /** Returns the dot product with the supplied direction in the same local frame. */
     public double project(double nx, double ny) {
         return x * nx + y * ny;
     }

@@ -17,6 +17,10 @@ public final class ConvexContact {
         return -find(first, angleA, xA, yA, second, angleB, xB, yB).depth();
     }
 
+    /**
+     * Finds the best separating axis and contact features for two posed convex shapes in the same
+     * coordinate frame. The returned normal points from the first shape toward the second.
+     */
     static Hit find(Geometry first, double angleA, double xA, double yA, Geometry second, double angleB, double xB, double yB) {
         Shape a = new Shape(first, angleA, xA, yA);
         Shape b = new Shape(second, angleB, xB, yB);

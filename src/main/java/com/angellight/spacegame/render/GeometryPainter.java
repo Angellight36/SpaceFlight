@@ -16,6 +16,7 @@ import com.angellight.spacegame.geometry.Point;
 final class GeometryPainter {
     private GeometryPainter() { }
 
+    /** Fills a shape at a camera-relative position and rotation, recursively composing compound parts. */
     static void fill(Graphics2D graphics, Geometry geometry, double x, double y, double cos, double sin) {
         if (geometry instanceof Circle circle) {
             CircleRenderer.fill(graphics, x, y, circle.radius());

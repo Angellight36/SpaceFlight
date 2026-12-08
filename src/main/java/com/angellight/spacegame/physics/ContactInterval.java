@@ -36,6 +36,12 @@ final class ContactInterval {
     private String lastAccuracyRejection = "none";
     private long accuracyRejections;
 
+    /**
+     * Builds reusable interval state for the registry's current bodies and eligible collider
+     * pairs. Bodies are ordered by persistent ID for pair processing; a separate registry-order
+     * array lets {@link #matches(PhysicsRegistry)} detect later structural changes.
+     * This constructor does not advance or register any body.
+     */
     ContactInterval(CollisionSolver solver, PhysicsRegistry registry) {
         this.solver = solver;
         List<PhysicalBody> ordered = new ArrayList<>();
@@ -63,6 +69,10 @@ final class ContactInterval {
         }
     }
 
+    /**
+     * Checks whether the cached body order and properties still match the registry. A changed
+     * mass, collider, geometry, inertia, or friction requires a new interval workspace.
+     */
     boolean matches(PhysicsRegistry registry) {
         if (registry.bodies.size() != registryOrder.length) {
             return false;
@@ -75,6 +85,11 @@ final class ContactInterval {
         return true;
     }
 
+    /**
+     * Starts a new trial from current body positions, velocities, and prepared external forces.
+     * The packed state stores position and angle as offsets from the sampled pose, with velocity
+     * in universe axes. Existing contact friction modes survive between intervals.
+     */
     void reset() {
         for (Body body : bodies) {
             body.reset();
@@ -96,6 +111,12 @@ final class ContactInterval {
         }
     }
 
+    /**
+     * Temporarily adds the current compliant-contact force and torque to the prepared body loads
+     * while calling {@code observer} at {@code time} in simulation seconds. The original loads
+     * are restored even if the observer throws; no poses are advanced. The {@code dt} argument
+     * is supplied by the observation caller but is not used by this instantaneous sample.
+     */
     void observe(double dt, double time, DoubleConsumer observer) {
         Derivative sample = forces(state, false);
         double[] stored = new double[3 * bodies.length];
@@ -121,11 +142,20 @@ final class ContactInterval {
         }
     }
 
+    /** Resolves existing hard-limit contacts and publishes the resulting velocity changes without advancing time. */
     void resolveExisting() {
         enforceHardLimits(0);
         publishMotion();
     }
 
+    /**
+     * Advances the sampled bodies through {@code duration} seconds, using the prepared external
+     * loads held by {@link #reset()}. Free flight advances to the next swept contact; active
+     * contacts use rigid support, an isolated analytic solution, or adaptive numerical segments.
+     * Hard deformation limits and contact transitions are handled between accepted segments.
+     * On success, final poses and derivatives are committed parent frame first and prepared forces
+     * are cleared. If refinement cannot finish, an exception describes the uncommitted trial state.
+     */
     void advance(double duration) {
         enforceHardLimits(duration);
         double remaining = duration;
@@ -205,6 +235,11 @@ final class ContactInterval {
         }
     }
 
+    /**
+     * Wraps a numerical failure with the stage name and a snapshot of the current trial bodies.
+     * The original exception is retained as the cause; the method itself does not modify or commit
+     * the trial state. Callers use it before propagating a failed collision interval to the server.
+     */
     CollisionResolutionException numericalFailure(String stage, RuntimeException cause) {
         return new CollisionResolutionException("Collision interval failed during " + stage + "; the current interval's integrated body poses have not been committed.\n" + describeState(), cause);
     }
@@ -456,7 +491,7 @@ final class ContactInterval {
         }
     }
 
-    /** Orders simultaneous body writes by identity so results do not depend on registry insertion. */
+    /** Orders body writes by frame depth so parents are committed before their children. */
     private List<Body> frameOrderedBodies() {
         List<Body> order = new ArrayList<>();
         for (Body body : bodies) order.add(body);
@@ -565,6 +600,7 @@ final class ContactInterval {
         return ConvexContact.find(pair.a.geometry, a, -ax, -ay, pair.b.geometry, b, x - bx, y - by);
     }
 
+    /** Samples current world-space contact geometry for diagnostic capture without advancing the pair. */
     static CollisionDiagnostics.Geometry currentGeometry(PhysicalBody a, PhysicalBody b) {
         Body first = new Body(a, 0);
         Body second = new Body(b, STRIDE);
@@ -623,10 +659,10 @@ final class ContactInterval {
         return first;
     }
 
-    /** Conservative advancement uses a bound on the relative speed of every shape point. */
     /**
      * Localizes a swept crossing for oriented polygonal shapes, including angular motion bounds.
-     * A conservative broad-phase bound avoids expensive narrow-phase queries for separated pairs.
+     * A conservative broad-phase bound avoids expensive narrow-phase queries for separated pairs;
+     * the advancement bound accounts for motion of every shape point.
      */
     private double convexCrossing(Pair pair, double x, double y, double vx, double vy, double ax, double ay, double angleA, double angleB, double omegaA, double omegaB, double alphaA, double alphaB, double horizon) {
         double centerTravel = (Math.hypot(vx, vy) + 0.5 * Math.hypot(ax, ay) * horizon) * horizon;
@@ -869,6 +905,7 @@ final class ContactInterval {
         return true;
     }
 
+    /** Tests pair membership by workspace-body identity. */
     private static boolean member(Pair pair, Body body) { return pair.a == body || pair.b == body; }
 
     /** Returns a body's velocity when the active pair's normal impulse is applied in isolation. */
@@ -1151,7 +1188,9 @@ final class ContactInterval {
         return null;
     }
 
+    /** Returns sampled material dissipation power, or zero when the pair was absent from a sample. */
     private static double materialPower(ContactForce force) { return force == null ? 0 : force.materialPower(); }
+    /** Returns sampled friction dissipation power, or zero when the pair was absent from a sample. */
     private static double frictionPower(ContactForce force) { return force == null ? 0 : force.frictionPower(); }
 
     /**
@@ -1635,6 +1674,7 @@ final class ContactInterval {
         }
     }
 
+    /** Accumulates normal and tangential impulses for one coupled hard-contact constraint. */
     private static final class Constraint {
         final Contact contact;
         final double targetNormal;
@@ -1644,6 +1684,7 @@ final class ContactInterval {
         double deltaNormal;
         double deltaTangent;
 
+        /** Creates a constraint with the requested contact-point velocity targets. */
         Constraint(Contact contact, double targetNormal, double targetTangent) {
             this.contact = contact;
             this.targetNormal = targetNormal;
@@ -1651,6 +1692,7 @@ final class ContactInterval {
         }
     }
 
+    /** Cached body properties and the interval-start world state used by the packed solver arrays. */
     private static final class Body {
         private final PhysicalBody body;
         private final int index;
@@ -1675,6 +1717,7 @@ final class ContactInterval {
         private double alpha;
         private boolean angularContact;
 
+        /** Captures properties used to detect cache invalidation and calculate contact response. */
         Body(PhysicalBody body, int index) {
             this.body = body;
             this.index = index;
@@ -1694,6 +1737,7 @@ final class ContactInterval {
             kineticFriction = collider == null ? 0 : collider.getKineticFriction();
         }
 
+        /** Checks object identity and every cached property used to construct collision pairs. */
         boolean matches(PhysicalBody candidate) {
             if (candidate != body || candidate.getMass() != mass || candidate.getCollider() != collider) {
                 return false;
@@ -1705,6 +1749,7 @@ final class ContactInterval {
             return collider == null || (collider.getMaterial() == material && collider.getGeometry().equals(geometry) && collider.getStaticFriction() == staticFriction && collider.getKineticFriction() == kineticFriction);
         }
 
+        /** Samples the interval-start inertial pose and acceleration from the current prepared loads. */
         void reset() {
             var position = body.getPosition();
             var force = body.getAccumulatedForceRef();
@@ -1725,6 +1770,7 @@ final class ContactInterval {
         double inverseMass() { return inverseMass; }
     }
 
+    /** Persistent pair workspace containing material response and friction mode across accepted segments. */
     private static final class Pair {
         static final int STICKING = 1;
         static final int SLIDING = 2;
@@ -1748,6 +1794,7 @@ final class ContactInterval {
         int frictionMode = STICKING;
         boolean wasTouching;
 
+        /** Precomputes the pair's shape, friction, and effective-mass information. */
         Pair(CollisionSolver solver, Body a, Body b) {
             this.solver = solver;
             this.a = a;
@@ -1768,6 +1815,7 @@ final class ContactInterval {
             refreshMaterial();
         }
 
+        /** Refreshes material limits, including temporary material changes after a pending failure. */
         void refreshMaterial() {
             ma = solver == null ? a.body().getCollider().getMaterial() : solver.materialFor(a.body());
             mb = solver == null ? b.body().getCollider().getMaterial() : solver.materialFor(b.body());
@@ -1777,6 +1825,7 @@ final class ContactInterval {
             kink = share > 0 && share < 1 ? Math.min(ma.maxCompression() / share, mb.maxCompression() / (1 - share)) : capacity;
         }
 
+        /** Returns whether both colliders remain eligible for contact in this trial interval. */
         boolean enabled() {
             if (solver == null) {
                 return CollisionSolver.participates(a.body()) && CollisionSolver.participates(b.body());
@@ -1784,16 +1833,23 @@ final class ContactInterval {
             return solver.participatesInCurrentInterval(a.body()) && solver.participatesInCurrentInterval(b.body());
         }
 
+        /** Computes the restoring force at a depth shared according to the two material limits. */
         double spring(double depth) {
             double total = Math.max(0, Math.min(depth, capacity));
             double ca = CollisionSolver.compressionA(ma, mb, total);
             return Math.max(ma.stiffness() * ca, mb.stiffness() * (total - ca));
         }
 
+        /** Selects the local linear spring branch using translational inverse mass. */
         Branch branch(double depth, double closing) {
             return branch(depth, closing, inverse);
         }
 
+        /**
+         * Computes stiffness, preload and damping for the current compression branch. Once one
+         * material reaches its limit, the other receives further compression; restitution adds
+         * damping based on the supplied effective inverse mass.
+         */
         Branch branch(double depth, double closing, double effectiveInverseMass) {
             if (capacity == 0) {
                 return new Branch(0, 0, 0);
@@ -1816,6 +1872,7 @@ final class ContactInterval {
             return new Branch(k, offset, c);
         }
 
+        /** Converts sampled contact points and compression into the diagnostic pair representation. */
         CollisionDiagnostics.Geometry geometry(Contact c) {
             if (!circular) {
                 double offsetA = c.planeA() - c.compressionA() - c.rx() * c.nx() - c.ry() * c.ny();
@@ -1828,6 +1885,7 @@ final class ContactInterval {
 
     /** Effective spring response for the current contact, including preload and dashpot terms. */
     private record Branch(double k, double preload, double damping) {
+        /** Evaluates the branch's spring and damping force for depth and closing speed. */
         double force(double depth, double closing) { return k * depth + preload + damping * closing; }
     }
 

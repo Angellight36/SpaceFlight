@@ -332,6 +332,7 @@ public final class ReferenceFrame {
         TOPOLOGY_REVISION.incrementAndGet();
     }
 
+    /** Checks the owner chain for cycles or frames detached from the universe. */
     void validateHierarchy() {
         pathToRoot();
     }

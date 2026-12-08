@@ -30,6 +30,7 @@ final class ForceDiagnosticsCache {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    /** Enables or disables detailed force reconstruction and invalidates the cached result on change. */
     void setEnabled(boolean enabled) {
         if (this.enabled != enabled) {
             invalidate();
@@ -37,11 +38,16 @@ final class ForceDiagnosticsCache {
         this.enabled = enabled;
     }
 
+    /** Returns whether detailed force reconstruction is enabled. */
     boolean isEnabled() { return enabled; }
+    /** Returns the maximum diagnostic refresh frequency in hertz. */
     double getRefreshHz() { return refreshHz; }
+    /** Returns the number of diagnostic reconstructions completed. */
     long getCalculations() { return calculations; }
+    /** Returns the most recent reconstruction's elapsed wall-clock time in nanoseconds. */
     long getLastCalculationNanos() { return lastCalculationNanos; }
 
+    /** Sets the wall-clock refresh limit from 0.1 to 60 Hz and invalidates the cached result. */
     void setRefreshHz(double hz) {
         if (!Double.isFinite(hz) || hz < 0.1 || hz > 60) {
             throw new IllegalArgumentException("Diagnostic refresh must be between 0.1 and 60 Hz");
@@ -51,6 +57,10 @@ final class ForceDiagnosticsCache {
         invalidate();
     }
 
+    /**
+     * Returns an optional cached breakdown for the selected publication and reference. When enabled,
+     * recalculates on selection changes or after the configured interval for a new publication.
+     */
     Optional<ForceBreakdownSnapshot> get(List<EntitySnapshot> publication, EntitySnapshot selected) {
         if (!enabled || selected == null) {
             return Optional.empty();

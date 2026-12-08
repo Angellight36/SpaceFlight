@@ -11,6 +11,7 @@ public record MassProperties(double area, Point centerOfMass, double momentOfIne
         }
     }
 
+    /** Rejects mass values that cannot describe a positive finite physical body. */
     static void validateMass(double mass) {
         if (!(mass > 0) || !Double.isFinite(mass)) {
             throw new IllegalArgumentException("Mass must be positive and finite");

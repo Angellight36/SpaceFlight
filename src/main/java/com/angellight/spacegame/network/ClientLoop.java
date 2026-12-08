@@ -164,6 +164,7 @@ public final class ClientLoop implements SimulationLoop {
         networkDiagnostics.updateRates(System.nanoTime());
     }
 
+    /** Suppresses gameplay requests until the local server's pending load completes. */
     void suspendGameplayUntil(CompletableFuture<Void> load) {
         localLoad = load;
     }
@@ -292,6 +293,7 @@ public final class ClientLoop implements SimulationLoop {
         return assignment == null ? 0 : snapshot.appliedIntents().getOrDefault(assignment.spacecraftId(), 0L);
     }
 
+    /** Returns this client's network diagnostics for local integration and observation. */
     NetworkDiagnostics diagnostics() { return networkDiagnostics; }
 
     /** Returns the active server's assignment, including the persistent player and spacecraft IDs. */

@@ -112,10 +112,6 @@ class MultiplayerIntegrationTest {
                 assertCameraAndInspection(first, initial, a.spacecraftId());
                 assertCameraAndInspection(second, initial, b.spacecraftId());
 
-                first.tap(KeyboardKey.F);
-                WorldSnapshotPacket armed = await(first, second, new ProjectileCount(1));
-                assertEquals(1, countProjectiles(armed));
-
                 first.thrustForward();
                 second.thrustForward();
                 var propelling = await(first, second, new AppliedThrust(a.spacecraftId(), 5, b.spacecraftId(), 5));
@@ -139,6 +135,10 @@ class MultiplayerIntegrationTest {
                 assertTrue(resumed.context().simulationSeconds() > stillPaused.context().simulationSeconds());
                 assertEquals(5, thrust(resumed, b.spacecraftId()).length(), 1e-3);
 
+                // Recoil changes the second ship's steering allocation after its final thrust check.
+                second.tap(KeyboardKey.F);
+                WorldSnapshotPacket armed = await(first, second, new ProjectileCount(1));
+                assertEquals(1, countProjectiles(armed));
                 first.thrustForward();
                 secondSocket.close();
                 var remaining = await(first, null, new Rate(2, resumed.context().update() + 1));

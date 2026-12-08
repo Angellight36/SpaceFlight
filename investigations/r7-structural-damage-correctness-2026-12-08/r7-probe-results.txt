@@ -1,0 +1,24 @@
+contact steps=1 firstImpact=0.309016994 integrity=96.007571402 vx=0.009990010
+contact steps=100 firstImpact=0.309016994 integrity=97.204880921 vx=0.009990010
+weakening steps=1 integrity=50.000000000 ultimate=150.000000000 failureTime=-1.000000000 catastrophic=false
+weakening steps=100 integrity=0.000000000 ultimate=0.000000000 failureTime=0.890000000 catastrophic=true
+ramp steps=1 integrity=97.000000000 accumulated=50.000000000
+ramp steps=100 integrity=100.000000000 accumulated=0.000000000
+same time order=990,400 integrity=39.509875000 catastrophic=false
+same time order=400,990 integrity=0.000000000 catastrophic=true
+physical simultaneous reverse=false collisions=2 middleVx=440.000000000 integrity=32.009875000 catastrophic=false lastImpactPascals=550.000000000
+physical simultaneous reverse=true collisions=2 middleVx=440.000000000 integrity=0.000000000 catastrophic=true lastImpactPascals=990.000000000
+impacts count=10 loss=10.000000000 afterEmptyInterval=10.000000000 cached=100.000000000
+impacts count=1000 loss=1990.000000000 afterEmptyInterval=1990.000000000 cached=100.000000000
+impacts count=3000 loss=5990.000000000 afterEmptyInterval=5990.000000000 cached=100.000000000
+expiry age=9.902 cachedBeforeSecond=0.0 integrityAfterSecond=100.0
+cache scale cached=0.00000000000000 actual=1.00000000000000 roundtrip=Saved structural stress sum does not match its FIFO buckets
+cache ordinary Pa scale cached=0.00000000000000 actual=0.00000000000000 roundtrip=ok
+cache starter material dense residual cached=0.00000000000000 actual=5.45696821063757e-09 roundtrip=Saved structural stress sum does not match its FIFO buckets
+thrust heading=0.000000 force=5.000000 physicalNetTorque=0.000000 damageTorque=1.400000
+thrust heading=1.570796 force=5.000000 physicalNetTorque=0.000000 damageTorque=2.000000
+thrust failure steps=1 failed=true reportedTime=0.200000 vx=1.000000
+thrust failure steps=20 failed=true reportedTime=0.010000 vx=0.050000
+projectile multiple=false steps=1 failure=true time=0.004900000 count=0 events=1 survivorPx=14.285714286 removedPx=0.714285714 secondVx=0.000000000
+projectile multiple=true steps=1 failure=true time=0.006085480 count=0 events=2 survivorPx=12.789287243 removedPx=2.210712757 secondVx=11.352614273
+projectile multiple=true steps=20 failure=true time=0.006085480 count=0 events=1 survivorPx=1.436672974 removedPx=13.563327026 secondVx=-0.000000000

@@ -8,13 +8,10 @@
 **/.project
 **/.settings/
 
-# Pinned archives/checksums are inputs; local-file exclusions below still apply.
+# Pinned archives/checksums are the dependency inputs.
 !/lib/repository/
 !/lib/repository/**
 
-# Redundant compatibility copies; builds resolve the versioned Maven repository.
-/lib/angellight-engine.jar
-/lib/angellight-engine-sources.jar
 *.import-*
 
 # Keep the recording guide, not local gameplay media or temporary archives.

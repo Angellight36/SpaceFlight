@@ -36,11 +36,23 @@ tasks.named('test') {
     systemProperty 'java.awt.headless', providers.gradleProperty('headless').getOrElse('true')
     testLogging { events 'failed', 'skipped' }
 }
+def crashLogFile = layout.buildDirectory.file('diagnostics/hs_err_pid%p.log').get().asFile
+tasks.withType(Test).configureEach {
+    jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
+    doFirst { crashLogFile.parentFile.mkdirs() }
+}
+tasks.withType(JavaExec).configureEach {
+    jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
+    doFirst { crashLogFile.parentFile.mkdirs() }
+}
 eclipse.classpath {
     downloadSources = true
     downloadJavadoc = true
+    defaultOutputDir = layout.buildDirectory.dir('eclipse').get().asFile
 }
-application { mainClass = 'com.angellight.spacegame.Main' }
+application {
+    mainClass = 'com.angellight.spacegame.Main'
+}
 
 tasks.named('jar') {
     destinationDirectory = layout.projectDirectory.dir('dist')
@@ -58,13 +70,18 @@ distributions.main.contents {
 tasks.named('distZip') {
     archiveFileName = 'SpaceFlight-Client.zip'
 }
+tasks.named('distTar') {
+    enabled = false
+}
 // Relative asset paths belong to the release root, even when launched elsewhere.
 tasks.named('startScripts') {
+    defaultJvmOpts = ['-XX:ErrorFile=build/diagnostics/hs_err_pid%p.log']
+    outputs.upToDateWhen { false }
     doLast {
         windowsScript.text = windowsScript.text.replace('@rem Execute ',
-            'cd /d "%APP_HOME%"\r\n\r\n@rem Execute ')
+            'cd /d "%APP_HOME%"\r\nif not exist "%APP_HOME%\\build\\diagnostics" mkdir "%APP_HOME%\\build\\diagnostics"\r\n\r\n@rem Execute ')
         unixScript.text = unixScript.text.replace('exec "$JAVACMD" "$@"',
-            'cd "$APP_HOME"\nexec "$JAVACMD" "$@"')
+            'cd "$APP_HOME"\nmkdir -p "$APP_HOME/build/diagnostics"\nexec "$JAVACMD" "$@"')
     }
 }
 tasks.register('copyRuntimeLibraries') {
@@ -73,8 +90,15 @@ tasks.register('copyRuntimeLibraries') {
         configurations.runtimeClasspath.files.collect { new File(file('dist'), it.name) }
     }
     doLast {
+        def runtimeLibraryNames = configurations.runtimeClasspath.files.collect { it.name } as Set
         copy { from configurations.runtimeClasspath; into 'dist' }
+        file('dist').listFiles().findAll {
+            it.isFile() && it.name.startsWith('angellight-engine-engine-') && !runtimeLibraryNames.contains(it.name)
+        }.each {
+            if (!it.delete()) throw new GradleException("Unable to remove stale engine artifact ${it}")
+        }
     }
+    outputs.upToDateWhen { false }
 }
 tasks.named('assemble') { dependsOn tasks.named('copyRuntimeLibraries') }
 tasks.register('writeRuntimeClasspath') {
@@ -183,7 +207,10 @@ tasks.register('benchmarkRestingContacts', JavaExec) {
     dependsOn tasks.named('benchmarkClasses')
     classpath = sourceSets.benchmark.runtimeClasspath
     mainClass = 'com.angellight.spacegame.physics.RestingContactBenchmark'
-    if (providers.gradleProperty('contactProfile').isPresent()) jvmArgs '-XX:StartFlightRecording=filename=build/contact-profile.jfr,settings=profile,dumponexit=true'
+    if (providers.gradleProperty('contactProfile').isPresent()) {
+        doFirst { layout.buildDirectory.dir('investigations').get().asFile.mkdirs() }
+        jvmArgs '-XX:StartFlightRecording=filename=build/investigations/contact-profile.jfr,settings=profile,dumponexit=true'
+    }
 }
 
 tasks.register('reproduceRestingContacts', JavaExec) {
@@ -193,7 +220,7 @@ tasks.register('reproduceRestingContacts', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.angellight.spacegame.physics.RestingContactReproductionRunner'
     systemProperty 'java.awt.headless', 'true'
-    args providers.gradleProperty('restingSeconds').getOrElse('60'), providers.gradleProperty('restingOutput').getOrElse('investigations/resting-contact-reproduction-2026-12-07/run-01'), providers.gradleProperty('restingScenario').getOrElse('all'), providers.gradleProperty('restingTraceEverySubdivision').getOrElse('false')
+    args providers.gradleProperty('restingSeconds').getOrElse('60'), providers.gradleProperty('restingOutput').getOrElse('build/investigations/resting-contact-reproduction/run-01'), providers.gradleProperty('restingScenario').getOrElse('all'), providers.gradleProperty('restingTraceEverySubdivision').getOrElse('false')
 }
 
 tasks.register('measureContactKinematics', JavaExec) {

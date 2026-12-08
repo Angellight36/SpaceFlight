@@ -30,7 +30,10 @@ $ProgressPreference = 'SilentlyContinue'
 try {
     $java = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $java) { throw 'Java 17 or newer is required. Put java.exe on the remote PATH.' }
-    $version = @(& $java.Source --version)
+    $diagnostics = 'C:\SpaceFlight\build\diagnostics'
+    $null = [IO.Directory]::CreateDirectory($diagnostics)
+    $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
+    $version = @(& $java.Source "-XX:ErrorFile=$errorFile" --version)
     if ($LASTEXITCODE -ne 0 -or $version.Count -eq 0 -or $version[0] -notmatch '^(openjdk|java)\s+([0-9]+)([.\s+_-]|$)' -or [int]$Matches[2] -lt 17) {
         throw 'The remote java.exe must be Java 17 or newer.'
     }
@@ -59,6 +62,7 @@ $release = '__RELEASE__'
 $expectedHash = '__SHA256__'
 $archive = Join-Path $root ".upload-$release.zip"
 $target = Join-Path $root "releases/$release"
+$diagnostics = Join-Path $root 'build/diagnostics'
 $launcherTemp = Join-Path $root ".run-$release.ps1"
 $pointerTemp = Join-Path $root ".current-$release.txt"
 
@@ -76,9 +80,11 @@ try {
     }
     if (Test-Path -LiteralPath $target) { throw 'The candidate release directory already exists.' }
     Expand-Archive -LiteralPath $archive -DestinationPath $target
+    $null = [IO.Directory]::CreateDirectory($diagnostics)
+    $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
     $candidateLauncher = Join-Path $target 'run.ps1'
     $classpath = Join-Path $target 'lib/*'
-    & java.exe '-Djava.awt.headless=true' '-cp' $classpath 'com.angellight.spacegame.network.ServerMain' '--help'
+    & java.exe "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' '-cp' $classpath 'com.angellight.spacegame.network.ServerMain' '--help'
     if ($LASTEXITCODE -ne 0) { throw "The uploaded server failed its Java startup check (exit $LASTEXITCODE)." }
 
     [IO.File]::Copy($candidateLauncher, $launcherTemp)

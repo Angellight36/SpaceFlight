@@ -1006,3 +1006,5 @@ archives; it never builds the engine. To import archives from another location:
 `engineVersion` in `gradle.properties` selects the exact local dependency.
 `implementation` in `build.gradle` puts only the binary on the compile and runtime
 classpaths. The `-sources` and `-javadoc` classifiers are IDE companions.
+`update-engine.ps1` removes superseded engine versions after the new pin and
+artifacts have been verified.

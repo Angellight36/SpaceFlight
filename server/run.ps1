@@ -55,6 +55,10 @@ if (-not $PSBoundParameters.ContainsKey('SnapshotHz')) {
 }
 
 $java = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$serverRoot = $PSScriptRoot
+$diagnostics = Join-Path $serverRoot 'build/diagnostics'
+$null = [IO.Directory]::CreateDirectory($diagnostics)
+$errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
 if (-not $PSBoundParameters.ContainsKey('PhysicsSubsteps') -and $config.ContainsKey('PhysicsSubsteps')) {
     if (-not [int]::TryParse([string]$config.PhysicsSubsteps, [ref]$PhysicsSubsteps) -or $PhysicsSubsteps -lt 1) {
         throw 'Set PhysicsSubsteps in server.psd1 to a positive integer.'
@@ -66,7 +70,7 @@ if (-not $java) { throw 'Java 17 or newer is required. Put java.exe on the remot
 $entryPoint = 'com.angellight.spacegame.network.ServerMain'
 $classpath = Join-Path $lib '*'
 if ($Check) {
-    & $java.Source '-Djava.awt.headless=true' '-cp' $classpath $entryPoint '--help'
+    & $java.Source "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' '-cp' $classpath $entryPoint '--help'
     if ($LASTEXITCODE -ne 0) { throw "SpaceFlight runtime check failed (Java exit $LASTEXITCODE)." }
     [Console]::WriteLine("Release $release is configured for 127.0.0.1:${Port} ($Environment), snapshots at $SnapshotHz Hz.")
     if ($PhysicsSubsteps -gt 0) { [Console]::WriteLine("Physics subdivision override: $PhysicsSubsteps per tick.") }
@@ -83,7 +87,7 @@ foreach ($listener in $listeners) {
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    & $java.Source '-Djava.awt.headless=true' "-Dspaceflight.snapshotHz=$SnapshotHz" @physicsOptions '-cp' $classpath $entryPoint $Port "--environment=$Environment"
+    & $java.Source "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' "-Dspaceflight.snapshotHz=$SnapshotHz" @physicsOptions '-cp' $classpath $entryPoint $Port "--environment=$Environment"
     if ($LASTEXITCODE -ne 0) { throw "SpaceFlight server exited with code $LASTEXITCODE." }
 } finally {
     Pop-Location

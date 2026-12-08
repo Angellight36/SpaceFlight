@@ -97,9 +97,29 @@ if ((Get-FileHash -LiteralPath ($artifactBase + '.jar')).Hash.ToLowerInvariant()
         (Get-FileHash -LiteralPath ($artifactBase + '-sources.jar')).Hash.ToLowerInvariant() -ne $sourcesHash) {
     throw 'The engine artifacts changed during import. The active version was not replaced.'
 }
-Set-ImportedFile -Destination (Join-Path $projectRoot 'lib/angellight-engine.jar') -Source ($artifactBase + '.jar')
-Set-ImportedFile -Destination (Join-Path $projectRoot 'lib/angellight-engine-sources.jar') -Source ($artifactBase + '-sources.jar')
 $updatedProperties = [regex]::Replace($properties, '(?m)^engineVersion=[^\r\n]*', "engineVersion=$version")
 Set-ImportedFile -Destination $propertiesPath -Text $updatedProperties
+
+$versionRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot 'lib/repository/com/angellight/angellight-engine'))
+$versionPrefix = $versionRoot + [IO.Path]::DirectorySeparatorChar
+if (Test-Path -LiteralPath $versionRoot -PathType Container) {
+    if (((Get-Item -LiteralPath $versionRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Engine repository version root is a link: $versionRoot"
+    }
+    $removedVersions = 0
+    foreach ($oldVersion in Get-ChildItem -LiteralPath $versionRoot -Directory) {
+        if ($oldVersion.Name -eq $version -or $oldVersion.Name -notmatch '^engine-[0-9a-f]{12}-[0-9a-f]{8}$') { continue }
+        $oldVersionPath = [IO.Path]::GetFullPath($oldVersion.FullName)
+        if (-not $oldVersionPath.StartsWith($versionPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Engine version directory is outside the repository: $oldVersionPath"
+        }
+        if (((Get-Item -LiteralPath $oldVersionPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Engine version directory is a link: $oldVersionPath"
+        }
+        Remove-Item -LiteralPath $oldVersionPath -Recurse -Force
+        $removedVersions++
+    }
+    Write-Host "Removed $removedVersions superseded engine versions from lib/repository."
+}
 Write-Host "Imported com.angellight:angellight-engine:$version"
 Write-Host 'Binary and sources are paired in lib/repository. No build or network access was used.'

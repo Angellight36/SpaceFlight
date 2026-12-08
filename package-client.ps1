@@ -14,6 +14,7 @@ $pushedLocation = $false
 try {
     $null = [IO.Directory]::CreateDirectory($archiveDirectory)
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
+    $null = [IO.Directory]::CreateDirectory((Join-Path $projectRoot 'build/diagnostics'))
     foreach ($generatedFile in @($archive, $publishTemp, $destination)) {
         if ([IO.File]::Exists($generatedFile)) { [IO.File]::Delete($generatedFile) }
     }

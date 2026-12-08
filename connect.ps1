@@ -19,8 +19,15 @@ try {
     }
     $java = Get-Command java.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $java) { throw 'Java 17 or newer is required. Put java.exe on your PATH.' }
+    $version = @(& $java.Source --version)
+    if ($LASTEXITCODE -ne 0 -or $version.Count -eq 0 -or $version[0] -notmatch '^(openjdk|java)\s+([0-9]+)([.\s+_-]|$)' -or [int]$Matches[2] -lt 17) {
+        throw 'The client requires Java 17 or newer.'
+    }
+    $diagnostics = Join-Path $PSScriptRoot 'build/diagnostics'
+    $null = [IO.Directory]::CreateDirectory($diagnostics)
+    $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
     Write-Host "Connecting to ${ServerHost}:$Port"
-    & $java.Source '-cp' (Join-Path $lib '*') 'com.angellight.spacegame.network.ClientMain' $ServerHost $Port
+    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' (Join-Path $lib '*') 'com.angellight.spacegame.network.ClientMain' $ServerHost $Port
     if ($LASTEXITCODE -ne 0) { throw "SpaceFlight client exited with code $LASTEXITCODE. Check the server address and whether it is running." }
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

@@ -41,59 +41,76 @@ public final class SerializationParser {
                 continue;
             }
             if (end - start == 1 && input.charAt(start) == '}') {
-                if (depth == 0) {
-                    throw problem("unexpected closing brace");
-                }
-                return new DataNode(null, children, path);
+                return closeSection(path, depth, children);
             }
-            int colon = -1;
-            int brace = -1;
-            for (int index = start; index < end; index++) {
-                char character = input.charAt(index);
-                if (character == ':' && colon < 0) {
-                    colon = index;
-                } else if (character == '{' && brace < 0) {
-                    brace = index;
-                }
-            }
-            boolean isSection = brace >= 0 && (colon < 0 || brace < colon);
-            int delimiter = isSection ? brace : colon;
+            int delimiter = findFieldDelimiter(start, end);
             if (delimiter - start < 1) {
                 throw problem("expected name followed by ':' or '{'");
             }
-            int nameStart = trimStart(start, delimiter);
-            int nameEnd = trimEnd(nameStart, delimiter);
-            if (!isValidName(nameStart, nameEnd)) {
-                throw problem("invalid field name: " + input.substring(nameStart, nameEnd));
-            }
-            String name = input.substring(nameStart, nameEnd);
+            String name = parseFieldName(start, delimiter);
             if (children.containsKey(name)) {
                 throw problem("duplicate field: " + path + "." + name);
             }
-            DataNode child;
-            if (isSection) {
-                int trailingStart = trimStart(brace + 1, lineEnd);
-                if (trailingStart != trimEnd(trailingStart, lineEnd)) {
-                    throw problem("unexpected text after opening brace");
-                }
-                if (depth == maxSectionDepth) {
-                    throw problem("section nesting exceeds " + maxSectionDepth);
-                }
-                child = section(path + "." + name, depth + 1, maxSectionDepth);
-            } else {
-                int scalarStart = trimStart(colon + 1, lineEnd);
-                int scalarEnd = trimEnd(scalarStart, lineEnd);
-                if (scalarStart == scalarEnd) {
-                    throw problem("empty scalar for " + name);
-                }
-                child = new DataNode(input.substring(scalarStart, scalarEnd), null, path + "." + name);
-            }
+            DataNode child = parseFieldValue(path, name, depth, maxSectionDepth, delimiter);
             children.put(name, child);
         }
         if (depth > 0) {
             throw problem("unclosed section " + path);
         }
         return new DataNode(null, children, path);
+    }
+
+    /** Checks a section terminator and creates its node after its recursive body is complete. */
+    private DataNode closeSection(String path, int depth, Map<String, DataNode> children) {
+        if (depth == 0) {
+            throw problem("unexpected closing brace");
+        }
+        return new DataNode(null, children, path);
+    }
+
+    /** Finds the first colon or opening brace while preserving the original delimiter scan. */
+    private int findFieldDelimiter(int start, int end) {
+        int colon = -1;
+        int brace = -1;
+        for (int index = start; index < end; index++) {
+            char character = input.charAt(index);
+            if (character == ':' && colon < 0) {
+                colon = index;
+            } else if (character == '{' && brace < 0) {
+                brace = index;
+            }
+        }
+        return brace >= 0 && (colon < 0 || brace < colon) ? brace : colon;
+    }
+
+    /** Trims and validates a field name, returning the string used as its map key. */
+    private String parseFieldName(int start, int delimiter) {
+        int nameStart = trimStart(start, delimiter);
+        int nameEnd = trimEnd(nameStart, delimiter);
+        if (!isValidName(nameStart, nameEnd)) {
+            throw problem("invalid field name: " + input.substring(nameStart, nameEnd));
+        }
+        return input.substring(nameStart, nameEnd);
+    }
+
+    /** Parses either a nested section or its scalar value; nested sections recurse through section(). */
+    private DataNode parseFieldValue(String path, String name, int depth, int maxSectionDepth, int delimiter) {
+        if (input.charAt(delimiter) == '{') {
+            int trailingStart = trimStart(delimiter + 1, lineEnd);
+            if (trailingStart != trimEnd(trailingStart, lineEnd)) {
+                throw problem("unexpected text after opening brace");
+            }
+            if (depth == maxSectionDepth) {
+                throw problem("section nesting exceeds " + maxSectionDepth);
+            }
+            return section(path + "." + name, depth + 1, maxSectionDepth);
+        }
+        int scalarStart = trimStart(delimiter + 1, lineEnd);
+        int scalarEnd = trimEnd(scalarStart, lineEnd);
+        if (scalarStart == scalarEnd) {
+            throw problem("empty scalar for " + name);
+        }
+        return new DataNode(input.substring(scalarStart, scalarEnd), null, path + "." + name);
     }
 
     /** Advances to the next CR, LF, or CRLF-delimited line without materializing a line string. */

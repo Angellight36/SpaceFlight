@@ -190,10 +190,13 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** A failed ship remains a physical object but cannot produce thrust. */
     public boolean isWreck() { return wreck; }
 
-    /** Stops remaining prepared propulsion at the failure boundary while preserving current motion and collision state. */
+    /** Stops prepared propulsion and keeps a failed collision surface as an unbreakable physical wreck. */
     public void becomeWreck() {
         if (wreck) {
             return;
+        }
+        if (physicalBody.getCollider() != null && physicalBody.getCollider().isFailed()) {
+            physicalBody.getCollider().restoreAsWreck();
         }
         wreck = true;
         physicalBody.addForce(-preparedPropulsionForce.x, -preparedPropulsionForce.y);

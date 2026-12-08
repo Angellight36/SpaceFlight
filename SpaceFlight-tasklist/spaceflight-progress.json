@@ -55,14 +55,32 @@
         },
         {
           "id": "9",
-          "name": "Force-based collisions",
-          "description": "Replace impulse-based collision resolution with compliant contact forces",
+          "name": "Force-based collisions (historical)",
+          "description": "Completed on the legacy compliant path; superseded by the experimental rigid-physics redesign. Historical completion retained.",
           "done": true
         },
         {
           "id": "10",
           "name": "Rotational physics",
-          "description": "Rotational contact, hierarchical frames, planetary rotation and final verification",
+          "description": "Rotational contacts, geometry, hierarchical frames and planetary rotation implemented; final remote/high-warp verification remains open.",
+          "done": false
+        },
+        {
+          "id": "15",
+          "name": "Experimental rigid-body physics",
+          "description": "Replace compliant integration with rigid impacts, persistent contacts, Coulomb friction and independent material stress; verify and merge only after stabilization.",
+          "done": false
+        },
+        {
+          "id": "16",
+          "name": "Reference-frame redesign",
+          "description": "Local physics environments, common-ancestor calculations, frame-relative free camera and coordinate conventions; separate experiment after rigid physics.",
+          "done": false
+        },
+        {
+          "id": "17",
+          "name": "Server and entity architecture cleanup",
+          "description": "Packet phases, registry ownership, identity and lifecycle cleanup; use original architecture backlog.",
           "done": false
         },
         {
@@ -338,7 +356,7 @@
     },
     {
       "key": "collision",
-      "title": "9. Force-based collisions",
+      "title": "9. Force-based collisions (historical / superseded)",
       "tasks": [
         {
           "id": "9.1",
@@ -459,13 +477,13 @@
         {
           "id": "10.8",
           "name": "Planetary rotation and procedural surface detail",
-          "description": "Use physical angular motion and deterministic local-coordinate multiscale texture with surface-relative contacts and spawn velocity",
+          "description": "Use physical angular motion and deterministic local-coordinate multiscale texture with surface-relative contacts and spawn velocity; original implementation completed, but visible surface texture in the live client still needs verification on the experimental branch.",
           "done": true
         },
         {
           "id": "10.9",
           "name": "Final integration, timestep and performance verification",
-          "description": "Local subdivision, hierarchical writeback, rotating sweep, friction estimator, production Moon/spacecraft refinement regression and targeted performance verification completed; manual remote gameplay and sustained high-warp verification remain open",
+          "description": "Local subdivision, hierarchical writeback, rotating sweep, friction estimator, production Moon/spacecraft refinement regression and targeted performance verification completed; manual remote gameplay and sustained high-warp verification remain open; repeat applicable verification against the replacement rigid solver.",
           "done": false
         }
       ]
@@ -513,7 +531,7 @@
         {
           "id": "10.10.7",
           "name": "Add authoritative physical projectile combat",
-          "description": "Use server-selected projectile properties, recoil, persistent physical entities, material failure, snapshots and multiplayer validation",
+          "description": "Use server-selected projectile properties, recoil, persistent physical entities, material failure, snapshots and multiplayer validation. R7 added structural failure to the rigid simulation. Recoil energy and momentum accounting remains open.",
           "done": true
         },
         {
@@ -532,6 +550,822 @@
           "id": "10.10.10",
           "name": "Complete manual remote gameplay verification",
           "description": "Check navigation usability, camera gestures, two-client projectile combat, sustained firing and high-warp contacts on the deployed server",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "rigid-physics",
+      "title": "15. Experimental rigid-body physics",
+      "tasks": [
+        {
+          "id": "R1",
+          "name": "Isolate legacy compliant solver",
+          "description": "The initial motion experiment ran collision-free. The authoritative simulation now uses the rigid advancer and its diagnostics. The legacy compliant entry points remain functional until R8.",
+          "done": true
+        },
+        {
+          "id": "R2",
+          "name": "Shared motion integration and trajectories",
+          "description": "Constant linear/angular acceleration, MotionTrajectory, parent-first inertial commits and force lifecycle.",
+          "done": true
+        },
+        {
+          "id": "R3",
+          "name": "Independent continuous collision detection",
+          "description": "Swept broad-phase rejection, translation/acceleration/rotation, earliest contact, non-mutating queries. Compound proxy and search limits remain.",
+          "done": true
+        },
+        {
+          "id": "R4",
+          "name": "Rigid impact response and advancement",
+          "description": "Effective mass, restitution, angular response, interrupted trajectories and preserved external loads. Commit 58a7d52.",
+          "done": true
+        },
+        {
+          "id": "R5",
+          "name": "Persistent normal contacts",
+          "description": "Unilateral support, overlap correction, simultaneous contacts, near-zero event handling and frame correctness. Commit b7c7edf; further stability work R6.3 onward.",
+          "done": true
+        },
+        {
+          "id": "R6",
+          "name": "Static and kinetic friction — implementation",
+          "description": "Coulomb friction for impact and sustained contact, rotating surface velocity, zero-slip transitions and rigid diagnostics. Commits a2118f2 and a1e9b50. Stabilization remains open.",
+          "done": true
+        },
+        {
+          "id": "R6.1",
+          "name": "Investigate stuck spacecraft",
+          "description": "Quantify controller requests, applied torque, normal/friction torque limits and geometric locking; verify legitimate resistance versus erroneous constraints.",
+          "done": false
+        },
+        {
+          "id": "R6.2",
+          "name": "Fix projectile-triggered overlap exception",
+          "description": "Nose-first planet contact then F; pair 6/14 separation -0.0087535862 m, tolerance 0.00050000003 m. Identify bodies, reproduce, test spawn overlap and confined contacts.",
+          "done": false
+        },
+        {
+          "id": "R6.3",
+          "name": "Stabilize overlap correction and event progression",
+          "description": "Resolve convergence without arbitrary larger budgets, unchecked advancement, permanent pauses or Engine thread termination.",
+          "done": false
+        },
+        {
+          "id": "R6.4",
+          "name": "Connect active rigid-solver telemetry",
+          "description": "Report candidate checks, trajectory evaluations, impacts, support/friction iterations, overlap correction and convergence failures instead of legacy zero counters.",
+          "done": false
+        },
+        {
+          "id": "R6.5",
+          "name": "Fix live planet rendering dispatch",
+          "description": "Prioritize celestial rendering or otherwise ensure texture is used when both CelestialSnapshot and VisualSnapshot exist. Latest bands commit 0194c08 not visibly working in game; suspected GeometryRenderable bypass. Test full snapshot-to-frame path and body heading.",
+          "done": false
+        },
+        {
+          "id": "R6.6",
+          "name": "Verify stabilized gameplay",
+          "description": "Spawn, land, slide to rest, release contacts, angled impacts, recoil escape and high-speed rotation. Confirm texture actually visible and no solver termination.",
+          "done": false
+        },
+        {
+          "id": "R7",
+          "name": "Independent material stress and structural failure",
+          "description": "Implemented R7.1–R7.3 as a separate mechanical damage system with material weakening, fatigue, failure, wrecks, respawn, persistence and authoritative structural inspection. The independent review found unresolved subdivision, failure timing, fatigue persistence and protocol defects.",
+          "done": true
+        },
+        {
+          "id": "R7.1",
+          "name": "Define impact duration and effective contact area",
+          "description": "Implemented SI material values, shared minimum contact area, longer configured impact duration and normal/tangential average stress estimation; the 2D effective-area and non-peak approximation are documented and focused tests pass.",
+          "done": true
+        },
+        {
+          "id": "R7.2",
+          "name": "Implement material capacity and failure",
+          "description": "Implemented separate impulse and sustained-load damage, quadratic weakening, rolling fatigue history, structural persistence and failure events without compliant collision response; focused tests pass.",
+          "done": true
+        },
+        {
+          "id": "R7.3",
+          "name": "Restore wrecks, respawn and stress diagnostics",
+          "description": "Implemented authoritative failure handling, collidable wrecks, respawn, structural save/load and client inspection snapshots. Same-build integration tests pass. Legacy failed-collider saves, fatigue history round trips and mixed-build snapshot compatibility need follow-up.",
+          "done": true
+        },
+        {
+          "id": "R8",
+          "name": "Remove legacy compliant solver",
+          "description": "Retire ContactInterval, compression planes, obsolete properties and diagnostics; migrate tests and serialization appropriately.",
+          "done": false
+        },
+        {
+          "id": "R8.1",
+          "name": "Restore passing full suite",
+          "description": "Preserve meaningful regression coverage while migrating obsolete solver expectations. The independent run from cc519e2 reported 445 tests, 12 failures and 1 skip with the functional legacy solver. Replaying the original working tree reproduced 27 failures. The bypass broke 16 direct legacy checks and concealed one test that assumed the bypass.",
+          "done": false
+        },
+        {
+          "id": "R9",
+          "name": "Optimize and scale rigid physics",
+          "description": "Profile spikes, reduce mandatory substeps/TPS, improve allocation behavior, snapshots, gravity and swept spatial partitioning.",
+          "done": false
+        },
+        {
+          "id": "R9.1",
+          "name": "Evaluate contact manifolds",
+          "description": "Current one-point-per-pair model permits rocking; investigate multi-point support for hulls, landing gear and construction.",
+          "done": false
+        },
+        {
+          "id": "R9.2",
+          "name": "Validate and merge experiment",
+          "description": "Verify stable gameplay, conservation, high-warp, multiplayer, performance and clean test results. Merge to master only with explicit authorization.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-correctness",
+      "title": "A. Correctness and numerical stability",
+      "tasks": [
+        {
+          "id": "A01",
+          "name": "Audit collision exceptions",
+          "description": "Distinguish numerical failures from budget exhaustion; revisit rigid exceptions.",
+          "done": false
+        },
+        {
+          "id": "A02",
+          "name": "Review convergence and tolerances",
+          "description": "Adaptive convergence, minimum progress, rejected steps and tolerances.",
+          "done": false
+        },
+        {
+          "id": "A03",
+          "name": "Isolate diagnostics from solver failures",
+          "description": "Observation must not introduce failures; partially addressed.",
+          "done": false
+        },
+        {
+          "id": "A04",
+          "name": "Prevent permanent simulation interruption",
+          "description": "No permanent pause or Engine thread termination for ordinary contacts; active problem R6.3.",
+          "done": false
+        },
+        {
+          "id": "A05",
+          "name": "Verify timestep accuracy and conservation",
+          "description": "Compare durations and warp; momentum and energy, including contact and external loads.",
+          "done": false
+        },
+        {
+          "id": "A06",
+          "name": "Realistic regression coverage",
+          "description": "Retain and expand gameplay reproductions.",
+          "done": false
+        },
+        {
+          "id": "A07",
+          "name": "Verify wreck conversion and respawn",
+          "description": "Restore and verify on rigid branch in R7.3.",
+          "done": false
+        },
+        {
+          "id": "A08",
+          "name": "Projectile spawn overlap and contact",
+          "description": "Current nose-first firing regression R6.2.",
+          "done": false
+        },
+        {
+          "id": "A09",
+          "name": "Constant-acceleration motion integration",
+          "description": "Linear and angular integration implemented on rigid branch.",
+          "done": true
+        },
+        {
+          "id": "A10",
+          "name": "Prediction/integration consistency",
+          "description": "Shared MotionTrajectory equations implemented.",
+          "done": true
+        },
+        {
+          "id": "A11",
+          "name": "Projectile energy and momentum accounting",
+          "description": "Investigate separately from contact crash; include launcher, recoil, mass and energy.",
+          "done": false
+        },
+        {
+          "id": "A12",
+          "name": "High-spin heading PID recovery",
+          "description": "Distinguish actuator saturation, controller correctness and frame/angle issues.",
+          "done": false
+        },
+        {
+          "id": "A13",
+          "name": "Legitimate contact resistance versus locking",
+          "description": "Quantify available and opposing torques; R6.1.",
+          "done": false
+        },
+        {
+          "id": "A14",
+          "name": "Contact manifold evaluation",
+          "description": "One sample per pair currently; evaluate multiple support points R9.1.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-performance",
+      "title": "B. Performance and optimization",
+      "tasks": [
+        {
+          "id": "B01",
+          "name": "Reduce server update rate",
+          "description": "Experiment with 60 or 20 TPS versus current 240 TPS.",
+          "done": false
+        },
+        {
+          "id": "B02",
+          "name": "Reduce mandatory subdivisions",
+          "description": "Current 10/tick, 2400/s at 1x; retain only accuracy-justified work.",
+          "done": false
+        },
+        {
+          "id": "B03",
+          "name": "Reuse incoming message list",
+          "description": "Avoid repeated ArrayList allocation in ServerLoop.",
+          "done": false
+        },
+        {
+          "id": "B04",
+          "name": "Reduce simulation map allocations",
+          "description": "Avoid unnecessary Map.copyOf and IdentityHashMap creation.",
+          "done": false
+        },
+        {
+          "id": "B05",
+          "name": "Cache gravity interactions",
+          "description": "Use pairwise error/motion/force criteria and equal-opposite results.",
+          "done": false
+        },
+        {
+          "id": "B06",
+          "name": "Capture prepared forces when needed",
+          "description": "Avoid full registry capture every tick when snapshots publish at 30 Hz.",
+          "done": false
+        },
+        {
+          "id": "B07",
+          "name": "Reduce unnecessary collision diagnostics",
+          "description": "Make observation costs proportionate to publication requirements.",
+          "done": false
+        },
+        {
+          "id": "B08",
+          "name": "Remove repeated failure-surface registration",
+          "description": "Revisit during material failure and legacy removal.",
+          "done": false
+        },
+        {
+          "id": "B09",
+          "name": "Review Engine catch-up scheduler",
+          "description": "Deferred unless sustained debt remains after optimization.",
+          "done": false
+        },
+        {
+          "id": "B10",
+          "name": "Optimize player lookup",
+          "description": "Compare binary search, indexed lookup and maps.",
+          "done": false
+        },
+        {
+          "id": "B11",
+          "name": "Lazy projectile age and expiry",
+          "description": "Efficient ordering and reduced lifecycle allocations.",
+          "done": false
+        },
+        {
+          "id": "B12",
+          "name": "Review universe force traversal",
+          "description": "Reviewed; CelestialBody update is a placeholder and traversal can remain.",
+          "done": true
+        },
+        {
+          "id": "B13",
+          "name": "Avoid server-only visual creation",
+          "description": "Separate visuals from authoritative entities.",
+          "done": false
+        },
+        {
+          "id": "B14",
+          "name": "Reduce motion integration allocations",
+          "description": "Revisit after solver redesign.",
+          "done": false
+        },
+        {
+          "id": "B15",
+          "name": "Reduce frame-depth sorting",
+          "description": "Investigate local integration or cache ordering.",
+          "done": false
+        },
+        {
+          "id": "B16",
+          "name": "Lazy coordinate frame creation",
+          "description": "Avoid eager allocation for every body.",
+          "done": false
+        },
+        {
+          "id": "B17",
+          "name": "Specialized coordinate transforms",
+          "description": "Avoid full physical transforms for simple position/direction.",
+          "done": false
+        },
+        {
+          "id": "B18",
+          "name": "Reuse rotation components",
+          "description": "Avoid repeated trig when rotation is unchanged.",
+          "done": false
+        },
+        {
+          "id": "B19",
+          "name": "Localized frame cache invalidation",
+          "description": "Avoid global topology invalidation where practical.",
+          "done": false
+        },
+        {
+          "id": "B20",
+          "name": "Optimize common-ancestor search",
+          "description": "Improve hierarchy traversal.",
+          "done": false
+        },
+        {
+          "id": "B21",
+          "name": "Swept-trajectory spatial partitioning",
+          "description": "Hierarchical buckets using conservative swept collider bounds; deduplicate candidates, update membership after trajectory changes.",
+          "done": false
+        },
+        {
+          "id": "B22",
+          "name": "Rigid collision performance telemetry",
+          "description": "R6.4; replace legacy zero counters with actual rigid work.",
+          "done": false
+        },
+        {
+          "id": "B23",
+          "name": "Profile physics timing spikes",
+          "description": "Separate algorithm cost, allocation/GC, scheduling; report aggregate and peak timings.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-architecture",
+      "title": "C. Architecture and separation of responsibilities",
+      "tasks": [
+        {
+          "id": "C01",
+          "name": "Engine render callback for snapshots",
+          "description": "Evaluate scheduling publication independently while preserving authoritative thread safety.",
+          "done": false
+        },
+        {
+          "id": "C02",
+          "name": "Explicit packet processing phases",
+          "description": "Deserialize, validate, categorize and execute while preserving intended ordering.",
+          "done": false
+        },
+        {
+          "id": "C03",
+          "name": "Separate player and spacecraft intentions",
+          "description": "Consider storing active ship intent on the ship.",
+          "done": false
+        },
+        {
+          "id": "C04",
+          "name": "Consolidate related server state maps",
+          "description": "Group coherent connection/player state.",
+          "done": false
+        },
+        {
+          "id": "C05",
+          "name": "Move failure-surface policy to physical ownership",
+          "description": "Body, collider or material; phase R7.",
+          "done": false
+        },
+        {
+          "id": "C06",
+          "name": "Separate collision and integration responsibilities",
+          "description": "Independent detector, response, trajectory integration and advancement implemented; retain separation through stabilization.",
+          "done": true
+        },
+        {
+          "id": "C07",
+          "name": "Retain actual force-resolution results",
+          "description": "Avoid recalculating purely for observation; partially addressed.",
+          "done": false
+        },
+        {
+          "id": "C08",
+          "name": "Accuracy-driven multiplayer time acceleration",
+          "description": "Preserve minimum request; remove unnecessary fixed subdivisions.",
+          "done": false
+        },
+        {
+          "id": "C09",
+          "name": "Consistent entity registration and despawning",
+          "description": "Self-registration, per-state ownership and restoration consistency.",
+          "done": false
+        },
+        {
+          "id": "C10",
+          "name": "Separate projectile lifecycle policy",
+          "description": "Do not tie general lifecycle to starter launcher.",
+          "done": false
+        },
+        {
+          "id": "C11",
+          "name": "Review control key versus persistent ID",
+          "description": "Determine whether both identities are necessary.",
+          "done": false
+        },
+        {
+          "id": "C12",
+          "name": "Rigid collision and independent material stress",
+          "description": "Experimental redesign R1–R9; in progress.",
+          "done": false
+        },
+        {
+          "id": "C13",
+          "name": "Separate celestial entity rendering",
+          "description": "Remove authoritative visual responsibilities.",
+          "done": false
+        },
+        {
+          "id": "C14",
+          "name": "Standardize registry ownership/access",
+          "description": "Use consistent ownership and interfaces.",
+          "done": false
+        },
+        {
+          "id": "C15",
+          "name": "Separate physical registration from integration",
+          "description": "Clarify PhysicsRegistry responsibilities.",
+          "done": false
+        },
+        {
+          "id": "C16",
+          "name": "Compare local versus global integration",
+          "description": "Reference-frame experiment RF2.",
+          "done": false
+        },
+        {
+          "id": "C17",
+          "name": "Rigid attachments versus independently simulated bodies",
+          "description": "Reference-frame experiment RF4.",
+          "done": false
+        },
+        {
+          "id": "C18",
+          "name": "Hierarchical local physics environments",
+          "description": "Ship interiors, optional inertial forces and parent-child momentum coupling.",
+          "done": false
+        },
+        {
+          "id": "C19",
+          "name": "Use nearest common ancestor in solvers",
+          "description": "Existing ReferenceFrame implementation; adopt where appropriate.",
+          "done": false
+        },
+        {
+          "id": "C20",
+          "name": "Define force and impulse coordinate conventions",
+          "description": "Reference-frame experiment RF1.",
+          "done": false
+        },
+        {
+          "id": "C21",
+          "name": "Frame-relative free camera",
+          "description": "Pan in selected moving frame with independent direction/orientation lock and pose-preserving frame switches.",
+          "done": false
+        },
+        {
+          "id": "C22",
+          "name": "Backend-neutral rendering APIs",
+          "description": "Eventually remove game-side AWT dependency; separate from current collision work.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-readability",
+      "title": "D. Readability and code quality",
+      "tasks": [
+        {
+          "id": "D01",
+          "name": "Section comments in complicated classes",
+          "description": "Broad readability pass on master 829a67b; future changes follow existing conventions.",
+          "done": true
+        },
+        {
+          "id": "D02",
+          "name": "Descriptive private methods and cross-class documentation",
+          "description": "Broad extraction completed; remaining JavaDoc gaps tracked in D14.",
+          "done": true
+        },
+        {
+          "id": "D03",
+          "name": "Clarify local command return value",
+          "description": "Document runLocalCommands true as world replacement.",
+          "done": true
+        },
+        {
+          "id": "D04",
+          "name": "Clarify projectile advancement naming",
+          "description": "Reflect projectile lifecycle rather than generic movement.",
+          "done": false
+        },
+        {
+          "id": "D05",
+          "name": "Shared server defaults",
+          "description": "Review duplicated launcher configuration.",
+          "done": false
+        },
+        {
+          "id": "D06",
+          "name": "Accurate completed-work telemetry",
+          "description": "Account actual work, including incomplete or failed intervals.",
+          "done": false
+        },
+        {
+          "id": "D07",
+          "name": "Clarify spawn/register/restore responsibilities",
+          "description": "Align naming and ownership.",
+          "done": false
+        },
+        {
+          "id": "D08",
+          "name": "Review getFirstPlayer callers",
+          "description": "Remove only if unused.",
+          "done": false
+        },
+        {
+          "id": "D09",
+          "name": "Review completePhysicsStep naming",
+          "description": "Clarify simulation-clock update.",
+          "done": false
+        },
+        {
+          "id": "D10",
+          "name": "Review legacy GameInitializer.create overloads",
+          "description": "Audit callers before removal.",
+          "done": false
+        },
+        {
+          "id": "D11",
+          "name": "Avoid unnecessary random-direction trig",
+          "description": "Evaluate normalized vectors and direct rotation components.",
+          "done": false
+        },
+        {
+          "id": "D12",
+          "name": "Standardize local/universe accessor names",
+          "description": "RF1.",
+          "done": false
+        },
+        {
+          "id": "D13",
+          "name": "Remove redundant frame wrappers",
+          "description": "RF1/RF3.",
+          "done": false
+        },
+        {
+          "id": "D14",
+          "name": "Complete production JavaDocs",
+          "description": "Prioritize public/protected/package-private cross-class methods and non-obvious private algorithms; audit coverage.",
+          "done": false
+        },
+        {
+          "id": "D15",
+          "name": "Zero-warning workspace",
+          "description": "Remove legitimate unused imports/variables/fields; preserve side effects and intentional TODOs.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-investigation",
+      "title": "E. Investigation and architectural questions",
+      "tasks": [
+        {
+          "id": "E01",
+          "name": "Review Universe.updateForces behavior",
+          "description": "CelestialBody force method currently TODO; traversal acceptable.",
+          "done": true
+        },
+        {
+          "id": "E02",
+          "name": "Review collision beginUpdate state",
+          "description": "Determine which state resets or persists after legacy removal.",
+          "done": false
+        },
+        {
+          "id": "E03",
+          "name": "Review material failure callbacks",
+          "description": "Staged failures and wreck preservation R7.",
+          "done": false
+        },
+        {
+          "id": "E04",
+          "name": "Review projectile lifecycle",
+          "description": "Expiration, registration, removal and population limits.",
+          "done": false
+        },
+        {
+          "id": "E05",
+          "name": "Compare integration under changing forces",
+          "description": "Constant-load analytical integration implemented; changing loads still require evaluation.",
+          "done": false
+        },
+        {
+          "id": "E06",
+          "name": "Client interpolation at lower TPS",
+          "description": "Assess visual and control quality.",
+          "done": false
+        },
+        {
+          "id": "E07",
+          "name": "Review ID generator ownership",
+          "description": "Uniqueness guarantees across save/load and registration.",
+          "done": false
+        },
+        {
+          "id": "E08",
+          "name": "Serialization dependency ordering",
+          "description": "Restore referenced entities and frames correctly.",
+          "done": false
+        },
+        {
+          "id": "E09",
+          "name": "Clarify geometric versus collider radius",
+          "description": "Keep broad-phase proxy, exact geometry and visual radius distinct.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "backlog-gameplay",
+      "title": "F. Future gameplay and simulation",
+      "tasks": [
+        {
+          "id": "F01",
+          "name": "Persistent player authentication",
+          "description": "Reconnect to existing identity and entities.",
+          "done": false
+        },
+        {
+          "id": "F02",
+          "name": "Server-controlled time acceleration",
+          "description": "Coordinated or scheduled multiplayer warp.",
+          "done": false
+        },
+        {
+          "id": "F03",
+          "name": "Generalized entity controls",
+          "description": "Players, NPCs, autopilots and programmable control.",
+          "done": false
+        },
+        {
+          "id": "F04",
+          "name": "In-game computers",
+          "description": "Command and communication interfaces.",
+          "done": false
+        },
+        {
+          "id": "F05",
+          "name": "Physical propulsion accounting",
+          "description": "Fuel, exhaust, mass, energy and momentum.",
+          "done": false
+        },
+        {
+          "id": "F06",
+          "name": "Independent players",
+          "description": "Players can exist outside spacecraft.",
+          "done": false
+        },
+        {
+          "id": "F07",
+          "name": "Control existing ships",
+          "description": "Enter and operate existing spacecraft.",
+          "done": false
+        },
+        {
+          "id": "F08",
+          "name": "Standalone Player entity",
+          "description": "Separate player lifecycle and physical representation.",
+          "done": false
+        },
+        {
+          "id": "F09",
+          "name": "Scalable persistent projectiles",
+          "description": "Physical projectiles with appropriate gravity approximations.",
+          "done": false
+        },
+        {
+          "id": "F10",
+          "name": "Generalized NPC spawning",
+          "description": "Replaceable/no-op brains.",
+          "done": false
+        },
+        {
+          "id": "F11",
+          "name": "Metric planetary surface coordinates",
+          "description": "Distance along surface and altitude; RF6.",
+          "done": false
+        },
+        {
+          "id": "F12",
+          "name": "Nonuniform mass distribution",
+          "description": "Geometry-dependent center of mass and inertia beyond uniform density.",
+          "done": false
+        },
+        {
+          "id": "F13",
+          "name": "Player-built spacecraft",
+          "description": "Modular grid and functional components; decimeter-scale cells a candidate, not finalized.",
+          "done": false
+        },
+        {
+          "id": "F14",
+          "name": "Mechanical systems and landing gear",
+          "description": "Joints, sliding feet, docking, impact absorption and articulated components.",
+          "done": false
+        },
+        {
+          "id": "F15",
+          "name": "Internal fluids and energy",
+          "description": "Fuel storage, transfer, pressure, heat, combustion and refueling.",
+          "done": false
+        },
+        {
+          "id": "F16",
+          "name": "Planetary exploration and manufacturing",
+          "description": "Mining, terrain modification, construction and resource processing.",
+          "done": false
+        }
+      ]
+    },
+    {
+      "key": "reference-frame-redesign",
+      "title": "16. Reference-frame redesign",
+      "tasks": [
+        {
+          "id": "RF1",
+          "name": "Reference-frame semantics",
+          "description": "Define authoritative coordinate conventions, rotating-frame behavior and pose preservation on switches. C20/D12/D13.",
+          "done": false
+        },
+        {
+          "id": "RF2",
+          "name": "Local motion integration",
+          "description": "Compare direct local integration with current world-space parent-first writeback; improve astronomical precision. C16/B15.",
+          "done": false
+        },
+        {
+          "id": "RF3",
+          "name": "Cross-frame interactions",
+          "description": "Use nearest common ancestor for gravity/collision; specialized transforms and consistent impulse axes. C19/B17.",
+          "done": false
+        },
+        {
+          "id": "RF4",
+          "name": "Independent local physics environments",
+          "description": "Distinguish rigid attachments from loose cargo, people and fluids; introduce inertial effects and momentum coupling deliberately. C17/C18.",
+          "done": false
+        },
+        {
+          "id": "RF5",
+          "name": "Frame-relative free camera",
+          "description": "Allow free panning in selected moving reference frame, independent orientation/direction lock, hard-follow and universe free modes; maintain pose on frame switch. C21.",
+          "done": false
+        },
+        {
+          "id": "RF6",
+          "name": "Planetary surface coordinates",
+          "description": "Metric arc length s=Rθ and altitude h=r−R; define seam, sign and surface reference conventions. F11.",
+          "done": false
+        },
+        {
+          "id": "RF7",
+          "name": "Frame performance",
+          "description": "Lazy frames, localized invalidation, cached hierarchy, common-ancestor search and reusable rotations. B15–B20.",
+          "done": false
+        },
+        {
+          "id": "RF8",
+          "name": "Verify and integrate separate experiment",
+          "description": "Test local and cross-frame motion, rendering/camera, save/load, multiplayer and precision. Branch to be chosen when starting.",
           "done": false
         }
       ]

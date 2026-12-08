@@ -48,6 +48,16 @@ class MechanicalDamageSystemTest {
     }
 
     @Test
+    void lateContactDamageMatchesAcrossOneAndOneHundredIntervals() {
+        StructuralIntegrity oneInterval = lateContactIntegrity(1);
+        StructuralIntegrity oneHundredIntervals = lateContactIntegrity(100);
+
+        assertEquals(oneInterval.integrity(), oneHundredIntervals.integrity(), 1e-10);
+        assertEquals(150, oneInterval.previousContinuousStressPascals(), 0);
+        assertEquals(oneInterval.previousContinuousStressPascals(), oneHundredIntervals.previousContinuousStressPascals(), 0);
+    }
+
+    @Test
     void releasedContactReturnsToUnloadedStressForTheRemainingInterval() {
         IDGenerator identification = new IDGenerator();
         PhysicsRegistry physics = new PhysicsRegistry(identification);
@@ -113,6 +123,25 @@ class MechanicalDamageSystemTest {
 
     private static StructuralIntegrity integrity() {
         return new StructuralIntegrity(material(1000, 100, 10, 0.01), 1_000_000);
+    }
+
+    private static StructuralIntegrity lateContactIntegrity(int intervals) {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1_000_000, 1_000_000, 1), 100);
+        PhysicalBody body = body(identification, integrity);
+        physics.bodies.add(body);
+        MechanicalDamageSystem damage = new MechanicalDamageSystem(physics);
+        double intervalSeconds = 1.0 / intervals;
+        for (int index = 0; index < intervals; index++) {
+            double startSeconds = index * intervalSeconds;
+            double endSeconds = startSeconds + intervalSeconds;
+            double loadStartSeconds = Math.max(0.5, startSeconds);
+            double loadEndSeconds = Math.min(1, endSeconds);
+            List<StructuralLoad> loads = loadStartSeconds < loadEndSeconds ? List.of(new StructuralLoad(body, 150, 0, "late contact", loadStartSeconds - startSeconds, loadEndSeconds - startSeconds)) : List.of();
+            damage.applyInterval(startSeconds, intervalSeconds, List.of(), loads);
+        }
+        return integrity;
     }
 
     private static StructuralMaterial material(double yield, double capacity, double accumulationResistance, double area) {

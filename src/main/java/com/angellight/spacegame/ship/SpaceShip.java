@@ -249,6 +249,9 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
             boolean savedWreck = data.children().containsKey("Wreck") && data.get("Wreck").asBoolean();
             boolean structuralFailure = body.getStructuralIntegrity() != null && body.getStructuralIntegrity().failed();
             boolean legacyFailure = body.getCollider() != null && body.getCollider().isFailed();
+            if (legacyFailure) {
+                body.getCollider().restoreAsWreck();
+            }
             if (savedWreck || structuralFailure || legacyFailure) {
                 ship.becomeWreck();
             }

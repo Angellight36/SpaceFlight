@@ -11,6 +11,7 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 final class NavigationText {
     private NavigationText() { }
 
+    /** Formats snapshot-relative motion and the readout's approximate navigation estimates. */
     static String format(NavigationReadout value) {
         StringBuilder text = new StringBuilder("\n\nNAVIGATION (snapshot measurements / constant-velocity estimates)\n");
         text.append("Universe inertial velocity m/s (X/Y): ").append(vector(value.universeVelocity())).append('\n');

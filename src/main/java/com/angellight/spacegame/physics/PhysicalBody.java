@@ -79,6 +79,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         return coordinateFrame;
     }
 
+    /** Returns the body-owned frame, which may be null during body construction. */
     ReferenceFrame getCoordinateFrameIfReady() {
         return coordinateFrame;
     }
@@ -129,6 +130,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         angularAcceleration = nextAngularAcceleration;
     }
 
+    /** Restores a saved parent without transforming the already serialized local physical state. */
     private void restoreReferenceFrame(ReferenceFrame frame) {
         referenceFrame = frame;
         ReferenceFrame.invalidateHierarchy();
@@ -241,6 +243,8 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     public void setStructuralIntegrity(StructuralIntegrity structuralIntegrity) {
         this.structuralIntegrity = java.util.Objects.requireNonNull(structuralIntegrity, "structuralIntegrity");
     }
+
+    /** Returns the body's moment of inertia about its center of mass, in kg m². */
     public double getMomentOfInertia() {
         return momentOfInertia;
     }
@@ -288,6 +292,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         this.mass = mass;
     }
 
+    /** Returns angular velocity in radians per second relative to the universe frame. */
     public double getAngularVelocity() {
         if (referenceFrame == ReferenceFrame.universe()) {
             return angularVelocity;
@@ -295,6 +300,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         return referenceFrame.getUniverseAngularVelocity() + angularVelocity;
     }
 
+    /** Sets angular velocity in radians per second relative to the universe frame. */
     public void setAngularVelocity(double angularVelocity) {
         if (referenceFrame == ReferenceFrame.universe()) {
             this.angularVelocity = angularVelocity;
@@ -309,6 +315,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /** Sets angular velocity relative to the assigned parent frame. */
     public void setLocalAngularVelocity(double angularVelocity) { this.angularVelocity = angularVelocity; }
 
+    /** Returns angular acceleration in radians per second squared relative to the universe frame. */
     public double getAngularAcceleration() {
         if (referenceFrame == ReferenceFrame.universe()) {
             return angularAcceleration;
@@ -316,6 +323,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         return referenceFrame.getUniverseAngularAcceleration() + angularAcceleration;
     }
 
+    /** Sets angular acceleration in radians per second squared relative to the universe frame. */
     public void setAngularAcceleration(double angularAcceleration) {
         if (referenceFrame == ReferenceFrame.universe()) {
             this.angularAcceleration = angularAcceleration;
@@ -330,14 +338,17 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /** Sets angular acceleration relative to the assigned parent frame. */
     public void setLocalAngularAcceleration(double angularAcceleration) { this.angularAcceleration = angularAcceleration; }
 
+    /** Returns the currently accumulated torque about the center of mass, in newton meters. */
     public double getAccumulatedTorque() {
         return accumulatedTorque;
     }
 
+    /** Replaces the prepared torque while temporarily sampling collision forces. */
     void setAccumulatedTorque(double torque) {
         accumulatedTorque = torque;
     }
 
+    /** Adds signed torque in newton meters for the current force-preparation interval. */
     public void addTorque(double torque) {
         accumulatedTorque += torque;
     }
@@ -477,6 +488,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         accumulatedForce.y += y;
     }
 
+    /** Adds the world-axis force in newtons without retaining the supplied mutable vector. */
     public void addForce(final Vec2 force) {
         addForce(force.x, force.y);
     }
@@ -607,6 +619,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /** Returns the live heading stored relative to the assigned parent frame. */
     public Angle2D getLocalHeadingRef() { return heading; }
 
+    /** Returns the live mutable accumulated force in world axes, in newtons. */
     public Vec2 getAccumulatedForceRef() {
         return this.accumulatedForce;
     }

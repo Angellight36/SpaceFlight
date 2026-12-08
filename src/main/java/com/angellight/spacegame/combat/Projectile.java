@@ -45,10 +45,15 @@ public final class Projectile implements Identification, Storable<Projectile> {
         StructuralMaterials.configureProjectile(this.physicalBody);
     }
 
+    /** Returns the projectile's persistent identity. */
     @Override public long getID() { return id; }
+    /** Returns the registry responsible for integrating the projectile body. */
     public PhysicsRegistry getPhysicsRegistry() { return physicsRegistry; }
+    /** Returns the authoritative physical body associated with this projectile. */
     public PhysicalBody getPhysicalBody() { return physicalBody; }
+    /** Returns the projectile's simulated age in seconds. */
     public double getAgeSeconds() { return ageSeconds; }
+    /** Adds a finite, nonnegative duration to the projectile's simulated age. */
     public void advanceAge(double seconds) {
         if (!Double.isFinite(seconds) || seconds < 0) {
             throw new IllegalArgumentException("Projectile age increment must be finite and nonnegative");

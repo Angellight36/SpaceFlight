@@ -16,26 +16,32 @@ public final class Angle2D implements Storable<Angle2D> {
     private double theta;
     private boolean thetaDirty;
 
+    /** Creates a zero-radian heading along positive X. */
     public Angle2D() {
         this(0.0);
     }
 
+    /** Creates a heading from a finite angle in radians. */
     public Angle2D(final double theta) {
         setAngle(theta);
     }
 
+    /** Creates a heading from finite, nonzero direction components, normalizing them as needed. */
     public Angle2D(final double cos, final double sin) {
         setHeading(cos, sin);
     }
 
+    /** Returns the X rotation coefficient. */
     public double getCos() {
         return cos;
     }
 
+    /** Returns the Y rotation coefficient. */
     public double getSin() {
         return sin;
     }
 
+    /** Returns the current heading in radians, wrapped to the interval from zero inclusive to 2π exclusive. */
     public double getTheta() {
         if (thetaDirty) {
             theta = wrap(Math.atan2(sin, cos));
@@ -45,6 +51,7 @@ public final class Angle2D implements Storable<Angle2D> {
         return theta;
     }
 
+    /** Replaces the heading from a finite angle in radians. */
     public void setAngle(final double theta) {
         if (!Double.isFinite(theta)) {
             throw new IllegalArgumentException("Angle must be finite.");
@@ -55,6 +62,7 @@ public final class Angle2D implements Storable<Angle2D> {
         this.thetaDirty = true;
     }
 
+    /** Replaces the heading from finite, nonzero direction components. */
     public void setHeading(final double cos, final double sin) {
         validateHeading(cos, sin);
 
@@ -124,6 +132,7 @@ public final class Angle2D implements Storable<Angle2D> {
         return new Vec2(inverseRotateX(vector.x, vector.y), inverseRotateY(vector.x, vector.y));
     }
 
+    /** Renormalizes the coefficients when their squared length drifts beyond the threshold. */
     private void normalize() {
         double lengthSquared = cos * cos + sin * sin;
 
@@ -140,6 +149,7 @@ public final class Angle2D implements Storable<Angle2D> {
         }
     }
 
+    /** Wraps radians into the half-open interval from zero to 2π. */
     private static double wrap(final double theta) {
         double wrapped = theta % FULL_ROTATION;
 
@@ -150,6 +160,7 @@ public final class Angle2D implements Storable<Angle2D> {
         return wrapped >= FULL_ROTATION ? 0.0 : wrapped;
     }
 
+    /** Rejects non-finite direction components and a zero-length direction. */
     private static void validateHeading(final double cos, final double sin) {
         if (!Double.isFinite(cos) || !Double.isFinite(sin)) {
             throw new IllegalArgumentException("Heading must be finite.");

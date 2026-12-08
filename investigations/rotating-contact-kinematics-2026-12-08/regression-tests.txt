@@ -1,0 +1,14 @@
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+RestingSurfaceTest > rotatingSurfaceRemainsBoundedAndStationaryRelativeToTheSurfaceForTenSeconds() FAILED
+    org.opentest4j.AssertionFailedError at RestingSurfaceTest.java:52
+
+> Task :test FAILED
+3 actionable tasks: 1 executed, 2 up-to-date

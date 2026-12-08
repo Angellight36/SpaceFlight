@@ -1,5 +1,8 @@
 # SpaceFlight TODOs
 
+- Deferred: resolve rotating planet contact drift across migrating face and vertex
+  contacts. See the rotating contact kinematics investigation for the deterministic
+  probe and the support correction that produced re-impacts.
 - Add independent compound contact parts and full contact manifolds when
   spacecraft construction needs them.
 - Investigate potential projectile energy and momentum accounting in a separate

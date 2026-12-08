@@ -35,6 +35,42 @@ class SerializationParserTest {
     }
 
     @Test
+    void recognizesEachSupportedLineEndingAndRetainsTrailingEmptyLines() {
+        for (String lineEnding : new String[] {"\n", "\r\n", "\r"}) {
+            DataNode data = SerializationParser.parse("First:1" + lineEnding + "Second:2" + lineEnding);
+            assertEquals(1, data.get("First").asLong());
+            assertEquals(2, data.get("Second").asLong());
+        }
+        DataNode mixed = SerializationParser.parse("First:1\r\nSecond:2\rThird:3\n");
+        assertEquals(3, mixed.get("Third").asLong());
+    }
+
+    @Test
+    void malformedFieldNamesKeepTheOriginalLineAndDiagnostic() {
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, new Parse("First:1\r\n\n Bad-Name :2"));
+        assertEquals("Line 3: invalid field name: Bad-Name", failure.getMessage());
+        assertThrows(IllegalArgumentException.class, new Parse("9First:1"));
+        assertThrows(IllegalArgumentException.class, new Parse("Name\u2028Suffix:1"));
+    }
+
+    @Test
+    void parsesLargeNestedSnapshotRepeatedlyWithStableValues() {
+        StringBuilder text = new StringBuilder(14000);
+        text.append("World{\nEntities{\n");
+        for (int index = 0; index < 128; index++) {
+            text.append("Entity").append(index).append("{\nID:").append(index + 1).append("\nPhysics{\nX:").append(index * 1.25).append("\nSpeed:").append(index * 0.5).append("\n}\nVisible:true\n}\n");
+        }
+        text.append("Size:128\n}\n}\n");
+        String snapshot = text.toString();
+        for (int repeat = 0; repeat < 8; repeat++) {
+            DataNode entities = SerializationParser.parse(snapshot).get("World").get("Entities");
+            assertEquals(128, entities.get("Size").asLong());
+            assertEquals(63.5, entities.get("Entity127").get("Physics").get("Speed").asDouble());
+            assertEquals(157.5, entities.get("Entity126").get("Physics").get("X").asDouble());
+        }
+    }
+
+    @Test
     void rejectsMalformedStructureAndConversions() {
         for (String input : new String[] {"A:1\nA:2", "A{\nB:2", "}", "A{junk", "NoDelimiter", "A:"}) {
             assertThrows(IllegalArgumentException.class, new Parse(input));

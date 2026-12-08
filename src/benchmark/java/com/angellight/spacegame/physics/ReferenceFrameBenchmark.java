@@ -15,22 +15,27 @@ public final class ReferenceFrameBenchmark {
 
     public static void main(String[] args) {
         int iterations = args.length == 0 ? 250_000 : Integer.parseInt(args[0]);
-        System.out.println("depth iterations median_ns_per_position_velocity_acceleration median_cpu_ns_per_set checksum");
+        System.out.println("depth iterations median_ns_per_position_velocity_acceleration median_cpu_ns_per_set median_allocated_bytes_per_set checksum");
         for (int depth = 0; depth <= 8; depth = depth == 0 ? 1 : depth + 1) {
             Fixture fixture = new Fixture(depth);
             run(fixture, Math.max(10_000, iterations / 10));
             double[] wallSamples = new double[3];
             double[] cpuSamples = new double[3];
+            double[] allocationSamples = new double[3];
             for (int trial = 0; trial < wallSamples.length; trial++) {
+                long allocationStart = allocatedBytes();
                 long cpuStart = cpuNanos();
                 long wallStart = System.nanoTime();
                 run(fixture, iterations);
                 wallSamples[trial] = (System.nanoTime() - wallStart) / (double) iterations;
                 cpuSamples[trial] = (cpuNanos() - cpuStart) / (double) iterations;
+                long allocationEnd = allocatedBytes();
+                allocationSamples[trial] = allocationStart < 0 || allocationEnd < 0 ? -1 : (allocationEnd - allocationStart) / (double) iterations;
             }
             Arrays.sort(wallSamples);
             Arrays.sort(cpuSamples);
-            System.out.printf(Locale.ROOT, "%d %d %.2f %.2f %.9g%n", depth, iterations, wallSamples[1], cpuSamples[1], checksum);
+            Arrays.sort(allocationSamples);
+            System.out.printf(Locale.ROOT, "%d %d %.2f %.2f %.2f %.9g%n", depth, iterations, wallSamples[1], cpuSamples[1], allocationSamples[1], checksum);
         }
     }
 
@@ -48,6 +53,17 @@ public final class ReferenceFrameBenchmark {
     private static long cpuNanos() {
         var bean = ManagementFactory.getThreadMXBean();
         return bean.isCurrentThreadCpuTimeSupported() && bean.isThreadCpuTimeEnabled() ? bean.getCurrentThreadCpuTime() : 0;
+    }
+
+    private static long allocatedBytes() {
+        var bean = ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof com.sun.management.ThreadMXBean allocationBean)) {
+            return -1;
+        }
+        if (!allocationBean.isThreadAllocatedMemorySupported() || !allocationBean.isThreadAllocatedMemoryEnabled()) {
+            return -1;
+        }
+        return allocationBean.getThreadAllocatedBytes(Thread.currentThread().getId());
     }
 
     private static final class Fixture {

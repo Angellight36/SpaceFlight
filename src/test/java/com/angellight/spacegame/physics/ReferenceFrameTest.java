@@ -3,6 +3,9 @@ package com.angellight.spacegame.physics;
 import com.angellight.spacegame.IDGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.snapshot.SnapshotVector;
@@ -230,6 +233,92 @@ class ReferenceFrameTest {
         assertEquals(worldAngularVelocity, body.getAngularVelocity(), 1e-12);
         assertEquals(worldAngularAcceleration, body.getAngularAcceleration(), 1e-12);
         assertEquals(ReferenceFrame.universe().getPos(body).x, body.getPosition().x, 1e-4);
+    }
+
+    @Test
+    void concurrentFrameReadsKeepReusableTransformScratchIsolatedPerThread() throws InterruptedException {
+        PhysicalBody firstRoot = new PhysicalBody(TEST_IDS, 1000);
+        PhysicalBody firstBody = new PhysicalBody(TEST_IDS, 1);
+        firstBody.setReferenceFrame(firstRoot.getCoordinateFrame());
+        firstBody.setLocalPosition(3, 4);
+        firstBody.setLocalVelocity(5, -6);
+        firstBody.setLocalAcceleration(0.7, 0.8);
+
+        PhysicalBody secondRoot = new PhysicalBody(TEST_IDS, 1000);
+        PhysicalBody secondParent = new PhysicalBody(TEST_IDS, 10);
+        secondParent.setReferenceFrame(secondRoot.getCoordinateFrame());
+        secondParent.setLocalPosition(10, 20);
+        secondParent.setLocalVelocity(2, 3);
+        secondParent.setLocalAcceleration(1, -1);
+        PhysicalBody secondBody = new PhysicalBody(TEST_IDS, 1);
+        secondBody.setReferenceFrame(secondParent.getCoordinateFrame());
+        secondBody.setLocalPosition(-2, 5);
+        secondBody.setLocalVelocity(4, -1);
+        secondBody.setLocalAcceleration(3, 2);
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread firstReader = new Thread(new FrameReader(firstRoot.getCoordinateFrame(), firstBody, 3, 4, 5, -6, 0.7, 0.8, ready, start, failure));
+        Thread secondReader = new Thread(new FrameReader(secondRoot.getCoordinateFrame(), secondBody, 8, 25, 6, 2, 4, 1, ready, start, failure));
+        firstReader.start();
+        secondReader.start();
+        assertTrue(ready.await(5, TimeUnit.SECONDS));
+        start.countDown();
+        firstReader.join(10000);
+        secondReader.join(10000);
+        assertFalse(firstReader.isAlive());
+        assertFalse(secondReader.isAlive());
+        assertNull(failure.get());
+    }
+
+    private static final class FrameReader implements Runnable {
+        private final ReferenceFrame frame;
+        private final PhysicalBody body;
+        private final double positionX;
+        private final double positionY;
+        private final double velocityX;
+        private final double velocityY;
+        private final double accelerationX;
+        private final double accelerationY;
+        private final CountDownLatch ready;
+        private final CountDownLatch start;
+        private final AtomicReference<Throwable> failure;
+
+        private FrameReader(ReferenceFrame frame, PhysicalBody body, double positionX, double positionY, double velocityX, double velocityY, double accelerationX, double accelerationY, CountDownLatch ready, CountDownLatch start, AtomicReference<Throwable> failure) {
+            this.frame = frame;
+            this.body = body;
+            this.positionX = positionX;
+            this.positionY = positionY;
+            this.velocityX = velocityX;
+            this.velocityY = velocityY;
+            this.accelerationX = accelerationX;
+            this.accelerationY = accelerationY;
+            this.ready = ready;
+            this.start = start;
+            this.failure = failure;
+        }
+
+        @Override
+        public void run() {
+            ready.countDown();
+            try {
+                start.await();
+                for (int iteration = 0; iteration < 3000; iteration++) {
+                    assertClose(frame.getPos(body), positionX, positionY);
+                    assertClose(frame.getVel(body), velocityX, velocityY);
+                    assertClose(frame.getAccel(body), accelerationX, accelerationY);
+                }
+            } catch (Throwable problem) {
+                failure.compareAndSet(null, problem);
+            }
+        }
+
+        private static void assertClose(Vec2 actual, double x, double y) {
+            if (Math.abs(actual.x - x) > 1e-10 || Math.abs(actual.y - y) > 1e-10) {
+                throw new AssertionError("Unexpected concurrent frame transform: " + actual);
+            }
+        }
     }
 
     private static void assertVector(Vec2 actual, double x, double y) {

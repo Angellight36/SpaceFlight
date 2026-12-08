@@ -163,6 +163,15 @@ tasks.register('benchmarkReferenceFrames', JavaExec) {
     mainClass = 'com.angellight.spacegame.physics.ReferenceFrameBenchmark'
 }
 
+tasks.register('benchmarkSerializationParser', JavaExec) {
+    group = 'verification'
+    description = 'Measures snapshot parsing time and thread allocation on representative nested input.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.serialization.SerializationParserBenchmark'
+    args providers.gradleProperty('parserIterations').getOrElse('100')
+}
+
 tasks.register('benchmarkRestingContacts', JavaExec) {
     group = 'verification'
     description = 'Compares deterministic rotating and nonrotating surface contacts, friction and wreck loads.'

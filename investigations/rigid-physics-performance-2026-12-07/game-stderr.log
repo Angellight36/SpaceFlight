@@ -1,0 +1,74 @@
+Dec 07, 2026 7:11:51 PM com.angellight.spacegame.network.ServerLoop configure
+INFO: Simulation configured: 240 updates/s, 10 physics subdivisions/tick, 30 snapshots/s
+Dec 07, 2026 7:11:51 PM com.angellight.spacegame.network.ServerLoop beginHandshake
+INFO: Connection 1 established; awaiting handshake
+Dec 07, 2026 7:11:51 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 19.126 ms for 4.167 ms tick budget; 10 subdivisions, 3 bodies, 180 collision trajectory checks, 0 sweep iterations, 0 impact events, 20 constraint iterations (0 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:11:51 PM com.angellight.spacegame.network.ServerLoop completeHandshake
+INFO: Handshake succeeded for connection 1 using protocol 3
+Dec 07, 2026 7:11:51 PM com.angellight.spacegame.network.ServerLoop assignPlayer
+INFO: Assigned player 12 and spacecraft 10 to connection 1
+Dec 07, 2026 7:11:59 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 7.15 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 647 constraint iterations (647 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:04 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.891 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 663 constraint iterations (663 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:22 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.895 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 670 constraint iterations (670 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:27 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 21.142 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,236 collision trajectory checks, 10 sweep iterations, 0 impact events, 310 constraint iterations (308 friction), 146 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:32 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 6.955 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,746 collision trajectory checks, 10 sweep iterations, 0 impact events, 317 constraint iterations (317 friction), 231 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:38 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.01 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 480 collision trajectory checks, 10 sweep iterations, 0 impact events, 339 constraint iterations (339 friction), 20 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:48 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.215 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 3,840 collision trajectory checks, 10 sweep iterations, 0 impact events, 254 constraint iterations (250 friction), 580 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:12:59 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.183 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,980 collision trajectory checks, 10 sweep iterations, 0 impact events, 285 constraint iterations (283 friction), 270 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:06 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.646 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 2,334 collision trajectory checks, 10 sweep iterations, 0 impact events, 399 constraint iterations (397 friction), 329 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:13 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 7.798 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 346 constraint iterations (346 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:19 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 6.185 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,554 collision trajectory checks, 10 sweep iterations, 0 impact events, 307 constraint iterations (307 friction), 199 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:24 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 20.849 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 302 constraint iterations (302 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:36 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.345 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,944 collision trajectory checks, 10 sweep iterations, 0 impact events, 351 constraint iterations (349 friction), 264 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:42 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.66 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 4,266 collision trajectory checks, 10 sweep iterations, 0 impact events, 290 constraint iterations (290 friction), 651 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:47 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 18.443 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 2,406 collision trajectory checks, 10 sweep iterations, 0 impact events, 256 constraint iterations (252 friction), 341 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:13:57 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 7.26 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,896 collision trajectory checks, 10 sweep iterations, 0 impact events, 290 constraint iterations (290 friction), 256 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:03 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.619 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,146 collision trajectory checks, 10 sweep iterations, 0 impact events, 492 constraint iterations (490 friction), 131 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:10 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 21.783 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,998 collision trajectory checks, 10 sweep iterations, 0 impact events, 281 constraint iterations (279 friction), 273 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:16 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.696 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 450 collision trajectory checks, 10 sweep iterations, 0 impact events, 455 constraint iterations (455 friction), 15 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:21 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.337 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 3,258 collision trajectory checks, 10 sweep iterations, 0 impact events, 290 constraint iterations (288 friction), 483 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:37 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.516 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 2,778 collision trajectory checks, 10 sweep iterations, 0 impact events, 299 constraint iterations (297 friction), 403 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:43 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.517 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 3,732 collision trajectory checks, 10 sweep iterations, 0 impact events, 317 constraint iterations (317 friction), 562 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:14:50 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.737 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 996 collision trajectory checks, 10 sweep iterations, 0 impact events, 388 constraint iterations (384 friction), 106 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:09 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 77.6 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 756 collision trajectory checks, 10 sweep iterations, 0 impact events, 525 constraint iterations (523 friction), 66 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:17 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 6.27 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 345 constraint iterations (345 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:23 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.532 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,284 collision trajectory checks, 10 sweep iterations, 0 impact events, 306 constraint iterations (306 friction), 154 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:32 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.773 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 2,724 collision trajectory checks, 10 sweep iterations, 0 impact events, 289 constraint iterations (287 friction), 394 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:46 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 77.765 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 325 constraint iterations (325 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:51 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 82.399 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 360 collision trajectory checks, 10 sweep iterations, 0 impact events, 416 constraint iterations (416 friction), 0 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:15:58 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 4.501 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 666 collision trajectory checks, 10 sweep iterations, 0 impact events, 635 constraint iterations (635 friction), 51 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:16:09 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 5.604 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 1,638 collision trajectory checks, 10 sweep iterations, 0 impact events, 283 constraint iterations (281 friction), 213 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments
+Dec 07, 2026 7:16:18 PM com.angellight.spacegame.network.ServerLoop reportSlowPhysics
+WARNING: Slow physics: 11.496 ms for 4.167 ms tick budget; 10 subdivisions, 4 bodies, 2,028 collision trajectory checks, 10 sweep iterations, 0 impact events, 396 constraint iterations (394 friction), 278 overlap corrections, 0 convergence failures, 0 search limits, 10 integration segments

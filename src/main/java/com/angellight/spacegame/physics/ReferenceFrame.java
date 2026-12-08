@@ -19,6 +19,13 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 public final class ReferenceFrame {
     private static final AtomicLong TOPOLOGY_REVISION = new AtomicLong();
     private static final ReferenceFrame UNIVERSE = new ReferenceFrame();
+    /** Reuses private calculation destinations without sharing mutable transform data across threads. */
+    private static final ThreadLocal<TransformScratch> TRANSFORM_SCRATCH = new ThreadLocal<TransformScratch>() {
+        @Override
+        protected TransformScratch initialValue() {
+            return new TransformScratch();
+        }
+    };
 
     private final PhysicalBody owner;
     private volatile ReferenceFrame[] cachedPath;
@@ -59,7 +66,7 @@ public final class ReferenceFrame {
 
     /** Returns hierarchy depth from the stationary universe root. */
     public int getDepth() {
-        return pathToRoot().size() - 1;
+        return pathToRoot().length - 1;
     }
 
     /** Returns this frame's orientation relative to the universe. */
@@ -84,7 +91,8 @@ public final class ReferenceFrame {
 
     /** Returns the position of a body origin in this frame's axes. */
     public Vec2 getPos(PhysicalBody body) {
-        return transformPositionFrom(body.getCoordinateFrame(), new Vec2(0, 0));
+        Transform relative = relativeTransform(body.getCoordinateFrame());
+        return new Vec2(relative.x(), relative.y());
     }
 
     /** Returns the body's velocity relative to this moving and rotating frame. */
@@ -168,10 +176,14 @@ public final class ReferenceFrame {
     /** Converts a velocity vector located at a point in this frame to another frame. */
     public Vec2 transformVelocityTo(ReferenceFrame target, Vec2 localPosition, Vec2 localVelocity) {
         Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        Vec2 rotatedPosition = rotate(localPosition, relative.orientation());
-        Vec2 rotatedVelocity = rotate(localVelocity, relative.orientation());
-        Vec2 rotationalVelocity = cross(relative.angularVelocity(), rotatedPosition);
-        return new Vec2(relative.vx() + rotatedVelocity.x + rotationalVelocity.x, relative.vy() + rotatedVelocity.y + rotationalVelocity.y);
+        double cosine = Math.cos(relative.orientation());
+        double sine = Math.sin(relative.orientation());
+        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
+        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
+        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
+        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
+        return new Vec2(relative.vx() + rotatedVelocityX - relative.angularVelocity() * rotatedPositionY,
+                relative.vy() + rotatedVelocityY + relative.angularVelocity() * rotatedPositionX);
     }
 
     /** Converts a local point velocity into universe coordinates. */
@@ -183,14 +195,18 @@ public final class ReferenceFrame {
     /** Converts an acceleration vector located at a point in this frame to another frame. */
     public Vec2 transformAccelerationTo(ReferenceFrame target, Vec2 localPosition, Vec2 localVelocity, Vec2 localAcceleration) {
         Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        Vec2 rotatedPosition = rotate(localPosition, relative.orientation());
-        Vec2 rotatedVelocity = rotate(localVelocity, relative.orientation());
-        Vec2 rotatedAcceleration = rotate(localAcceleration, relative.orientation());
-        Vec2 coriolis = cross(relative.angularVelocity(), rotatedVelocity);
-        Vec2 angularAcceleration = cross(relative.angularAcceleration(), rotatedPosition);
-        double centripetal = relative.angularVelocity() * relative.angularVelocity();
-        return new Vec2(relative.ax() + rotatedAcceleration.x + 2 * coriolis.x + angularAcceleration.x - centripetal * rotatedPosition.x,
-                relative.ay() + rotatedAcceleration.y + 2 * coriolis.y + angularAcceleration.y - centripetal * rotatedPosition.y);
+        double cosine = Math.cos(relative.orientation());
+        double sine = Math.sin(relative.orientation());
+        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
+        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
+        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
+        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
+        double rotatedAccelerationX = Math.fma(localAcceleration.x, cosine, -localAcceleration.y * sine);
+        double rotatedAccelerationY = Math.fma(localAcceleration.x, sine, localAcceleration.y * cosine);
+        double angularVelocity = relative.angularVelocity();
+        double centripetal = angularVelocity * angularVelocity;
+        return new Vec2(relative.ax() + rotatedAccelerationX - 2 * angularVelocity * rotatedVelocityY - relative.angularAcceleration() * rotatedPositionY - centripetal * rotatedPositionX,
+                relative.ay() + rotatedAccelerationY + 2 * angularVelocity * rotatedVelocityX + relative.angularAcceleration() * rotatedPositionX - centripetal * rotatedPositionY);
     }
 
     /** Converts local acceleration to inertial universe acceleration. */
@@ -204,7 +220,10 @@ public final class ReferenceFrame {
         if (owner == null) {
             return new Vec2(localPosition);
         }
-        return compose(identity(), owner).transformPosition(localPosition);
+        Transform transform = TRANSFORM_SCRATCH.get().single;
+        transform.setIdentity();
+        compose(transform, owner, transform);
+        return transform.transformPosition(localPosition.x, localPosition.y);
     }
 
     /** Converts a point in this frame into the parent frame. */
@@ -215,9 +234,13 @@ public final class ReferenceFrame {
         if (owner == null) {
             return new Vec2(parentPosition);
         }
-        Transform local = localTransform(owner);
-        Vec2 translated = new Vec2(parentPosition.x - local.x(), parentPosition.y - local.y());
-        return rotate(translated, -local.orientation());
+        Vec2 localPosition = owner.getLocalPositionRef();
+        double angle = -owner.getLocalHeadingRef().getTheta();
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        double translatedX = parentPosition.x - localPosition.x;
+        double translatedY = parentPosition.y - localPosition.y;
+        return new Vec2(Math.fma(translatedX, cosine, -translatedY * sine), Math.fma(translatedX, sine, translatedY * cosine));
     }
 
     /** Converts a point in the parent frame into this frame. */
@@ -317,8 +340,7 @@ public final class ReferenceFrame {
     /** Converts a position between two live frames by composing them through their common ancestor. */
     private Vec2 transformPositionFrom(ReferenceFrame source, Vec2 position) {
         Transform relative = relativeTransform(source);
-        Vec2 rotated = rotate(position, relative.orientation());
-        return new Vec2(relative.x() + rotated.x, relative.y() + rotated.y);
+        return relative.transformPosition(position.x, position.y);
     }
 
     /**
@@ -329,35 +351,44 @@ public final class ReferenceFrame {
         ReferenceFrame sourceFrame = source.canonical();
         ReferenceFrame targetFrame = canonical();
         ReferenceFrame common = commonAncestor(sourceFrame, targetFrame);
-        Transform from = sourceFrame.transformToAncestor(common);
-        Transform to = targetFrame.transformToAncestor(common);
-        Vec2 delta = new Vec2(from.x() - to.x(), from.y() - to.y());
-        Vec2 relativePosition = rotate(delta, -to.orientation());
-        Vec2 relativeVelocity = rotate(new Vec2(from.vx() - to.vx(), from.vy() - to.vy()), -to.orientation());
-        Vec2 rotatingVelocity = cross(to.angularVelocity(), relativePosition);
-        relativeVelocity.x -= rotatingVelocity.x;
-        relativeVelocity.y -= rotatingVelocity.y;
-        Vec2 relativeAcceleration = rotate(new Vec2(from.ax() - to.ax(), from.ay() - to.ay()), -to.orientation());
-        Vec2 coriolis = cross(to.angularVelocity(), relativeVelocity);
-        Vec2 angularAcceleration = cross(to.angularAcceleration(), relativePosition);
-        double centripetal = to.angularVelocity() * to.angularVelocity();
-        relativeAcceleration.x = relativeAcceleration.x - 2 * coriolis.x - angularAcceleration.x + centripetal * relativePosition.x;
-        relativeAcceleration.y = relativeAcceleration.y - 2 * coriolis.y - angularAcceleration.y + centripetal * relativePosition.y;
-        return new Transform(relativePosition.x, relativePosition.y, relativeVelocity.x, relativeVelocity.y, relativeAcceleration.x, relativeAcceleration.y,
+        TransformScratch scratch = TRANSFORM_SCRATCH.get();
+        sourceFrame.transformToAncestor(common, scratch.from);
+        targetFrame.transformToAncestor(common, scratch.to);
+        Transform from = scratch.from;
+        Transform to = scratch.to;
+        double cosine = Math.cos(to.orientation());
+        double sine = Math.sin(to.orientation());
+        double deltaX = from.x() - to.x();
+        double deltaY = from.y() - to.y();
+        double relativeX = Math.fma(deltaX, cosine, deltaY * sine);
+        double relativeY = Math.fma(-deltaX, sine, deltaY * cosine);
+        double velocityDeltaX = from.vx() - to.vx();
+        double velocityDeltaY = from.vy() - to.vy();
+        double relativeVelocityX = Math.fma(velocityDeltaX, cosine, velocityDeltaY * sine) + to.angularVelocity() * relativeY;
+        double relativeVelocityY = Math.fma(-velocityDeltaX, sine, velocityDeltaY * cosine) - to.angularVelocity() * relativeX;
+        double accelerationDeltaX = from.ax() - to.ax();
+        double accelerationDeltaY = from.ay() - to.ay();
+        double relativeAccelerationX = Math.fma(accelerationDeltaX, cosine, accelerationDeltaY * sine);
+        double relativeAccelerationY = Math.fma(-accelerationDeltaX, sine, accelerationDeltaY * cosine);
+        double angularVelocity = to.angularVelocity();
+        double centripetal = angularVelocity * angularVelocity;
+        relativeAccelerationX += 2 * angularVelocity * relativeVelocityY + to.angularAcceleration() * relativeY + centripetal * relativeX;
+        relativeAccelerationY += -2 * angularVelocity * relativeVelocityX - to.angularAcceleration() * relativeX + centripetal * relativeY;
+        return scratch.relative.set(relativeX, relativeY, relativeVelocityX, relativeVelocityY, relativeAccelerationX, relativeAccelerationY,
                 from.orientation() - to.orientation(), from.angularVelocity() - to.angularVelocity(), from.angularAcceleration() - to.angularAcceleration());
     }
 
     /** Resolves the live frame's transform in stationary universe coordinates. */
     private Transform transformToUniverse() {
-        return canonical().transformToAncestor(UNIVERSE);
+        return canonical().transformToAncestor(UNIVERSE, TRANSFORM_SCRATCH.get().universe);
     }
 
-    /** Composes local transforms from this frame up to the requested ancestor. */
-    private Transform transformToAncestor(ReferenceFrame ancestor) {
-        List<ReferenceFrame> path = pathToRoot();
+    /** Composes into a caller-owned destination so each hierarchy level does not allocate a transform. */
+    private Transform transformToAncestor(ReferenceFrame ancestor, Transform destination) {
+        ReferenceFrame[] path = pathToRoot();
         int ancestorIndex = -1;
-        for (int i = 0; i < path.size(); i++) {
-            if (path.get(i) == ancestor) {
+        for (int i = 0; i < path.length; i++) {
+            if (path[i] == ancestor) {
                 ancestorIndex = i;
                 break;
             }
@@ -365,9 +396,11 @@ public final class ReferenceFrame {
         if (ancestorIndex < 0) {
             throw new IllegalArgumentException("The requested frame is not an ancestor");
         }
-        Transform result = identity();
-        for (int i = ancestorIndex - 1; i >= 0; i--) result = compose(result, path.get(i).owner);
-        return result;
+        destination.setIdentity();
+        for (int i = ancestorIndex - 1; i >= 0; i--) {
+            compose(destination, path[i].owner, destination);
+        }
+        return destination;
     }
 
     /** Resolves a body-owned frame through its current parent, falling back during construction. */
@@ -383,12 +416,12 @@ public final class ReferenceFrame {
      * Returns the cached parent chain to the universe, rebuilding it after hierarchy changes
      * and rejecting cycles or detached frames.
      */
-    private List<ReferenceFrame> pathToRoot() {
+    private ReferenceFrame[] pathToRoot() {
         ReferenceFrame self = canonical();
         long revision = TOPOLOGY_REVISION.get();
         ReferenceFrame[] cached = self.cachedPath;
         if (cached != null && self.cachedRevision == revision) {
-            return List.of(cached);
+            return cached;
         }
         List<ReferenceFrame> path = new ArrayList<>();
         Map<ReferenceFrame, Boolean> visited = new IdentityHashMap<>();
@@ -409,17 +442,17 @@ public final class ReferenceFrame {
         ReferenceFrame[] result = path.toArray(new ReferenceFrame[path.size()]);
         self.cachedPath = result;
         self.cachedRevision = revision;
-        return List.of(result);
+        return result;
     }
 
     /** Finds the closest shared ancestor in the two frame-to-universe paths. */
     private static ReferenceFrame commonAncestor(ReferenceFrame first, ReferenceFrame second) {
-        List<ReferenceFrame> firstPath = first.pathToRoot();
-        List<ReferenceFrame> secondPath = second.pathToRoot();
-        for (ReferenceFrame candidate : firstPath) {
-            for (ReferenceFrame other : secondPath) {
-                if (candidate == other) {
-                    return candidate;
+        ReferenceFrame[] firstPath = first.pathToRoot();
+        ReferenceFrame[] secondPath = second.pathToRoot();
+        for (int firstIndex = 0; firstIndex < firstPath.length; firstIndex++) {
+            for (int secondIndex = 0; secondIndex < secondPath.length; secondIndex++) {
+                if (firstPath[firstIndex] == secondPath[secondIndex]) {
+                    return firstPath[firstIndex];
                 }
             }
         }
@@ -430,39 +463,36 @@ public final class ReferenceFrame {
      * Applies a body's local state to its parent's world transform, including Coriolis,
      * angular-acceleration and centripetal terms for nested rotating frames.
      */
-    private static Transform compose(Transform parent, PhysicalBody child) {
+    private static void compose(Transform parent, PhysicalBody child, Transform destination) {
+        double parentX = parent.x();
+        double parentY = parent.y();
+        double parentVelocityX = parent.vx();
+        double parentVelocityY = parent.vy();
+        double parentAccelerationX = parent.ax();
+        double parentAccelerationY = parent.ay();
+        double parentOrientation = parent.orientation();
+        double parentAngularVelocity = parent.angularVelocity();
+        double parentAngularAcceleration = parent.angularAcceleration();
         Vec2 localPosition = child.getLocalPositionRef();
         Vec2 localVelocity = child.getLocalVelocityRef();
         Vec2 localAcceleration = child.getLocalAccelerationRef();
-        Vec2 rotatedPosition = rotate(localPosition, parent.orientation());
-        Vec2 rotatedVelocity = rotate(localVelocity, parent.orientation());
-        Vec2 rotatedAcceleration = rotate(localAcceleration, parent.orientation());
-        Vec2 parentRotationVelocity = cross(parent.angularVelocity(), rotatedPosition);
-        Vec2 coriolis = cross(parent.angularVelocity(), rotatedVelocity);
-        Vec2 angularAcceleration = cross(parent.angularAcceleration(), rotatedPosition);
-        double centripetal = parent.angularVelocity() * parent.angularVelocity();
+        double cosine = Math.cos(parentOrientation);
+        double sine = Math.sin(parentOrientation);
+        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
+        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
+        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
+        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
+        double rotatedAccelerationX = Math.fma(localAcceleration.x, cosine, -localAcceleration.y * sine);
+        double rotatedAccelerationY = Math.fma(localAcceleration.x, sine, localAcceleration.y * cosine);
+        double centripetal = parentAngularVelocity * parentAngularVelocity;
         Angle2D localHeading = child.getLocalHeadingRef();
-        return new Transform(parent.x() + rotatedPosition.x, parent.y() + rotatedPosition.y,
-                parent.vx() + rotatedVelocity.x + parentRotationVelocity.x, parent.vy() + rotatedVelocity.y + parentRotationVelocity.y,
-                parent.ax() + rotatedAcceleration.x + 2 * coriolis.x + angularAcceleration.x - centripetal * rotatedPosition.x,
-                parent.ay() + rotatedAcceleration.y + 2 * coriolis.y + angularAcceleration.y - centripetal * rotatedPosition.y,
-                parent.orientation() + localHeading.getTheta(), parent.angularVelocity() + child.getLocalAngularVelocity(),
-                parent.angularAcceleration() + child.getLocalAngularAcceleration());
-    }
-
-    /** Copies a body's stored local translational and rotational state into a transform value. */
-    private static Transform localTransform(PhysicalBody body) {
-        Vec2 position = body.getLocalPositionRef();
-        Vec2 velocity = body.getLocalVelocityRef();
-        Vec2 acceleration = body.getLocalAccelerationRef();
-        Angle2D heading = body.getLocalHeadingRef();
-        return new Transform(position.x, position.y, velocity.x, velocity.y, acceleration.x, acceleration.y, heading.getTheta(),
-                body.getLocalAngularVelocity(), body.getLocalAngularAcceleration());
-    }
-
-    /** Returns the stationary universe transform. */
-    private static Transform identity() {
-        return new Transform(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        destination.set(parentX + rotatedPositionX, parentY + rotatedPositionY,
+                parentVelocityX + rotatedVelocityX - parentAngularVelocity * rotatedPositionY,
+                parentVelocityY + rotatedVelocityY + parentAngularVelocity * rotatedPositionX,
+                parentAccelerationX + rotatedAccelerationX - 2 * parentAngularVelocity * rotatedVelocityY - parentAngularAcceleration * rotatedPositionY - centripetal * rotatedPositionX,
+                parentAccelerationY + rotatedAccelerationY + 2 * parentAngularVelocity * rotatedVelocityX + parentAngularAcceleration * rotatedPositionX - centripetal * rotatedPositionY,
+                parentOrientation + localHeading.getTheta(), parentAngularVelocity + child.getLocalAngularVelocity(),
+                parentAngularAcceleration + child.getLocalAngularAcceleration());
     }
 
     /** Rotates a vector in double precision, using fused multiply-add for each component. */
@@ -472,16 +502,59 @@ public final class ReferenceFrame {
         return new Vec2(Math.fma(value.x, cosine, -value.y * sine), Math.fma(value.x, sine, value.y * cosine));
     }
 
-    /** Computes the planar angular-velocity cross product with a position or velocity vector. */
-    private static Vec2 cross(double omega, Vec2 value) {
-        return new Vec2(-omega * value.y, omega * value.x);
+    /** Thread-local destinations let nested frame calculations reuse transforms without cross-thread sharing. */
+    private static final class TransformScratch {
+        private final Transform from = new Transform();
+        private final Transform to = new Transform();
+        private final Transform relative = new Transform();
+        private final Transform universe = new Transform();
+        private final Transform single = new Transform();
     }
 
-    private record Transform(double x, double y, double vx, double vy, double ax, double ay, double orientation, double angularVelocity, double angularAcceleration) {
-        /** Applies the immutable transform's rotation and translation to a position. */
-        private Vec2 transformPosition(Vec2 position) {
-            Vec2 rotated = rotate(position, orientation);
-            return new Vec2(x + rotated.x, y + rotated.y);
+    /** Private mutable transform; instances are only local destinations or thread-local scratch values. */
+    private static final class Transform {
+        private double x;
+        private double y;
+        private double vx;
+        private double vy;
+        private double ax;
+        private double ay;
+        private double orientation;
+        private double angularVelocity;
+        private double angularAcceleration;
+
+        private Transform set(double x, double y, double vx, double vy, double ax, double ay, double orientation, double angularVelocity, double angularAcceleration) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.ax = ax;
+            this.ay = ay;
+            this.orientation = orientation;
+            this.angularVelocity = angularVelocity;
+            this.angularAcceleration = angularAcceleration;
+            return this;
+        }
+
+        private Transform setIdentity() {
+            return set(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        private double x() { return x; }
+        private double y() { return y; }
+        private double vx() { return vx; }
+        private double vy() { return vy; }
+        private double ax() { return ax; }
+        private double ay() { return ay; }
+        private double orientation() { return orientation; }
+        private double angularVelocity() { return angularVelocity; }
+        private double angularAcceleration() { return angularAcceleration; }
+
+        /** Applies this transform's rotation and translation without allocating an intermediate vector. */
+        private Vec2 transformPosition(double positionX, double positionY) {
+            double cosine = Math.cos(orientation);
+            double sine = Math.sin(orientation);
+            return new Vec2(x + Math.fma(positionX, cosine, -positionY * sine), y + Math.fma(positionX, sine, positionY * cosine));
         }
     }
 

@@ -115,6 +115,55 @@ class StructuralIntegrityTest {
     }
 
     @Test
+    void continuousLoadRampAccumulatesEquivalentFatigueAcrossSamplingRates() {
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 200, 1e9, 1000, 1, 50, 10, 10, 0.01, 0.01);
+        StructuralIntegrity oneSample = new StructuralIntegrity(material, 100);
+        StructuralIntegrity oneHundredSamples = new StructuralIntegrity(material, 100);
+        oneSample.applyContinuousStress(0, 0, "ramp", 0);
+        oneSample.applyContinuousStress(80, 1, "ramp", 1);
+        oneHundredSamples.applyContinuousStress(0, 0, "ramp", 0);
+        for (int index = 1; index <= 100; index++) oneHundredSamples.applyContinuousStress(80.0 * index / 100, 0.01, "ramp", index * 0.01);
+
+        assertEquals(50, oneSample.accumulatedStressPascals(), 1e-10);
+        assertEquals(oneSample.accumulatedStressPascals(), oneHundredSamples.accumulatedStressPascals(), 1e-10);
+        assertEquals(97, oneSample.integrity(), 1e-10);
+        assertEquals(oneSample.integrity(), oneHundredSamples.integrity(), 1e-10);
+    }
+
+    @Test
+    void meaningfulCyclesAccumulateWhileSubthresholdFluctuationsDoNot() {
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 200, 1e9, 1000, 1, 1e9, 1e9, 10, 0.01, 0.01);
+        StructuralIntegrity cycles = new StructuralIntegrity(material, 100);
+        for (int cycle = 0; cycle < 3; cycle++) {
+            cycles.applyContinuousStress(80, 0.1, "cycle", cycle * 0.2 + 0.1);
+            cycles.applyContinuousStress(0, 0.1, "cycle", cycle * 0.2 + 0.2);
+        }
+        assertEquals(240, cycles.accumulatedStressPascals(), 1e-10);
+
+        StructuralIntegrity noise = new StructuralIntegrity(material, 100);
+        noise.applyContinuousStress(50, 0.1, "noise", 0.1);
+        for (int index = 0; index < 100; index++) {
+            noise.applyContinuousStress(50.1, 0.01, "noise", 0.11 + index * 0.02);
+            noise.applyContinuousStress(49.9, 0.01, "noise", 0.12 + index * 0.02);
+        }
+        assertEquals(50, noise.accumulatedStressPascals(), 1e-10);
+    }
+
+    @Test
+    void subUlpContinuousNoiseDoesNotCreateFatigueExposureWhenConfiguredThresholdIsZero() {
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 200, 1e9, 1000, 0, 1e9, 1e9, 10, 0.01, 0.01);
+        StructuralIntegrity integrity = new StructuralIntegrity(material, 100);
+        integrity.applyContinuousStress(1, 0.1, "noise", 0.1);
+        double high = Math.nextUp(1.0);
+        double low = Math.nextDown(1.0);
+        for (int index = 0; index < 100; index++) {
+            integrity.applyContinuousStress(high, 0.001, "noise", 0.101 + index * 0.002);
+            integrity.applyContinuousStress(low, 0.001, "noise", 0.102 + index * 0.002);
+        }
+        assertEquals(1, integrity.accumulatedStressPascals(), 1e-12);
+    }
+
+    @Test
     void smallExposureSurvivesOlderLargeBucketExpiryAndSavedTotalsComeFromBuckets() {
         StructuralMaterial material = new StructuralMaterial(2700, 1e20, 2e20, 1e20, 1e20, 0, 1e30, 1e20, 100, 0.01, 0.01);
         StructuralIntegrity integrity = new StructuralIntegrity(material, 100);

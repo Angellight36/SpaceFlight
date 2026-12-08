@@ -26,6 +26,8 @@ public final class StructuralIntegrity {
     private double bucketElapsedSeconds;
     private int currentBucket;
     private double previousContinuousStressPascals;
+    private double continuousExcursionBaselinePascals;
+    private boolean continuousExcursionQualified;
     private double recentDamage;
     private String recentDamageSource = "none";
     private double estimatedImpactForceNewtons;
@@ -206,10 +208,7 @@ public final class StructuralIntegrity {
         return sum;
     }
 
-    /**
-     * Applies sustained overload damage for elapsed simulated seconds. Only positive stress
-     * changes enter the fatigue history; an unchanged safe load therefore stops accumulating.
-     */
+    /** Applies a continuous load and records each threshold-qualified rising excursion once. */
     public DamageResult applyContinuousStress(double stressPascals, double elapsedSeconds, String source, double simulationSeconds) {
         requireStress(stressPascals);
         requireElapsedTime(elapsedSeconds);
@@ -219,23 +218,61 @@ public final class StructuralIntegrity {
             return DamageResult.NONE;
         }
         double intervalStartSeconds = Math.max(0, simulationSeconds - elapsedSeconds);
-        double stressIncrease = Math.max(0, stressPascals - previousContinuousStressPascals);
-        if (stressIncrease >= material.minStressToCountTowardsAccumulation()) {
-            addAccumulatedStress(stressIncrease);
+        ContinuousExcursion excursion = nextContinuousExcursion(stressPascals);
+        double candidateExposure = sumStressBuckets() + excursion.exposurePascals();
+        if (!Double.isFinite(candidateExposure)) {
+            throw new IllegalArgumentException("Accumulated structural stress is outside the finite numeric range");
         }
-        double fatigueDamage = consumeAccumulatedExcess() / material.accumulatedStressDamageResistance();
+        double fatigueDamage = Math.max(0, candidateExposure - material.accumulatedStressCapacityPascals()) / material.accumulatedStressDamageResistance();
+        if (!Double.isFinite(fatigueDamage)) {
+            throw new IllegalArgumentException("Derived fatigue damage is outside the finite numeric range");
+        }
         double integrityAfterFatigue = Math.max(0, integrity - fatigueDamage);
-        previousContinuousStressPascals = stressPascals;
-        if (integrityAfterFatigue == 0) {
-            return applyDamage(fatigueDamage, source, -1, intervalStartSeconds, false);
-        }
-        SustainedPlan sustained = planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
+        SustainedPlan sustained = integrityAfterFatigue == 0 ? SustainedPlan.NONE : planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
         double totalDamage = fatigueDamage + sustained.damage();
         if (!Double.isFinite(totalDamage)) {
             throw new IllegalArgumentException("Derived sustained structural damage is outside the finite numeric range");
         }
+        if (excursion.exposurePascals() > 0) {
+            addAccumulatedStress(excursion.exposurePascals());
+        }
+        consumeAccumulatedExcess();
+        previousContinuousStressPascals = stressPascals;
+        continuousExcursionBaselinePascals = excursion.nextBaselinePascals();
+        continuousExcursionQualified = excursion.nextQualified();
+        if (integrityAfterFatigue == 0) {
+            return applyDamage(fatigueDamage, source, -1, intervalStartSeconds, false);
+        }
         double failureTime = sustained.catastrophic() ? intervalStartSeconds + sustained.failureOffsetSeconds() : simulationSeconds;
         return applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
+    }
+
+    private ContinuousExcursion nextContinuousExcursion(double stressPascals) {
+        double baseline = continuousExcursionBaselinePascals;
+        double nextBaseline = baseline;
+        boolean nextQualified = continuousExcursionQualified;
+        double exposure = 0;
+        if (stressPascals < previousContinuousStressPascals) {
+            nextBaseline = nextQualified ? stressPascals : Math.min(baseline, stressPascals);
+            nextQualified = false;
+        } else if (stressPascals > previousContinuousStressPascals) {
+            double numericNoiseFloor = Math.ulp(Math.max(stressPascals, baseline)) * 8;
+            double rise = stressPascals - previousContinuousStressPascals;
+            if (nextQualified) {
+                if (rise >= numericNoiseFloor) {
+                    exposure = rise;
+                }
+            } else {
+                double excursion = stressPascals - baseline;
+                double qualificationThreshold = Math.max(material.minStressToCountTowardsAccumulation(), numericNoiseFloor);
+                if (excursion >= qualificationThreshold) {
+                    exposure = excursion;
+                    nextBaseline = stressPascals;
+                    nextQualified = rise < qualificationThreshold;
+                }
+            }
+        }
+        return new ContinuousExcursion(exposure, nextBaseline, nextQualified);
     }
 
     /** Advances the FIFO by simulated time, expiring each old bucket once from the cached sum. */
@@ -292,6 +329,8 @@ public final class StructuralIntegrity {
         data.put("BucketElapsedSeconds", bucketElapsedSeconds);
         data.put("CurrentBucket", currentBucket);
         data.put("PreviousContinuousStressPascals", previousContinuousStressPascals);
+        data.put("ContinuousExcursionBaselinePascals", continuousExcursionBaselinePascals);
+        data.put("ContinuousExcursionQualified", continuousExcursionQualified);
         data.put("RecentDamage", recentDamage);
         data.put("RecentDamageSource", recentDamageSource);
         data.put("EstimatedImpactForceNewtons", estimatedImpactForceNewtons);
@@ -341,6 +380,11 @@ public final class StructuralIntegrity {
             throw new IllegalArgumentException("Saved structural stress timing is invalid");
         }
         result.previousContinuousStressPascals = nonnegative(data, "PreviousContinuousStressPascals");
+        result.continuousExcursionBaselinePascals = data.children().containsKey("ContinuousExcursionBaselinePascals") ? nonnegative(data, "ContinuousExcursionBaselinePascals") : result.previousContinuousStressPascals;
+        result.continuousExcursionQualified = data.children().containsKey("ContinuousExcursionQualified") && data.get("ContinuousExcursionQualified").asBoolean();
+        if (result.continuousExcursionBaselinePascals > result.previousContinuousStressPascals) {
+            throw new IllegalArgumentException("Saved continuous stress excursion baseline exceeds the last sampled stress");
+        }
         result.recentDamage = nonnegative(data, "RecentDamage");
         result.recentDamageSource = data.get("RecentDamageSource").asString();
         result.estimatedImpactForceNewtons = nonnegative(data, "EstimatedImpactForceNewtons");
@@ -503,6 +547,8 @@ public final class StructuralIntegrity {
     private record SustainedPlan(double damage, boolean catastrophic, double failureOffsetSeconds) {
         private static final SustainedPlan NONE = new SustainedPlan(0, false, -1);
     }
+
+    private record ContinuousExcursion(double exposurePascals, double nextBaselinePascals, boolean nextQualified) { }
 
     private DamageResult applyDamage(double damage, String source, long otherBodyId, double simulationSeconds, boolean catastrophic) {
         if (!Double.isFinite(damage) || damage < 0) {

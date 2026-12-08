@@ -3,8 +3,8 @@ package com.angellight.spacegame.physics;
 /**
  * Immutable SI material strengths and mechanical damage tuning. Damage resistance values are
  * expressed per raw integrity point: Pa per point for instantaneous and accumulated damage,
- * and Pa seconds per point for sustained damage. The accumulation threshold applies to an
- * individual impact stress or a positive continuous stress increase.
+ * and Pa seconds per point for sustained damage. The accumulation threshold applies to each
+ * impact and to the amplitude of a rising continuous-load excursion from its latest local trough.
  *
  * @param densityKilogramsPerCubicMeter density in kg/m³; it does not alter the current body's mass
  * @param yieldStrengthPascals yield stress in Pa

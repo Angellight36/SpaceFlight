@@ -1,0 +1,22 @@
+> Task :compileJava UP-TO-DATE
+> Task :processResources NO-SOURCE
+> Task :classes UP-TO-DATE
+> Task :compileBenchmarkJava
+> Task :processBenchmarkResources NO-SOURCE
+> Task :benchmarkClasses
+
+> Task :benchmarkReferenceFrames
+depth iterations median_ns_per_position_velocity_acceleration median_cpu_ns_per_set median_allocated_bytes_per_set checksum
+0 250000 273.04 187.50 96.01 7517500.00
+1 250000 418.19 375.00 96.01 94952751.2
+2 250000 418.30 437.50 96.01 267052544
+3 250000 428.51 437.50 3.16 527890655
+4 250000 474.95 500.00 0.01 880803149
+5 250000 548.64 562.50 0.01 1.32832933e+09
+6 250000 1080.67 1000.00 0.01 1.87215921e+09
+7 250000 688.50 687.50 0.01 2.51308826e+09
+8 250000 852.18 812.50 0.01 3.25098016e+09
+
+BUILD SUCCESSFUL in 6s
+3 actionable tasks: 2 executed, 1 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.2.0/userguide/configuration_cache_enabling.html

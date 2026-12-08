@@ -1,0 +1,2 @@
+scenario,run,seed,ticks,tps,subdivisions,input_power,final_x_m,final_y_m,final_vx_mps,final_vy_mps,final_heading_rad,final_omega_radps,final_detector_gap_m,first_correction_tick,total_trajectory_checks,total_constraint_iterations,total_friction_iterations,total_overlap_corrections,total_impacts,total_convergence_failures
+rest-angle-0-universe-frame,1,20261207,14400,240,10,0.00000000,499995.73985582550,2181.6568225122770,-0.15878480346492707,36.360497153422010,0.0043643383083828150,-0.00036460231963689170,-0.00049999855754412350,11448,872539,9437597,9436903,8539,0,0

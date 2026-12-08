@@ -202,7 +202,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             return new Angle2D(heading.getCos(), heading.getSin());
         }
         Angle2D worldHeading = new Angle2D();
-        worldHeading.setAngle(referenceFrame.getUniverseOrientation() + heading.getTheta());
+        referenceFrame.transformHeadingTo(ReferenceFrame.universe(), heading, worldHeading);
         return worldHeading;
     }
 
@@ -214,7 +214,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             this.heading.setHeading(heading.getCos(), heading.getSin());
             return;
         }
-        setLocalHeading(heading.getTheta() - referenceFrame.getUniverseOrientation());
+        ReferenceFrame.universe().transformHeadingTo(referenceFrame, heading, this.heading);
     }
 
     /** Sets orientation relative to the assigned parent frame. */

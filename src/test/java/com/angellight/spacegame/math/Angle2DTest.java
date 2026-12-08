@@ -49,6 +49,27 @@ class Angle2DTest {
     }
 
     @Test
+    void coefficientCopyCompositionAndComponentTransformsReuseStoredRotation() {
+        Angle2D first = new Angle2D(0.7);
+        Angle2D second = new Angle2D(1.1);
+        Angle2D composed = new Angle2D();
+        composed.setHeading(first);
+        assertEquals(first.getCos(), composed.getCos(), 0);
+        assertEquals(first.getSin(), composed.getSin(), 0);
+        composed.addHeading(second);
+        assertDirection(composed, Math.cos(1.8), Math.sin(1.8), TOLERANCE);
+
+        double x = -12.5;
+        double y = 6.75;
+        Vec2 rotated = first.rotate(new Vec2(x, y));
+        assertEquals(rotated.x, first.rotateX(x, y), 0);
+        assertEquals(rotated.y, first.rotateY(x, y), 0);
+        Vec2 inverse = first.inverseRotate(rotated);
+        assertEquals(inverse.x, first.inverseRotateX(rotated.x, rotated.y), 0);
+        assertEquals(inverse.y, first.inverseRotateY(rotated.x, rotated.y), 0);
+    }
+
+    @Test
     void scalarAndHeadingAdditionComposeCounterclockwiseAcrossTheWrapBoundary() {
         Angle2D angle = new Angle2D(Math.PI / 6);
         angle.addAngle(Math.PI / 3);

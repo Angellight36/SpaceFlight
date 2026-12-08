@@ -1,0 +1,2 @@
+scenario,run,seed,ticks,tps,subdivisions,input_power,final_x_m,final_y_m,final_vx_mps,final_vy_mps,final_heading_rad,final_omega_radps,final_detector_gap_m,first_correction_tick,total_trajectory_checks,total_constraint_iterations,total_friction_iterations,total_overlap_corrections,total_impacts,total_convergence_failures
+rest-zero-spin,1,20261207,14400,240,10,0.00000000,500000.50000000000,0.0000000000000000,-2.2781574080902677e-14,0.0000000000000000,0.0000000000000000,0.0000000000000000,-0.0000000000000000,-1,864000,4176000,4176000,0,0,0

@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 
@@ -163,6 +164,52 @@ class ReferenceFrameTest {
         assertEquals(0.9, moonFrame.transformOrientationTo(siblingFrame, 0.2), 1e-12);
         assertEquals(0.35, moonFrame.transformAngularVelocityTo(siblingFrame, 0.3), 1e-12);
         assertEquals(-0.41, moonFrame.transformAngularAccelerationTo(siblingFrame, -0.4), 1e-12);
+    }
+
+    @Test
+    void bodyHeadingsConvertBetweenNestedFramesByComposingStoredCoefficients() {
+        PhysicalBody root = new PhysicalBody(TEST_IDS, 1000);
+        Angle2D rootHeading = new Angle2D(0.71);
+        root.setHeading(rootHeading);
+
+        PhysicalBody parent = new PhysicalBody(TEST_IDS, 100);
+        parent.setReferenceFrame(root.getCoordinateFrame());
+        parent.setLocalHeading(0.31);
+
+        PhysicalBody child = new PhysicalBody(TEST_IDS, 1);
+        child.setReferenceFrame(parent.getCoordinateFrame());
+        child.setLocalHeading(0.2);
+
+        Angle2D parentWorldHeading = new Angle2D(rootHeading.getCos(), rootHeading.getSin());
+        parentWorldHeading.addHeading(parent.getLocalHeadingRef());
+        Angle2D expectedWorldHeading = new Angle2D(parentWorldHeading.getCos(), parentWorldHeading.getSin());
+        expectedWorldHeading.addHeading(child.getLocalHeadingRef());
+        Angle2D actualWorldHeading = child.getHeading();
+        assertEquals(expectedWorldHeading.getCos(), actualWorldHeading.getCos(), 1e-15);
+        assertEquals(expectedWorldHeading.getSin(), actualWorldHeading.getSin(), 1e-15);
+
+        Angle2D desiredWorldHeading = new Angle2D(2.3);
+        Angle2D expectedLocalHeading = new Angle2D(desiredWorldHeading.getCos(), desiredWorldHeading.getSin());
+        expectedLocalHeading.addHeading(parentWorldHeading.getCos(), -parentWorldHeading.getSin());
+        child.setHeading(desiredWorldHeading);
+        assertEquals(expectedLocalHeading.getCos(), child.getLocalHeadingRef().getCos(), 1e-15);
+        assertEquals(expectedLocalHeading.getSin(), child.getLocalHeadingRef().getSin(), 1e-15);
+        assertEquals(desiredWorldHeading.getCos(), child.getHeading().getCos(), 1e-15);
+        assertEquals(desiredWorldHeading.getSin(), child.getHeading().getSin(), 1e-15);
+    }
+
+    @Test
+    void scalarFrameOrientationsPreserveAccumulatedRadiansAtApiBoundaries() {
+        PhysicalBody root = new PhysicalBody(TEST_IDS, 1000);
+        root.setHeading(new Angle2D(4.2));
+
+        PhysicalBody child = new PhysicalBody(TEST_IDS, 1);
+        child.setReferenceFrame(root.getCoordinateFrame());
+        child.setLocalHeading(4.5);
+
+        assertEquals(8.7, child.getCoordinateFrame().getUniverseOrientation(), 1e-12);
+        assertEquals(-8.7, ReferenceFrame.universe().transformOrientationTo(child.getCoordinateFrame(), 0), 1e-12);
+        assertEquals(-4.5, child.getCoordinateFrame().getOrientation(root), 1e-12);
     }
 
     @Test

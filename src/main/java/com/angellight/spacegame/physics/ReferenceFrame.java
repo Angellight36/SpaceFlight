@@ -71,7 +71,7 @@ public final class ReferenceFrame {
 
     /** Returns this frame's orientation relative to the universe. */
     public double getUniverseOrientation() {
-        return transformToUniverse().orientation();
+        return canonical().orientationToAncestor(UNIVERSE);
     }
 
     /** Returns this frame's angular velocity relative to the universe. */
@@ -109,7 +109,10 @@ public final class ReferenceFrame {
 
     /** Returns relative orientation in radians. */
     public double getOrientation(PhysicalBody body) {
-        return relativeTransform(body.getCoordinateFrame()).orientation();
+        ReferenceFrame source = body.getCoordinateFrame().canonical();
+        ReferenceFrame target = canonical();
+        ReferenceFrame common = commonAncestor(source, target);
+        return source.orientationToAncestor(common) - target.orientationToAncestor(common);
     }
 
     /** Returns relative angular velocity in radians per second. */
@@ -146,13 +149,15 @@ public final class ReferenceFrame {
     /** Converts a direction without applying translation. */
     public Vec2 transformDirectionTo(ReferenceFrame target, Vec2 direction) {
         Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        return rotate(direction, relative.orientation());
+        return relative.rotation().rotate(direction);
     }
 
     /** Converts an orientation angle from these axes into another frame's axes. */
     public double transformOrientationTo(ReferenceFrame target, double orientation) {
-        Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        return relative.orientation() + orientation;
+        ReferenceFrame targetFrame = Objects.requireNonNull(target, "target").canonical();
+        ReferenceFrame sourceFrame = canonical();
+        ReferenceFrame common = commonAncestor(sourceFrame, targetFrame);
+        return orientation + sourceFrame.orientationToAncestor(common) - targetFrame.orientationToAncestor(common);
     }
 
     /** Converts angular velocity expressed in these axes to another frame. */
@@ -176,12 +181,10 @@ public final class ReferenceFrame {
     /** Converts a velocity vector located at a point in this frame to another frame. */
     public Vec2 transformVelocityTo(ReferenceFrame target, Vec2 localPosition, Vec2 localVelocity) {
         Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        double cosine = Math.cos(relative.orientation());
-        double sine = Math.sin(relative.orientation());
-        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
-        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
-        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
-        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
+        double rotatedPositionX = relative.rotation().rotateX(localPosition.x, localPosition.y);
+        double rotatedPositionY = relative.rotation().rotateY(localPosition.x, localPosition.y);
+        double rotatedVelocityX = relative.rotation().rotateX(localVelocity.x, localVelocity.y);
+        double rotatedVelocityY = relative.rotation().rotateY(localVelocity.x, localVelocity.y);
         return new Vec2(relative.vx() + rotatedVelocityX - relative.angularVelocity() * rotatedPositionY,
                 relative.vy() + rotatedVelocityY + relative.angularVelocity() * rotatedPositionX);
     }
@@ -195,14 +198,12 @@ public final class ReferenceFrame {
     /** Converts an acceleration vector located at a point in this frame to another frame. */
     public Vec2 transformAccelerationTo(ReferenceFrame target, Vec2 localPosition, Vec2 localVelocity, Vec2 localAcceleration) {
         Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
-        double cosine = Math.cos(relative.orientation());
-        double sine = Math.sin(relative.orientation());
-        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
-        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
-        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
-        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
-        double rotatedAccelerationX = Math.fma(localAcceleration.x, cosine, -localAcceleration.y * sine);
-        double rotatedAccelerationY = Math.fma(localAcceleration.x, sine, localAcceleration.y * cosine);
+        double rotatedPositionX = relative.rotation().rotateX(localPosition.x, localPosition.y);
+        double rotatedPositionY = relative.rotation().rotateY(localPosition.x, localPosition.y);
+        double rotatedVelocityX = relative.rotation().rotateX(localVelocity.x, localVelocity.y);
+        double rotatedVelocityY = relative.rotation().rotateY(localVelocity.x, localVelocity.y);
+        double rotatedAccelerationX = relative.rotation().rotateX(localAcceleration.x, localAcceleration.y);
+        double rotatedAccelerationY = relative.rotation().rotateY(localAcceleration.x, localAcceleration.y);
         double angularVelocity = relative.angularVelocity();
         double centripetal = angularVelocity * angularVelocity;
         return new Vec2(relative.ax() + rotatedAccelerationX - 2 * angularVelocity * rotatedVelocityY - relative.angularAcceleration() * rotatedPositionY - centripetal * rotatedPositionX,
@@ -235,12 +236,10 @@ public final class ReferenceFrame {
             return new Vec2(parentPosition);
         }
         Vec2 localPosition = owner.getLocalPositionRef();
-        double angle = -owner.getLocalHeadingRef().getTheta();
-        double cosine = Math.cos(angle);
-        double sine = Math.sin(angle);
         double translatedX = parentPosition.x - localPosition.x;
         double translatedY = parentPosition.y - localPosition.y;
-        return new Vec2(Math.fma(translatedX, cosine, -translatedY * sine), Math.fma(translatedX, sine, translatedY * cosine));
+        Angle2D heading = owner.getLocalHeadingRef();
+        return new Vec2(heading.inverseRotateX(translatedX, translatedY), heading.inverseRotateY(translatedX, translatedY));
     }
 
     /** Converts a point in the parent frame into this frame. */
@@ -248,12 +247,12 @@ public final class ReferenceFrame {
 
     /** Converts a direction from this frame into parent axes. */
     public Vec2 toParentDirection(Vec2 direction) {
-        return owner == null ? new Vec2(direction) : rotate(direction, owner.getLocalHeadingRef().getTheta());
+        return owner == null ? new Vec2(direction) : owner.getLocalHeadingRef().rotate(direction);
     }
 
     /** Converts a direction from parent axes into this frame. */
     public Vec2 fromParentDirection(Vec2 direction) {
-        return owner == null ? new Vec2(direction) : rotate(direction, -owner.getLocalHeadingRef().getTheta());
+        return owner == null ? new Vec2(direction) : owner.getLocalHeadingRef().inverseRotate(direction);
     }
 
     /** Converts a velocity at a local point into parent-frame axes. */
@@ -320,7 +319,7 @@ public final class ReferenceFrame {
     public State capture() {
         Transform transform = transformToUniverse();
         return new State(new SnapshotVector(transform.x(), transform.y()), new SnapshotVector(transform.vx(), transform.vy()),
-                new SnapshotVector(transform.ax(), transform.ay()), transform.orientation(), transform.angularVelocity(), transform.angularAcceleration());
+                new SnapshotVector(transform.ax(), transform.ay()), getUniverseOrientation(), transform.angularVelocity(), transform.angularAcceleration());
     }
 
     /** Freezes an already published reference body without reading live simulation state. */
@@ -335,6 +334,13 @@ public final class ReferenceFrame {
 
     void validateHierarchy() {
         pathToRoot();
+    }
+
+    /** Transforms a heading between live frames using stored coefficients, without converting through radians. */
+    void transformHeadingTo(ReferenceFrame target, Angle2D heading, Angle2D destination) {
+        Transform relative = Objects.requireNonNull(target, "target").relativeTransform(this);
+        destination.setHeading(relative.rotation());
+        destination.addHeading(heading);
     }
 
     /** Converts a position between two live frames by composing them through their common ancestor. */
@@ -356,26 +362,28 @@ public final class ReferenceFrame {
         targetFrame.transformToAncestor(common, scratch.to);
         Transform from = scratch.from;
         Transform to = scratch.to;
-        double cosine = Math.cos(to.orientation());
-        double sine = Math.sin(to.orientation());
+        Angle2D targetRotation = to.rotation();
         double deltaX = from.x() - to.x();
         double deltaY = from.y() - to.y();
-        double relativeX = Math.fma(deltaX, cosine, deltaY * sine);
-        double relativeY = Math.fma(-deltaX, sine, deltaY * cosine);
+        double relativeX = targetRotation.inverseRotateX(deltaX, deltaY);
+        double relativeY = targetRotation.inverseRotateY(deltaX, deltaY);
         double velocityDeltaX = from.vx() - to.vx();
         double velocityDeltaY = from.vy() - to.vy();
-        double relativeVelocityX = Math.fma(velocityDeltaX, cosine, velocityDeltaY * sine) + to.angularVelocity() * relativeY;
-        double relativeVelocityY = Math.fma(-velocityDeltaX, sine, velocityDeltaY * cosine) - to.angularVelocity() * relativeX;
+        double relativeVelocityX = targetRotation.inverseRotateX(velocityDeltaX, velocityDeltaY) + to.angularVelocity() * relativeY;
+        double relativeVelocityY = targetRotation.inverseRotateY(velocityDeltaX, velocityDeltaY) - to.angularVelocity() * relativeX;
         double accelerationDeltaX = from.ax() - to.ax();
         double accelerationDeltaY = from.ay() - to.ay();
-        double relativeAccelerationX = Math.fma(accelerationDeltaX, cosine, accelerationDeltaY * sine);
-        double relativeAccelerationY = Math.fma(-accelerationDeltaX, sine, accelerationDeltaY * cosine);
+        double relativeAccelerationX = targetRotation.inverseRotateX(accelerationDeltaX, accelerationDeltaY);
+        double relativeAccelerationY = targetRotation.inverseRotateY(accelerationDeltaX, accelerationDeltaY);
         double angularVelocity = to.angularVelocity();
         double centripetal = angularVelocity * angularVelocity;
         relativeAccelerationX += 2 * angularVelocity * relativeVelocityY + to.angularAcceleration() * relativeY + centripetal * relativeX;
         relativeAccelerationY += -2 * angularVelocity * relativeVelocityX - to.angularAcceleration() * relativeX + centripetal * relativeY;
-        return scratch.relative.set(relativeX, relativeY, relativeVelocityX, relativeVelocityY, relativeAccelerationX, relativeAccelerationY,
-                from.orientation() - to.orientation(), from.angularVelocity() - to.angularVelocity(), from.angularAcceleration() - to.angularAcceleration());
+        Transform relative = scratch.relative.set(relativeX, relativeY, relativeVelocityX, relativeVelocityY, relativeAccelerationX, relativeAccelerationY,
+                from.angularVelocity() - to.angularVelocity(), from.angularAcceleration() - to.angularAcceleration());
+        relative.rotation().setHeading(from.rotation());
+        relative.rotation().addHeading(targetRotation.getCos(), -targetRotation.getSin());
+        return relative;
     }
 
     /** Resolves the live frame's transform in stationary universe coordinates. */
@@ -445,6 +453,26 @@ public final class ReferenceFrame {
         return result;
     }
 
+    /** Sums local radian headings only when a scalar orientation API needs them. */
+    private double orientationToAncestor(ReferenceFrame ancestor) {
+        ReferenceFrame[] path = pathToRoot();
+        int ancestorIndex = -1;
+        for (int i = 0; i < path.length; i++) {
+            if (path[i] == ancestor) {
+                ancestorIndex = i;
+                break;
+            }
+        }
+        if (ancestorIndex < 0) {
+            throw new IllegalArgumentException("The requested frame is not an ancestor");
+        }
+        double orientation = 0;
+        for (int i = ancestorIndex - 1; i >= 0; i--) {
+            orientation += path[i].owner.getLocalHeadingRef().getTheta();
+        }
+        return orientation;
+    }
+
     /** Finds the closest shared ancestor in the two frame-to-universe paths. */
     private static ReferenceFrame commonAncestor(ReferenceFrame first, ReferenceFrame second) {
         ReferenceFrame[] firstPath = first.pathToRoot();
@@ -470,20 +498,18 @@ public final class ReferenceFrame {
         double parentVelocityY = parent.vy();
         double parentAccelerationX = parent.ax();
         double parentAccelerationY = parent.ay();
-        double parentOrientation = parent.orientation();
+        Angle2D parentRotation = parent.rotation();
         double parentAngularVelocity = parent.angularVelocity();
         double parentAngularAcceleration = parent.angularAcceleration();
         Vec2 localPosition = child.getLocalPositionRef();
         Vec2 localVelocity = child.getLocalVelocityRef();
         Vec2 localAcceleration = child.getLocalAccelerationRef();
-        double cosine = Math.cos(parentOrientation);
-        double sine = Math.sin(parentOrientation);
-        double rotatedPositionX = Math.fma(localPosition.x, cosine, -localPosition.y * sine);
-        double rotatedPositionY = Math.fma(localPosition.x, sine, localPosition.y * cosine);
-        double rotatedVelocityX = Math.fma(localVelocity.x, cosine, -localVelocity.y * sine);
-        double rotatedVelocityY = Math.fma(localVelocity.x, sine, localVelocity.y * cosine);
-        double rotatedAccelerationX = Math.fma(localAcceleration.x, cosine, -localAcceleration.y * sine);
-        double rotatedAccelerationY = Math.fma(localAcceleration.x, sine, localAcceleration.y * cosine);
+        double rotatedPositionX = parentRotation.rotateX(localPosition.x, localPosition.y);
+        double rotatedPositionY = parentRotation.rotateY(localPosition.x, localPosition.y);
+        double rotatedVelocityX = parentRotation.rotateX(localVelocity.x, localVelocity.y);
+        double rotatedVelocityY = parentRotation.rotateY(localVelocity.x, localVelocity.y);
+        double rotatedAccelerationX = parentRotation.rotateX(localAcceleration.x, localAcceleration.y);
+        double rotatedAccelerationY = parentRotation.rotateY(localAcceleration.x, localAcceleration.y);
         double centripetal = parentAngularVelocity * parentAngularVelocity;
         Angle2D localHeading = child.getLocalHeadingRef();
         destination.set(parentX + rotatedPositionX, parentY + rotatedPositionY,
@@ -491,15 +517,12 @@ public final class ReferenceFrame {
                 parentVelocityY + rotatedVelocityY + parentAngularVelocity * rotatedPositionX,
                 parentAccelerationX + rotatedAccelerationX - 2 * parentAngularVelocity * rotatedVelocityY - parentAngularAcceleration * rotatedPositionY - centripetal * rotatedPositionX,
                 parentAccelerationY + rotatedAccelerationY + 2 * parentAngularVelocity * rotatedVelocityX + parentAngularAcceleration * rotatedPositionX - centripetal * rotatedPositionY,
-                parentOrientation + localHeading.getTheta(), parentAngularVelocity + child.getLocalAngularVelocity(),
+                parentAngularVelocity + child.getLocalAngularVelocity(),
                 parentAngularAcceleration + child.getLocalAngularAcceleration());
-    }
-
-    /** Rotates a vector in double precision, using fused multiply-add for each component. */
-    private static Vec2 rotate(Vec2 value, double angle) {
-        double cosine = Math.cos(angle);
-        double sine = Math.sin(angle);
-        return new Vec2(Math.fma(value.x, cosine, -value.y * sine), Math.fma(value.x, sine, value.y * cosine));
+        if (destination != parent) {
+            destination.rotation().setHeading(parentRotation);
+        }
+        destination.rotation().addHeading(localHeading);
     }
 
     /** Thread-local destinations let nested frame calculations reuse transforms without cross-thread sharing. */
@@ -513,31 +536,31 @@ public final class ReferenceFrame {
 
     /** Private mutable transform; instances are only local destinations or thread-local scratch values. */
     private static final class Transform {
+        private final Angle2D rotation = new Angle2D(1, 0);
         private double x;
         private double y;
         private double vx;
         private double vy;
         private double ax;
         private double ay;
-        private double orientation;
         private double angularVelocity;
         private double angularAcceleration;
 
-        private Transform set(double x, double y, double vx, double vy, double ax, double ay, double orientation, double angularVelocity, double angularAcceleration) {
+        private Transform set(double x, double y, double vx, double vy, double ax, double ay, double angularVelocity, double angularAcceleration) {
             this.x = x;
             this.y = y;
             this.vx = vx;
             this.vy = vy;
             this.ax = ax;
             this.ay = ay;
-            this.orientation = orientation;
             this.angularVelocity = angularVelocity;
             this.angularAcceleration = angularAcceleration;
             return this;
         }
 
         private Transform setIdentity() {
-            return set(0, 0, 0, 0, 0, 0, 0, 0, 0);
+            rotation.setHeading(1, 0);
+            return set(0, 0, 0, 0, 0, 0, 0, 0);
         }
 
         private double x() { return x; }
@@ -546,15 +569,13 @@ public final class ReferenceFrame {
         private double vy() { return vy; }
         private double ax() { return ax; }
         private double ay() { return ay; }
-        private double orientation() { return orientation; }
+        private Angle2D rotation() { return rotation; }
         private double angularVelocity() { return angularVelocity; }
         private double angularAcceleration() { return angularAcceleration; }
 
         /** Applies this transform's rotation and translation without allocating an intermediate vector. */
         private Vec2 transformPosition(double positionX, double positionY) {
-            double cosine = Math.cos(orientation);
-            double sine = Math.sin(orientation);
-            return new Vec2(x + Math.fma(positionX, cosine, -positionY * sine), y + Math.fma(positionX, sine, positionY * cosine));
+            return new Vec2(x + rotation.rotateX(positionX, positionY), y + rotation.rotateY(positionX, positionY));
         }
     }
 

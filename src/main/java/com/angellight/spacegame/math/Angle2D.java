@@ -65,15 +65,22 @@ public final class Angle2D implements Storable<Angle2D> {
         thetaDirty = true;
     }
 
+    /** Copies the stored rotation coefficients without converting through radians. */
+    public void setHeading(final Angle2D heading) {
+        setHeading(heading.cos, heading.sin);
+    }
+
+    /** Composes the current heading with an additional angle in radians. */
     public void addAngle(final double theta) {
         addHeading(Math.cos(theta), Math.sin(theta));
     }
 
+    /** Composes the current heading with a rotation given by finite, nonzero direction components. */
     public void addHeading(final double cos, final double sin) {
         validateHeading(cos, sin);
 
-        double newCos = this.cos * cos - this.sin * sin;
-        double newSin = this.sin * cos + this.cos * sin;
+        double newCos = Math.fma(this.cos, cos, -this.sin * sin);
+        double newSin = Math.fma(this.sin, cos, this.cos * sin);
 
         this.cos = newCos;
         this.sin = newSin;
@@ -82,12 +89,39 @@ public final class Angle2D implements Storable<Angle2D> {
         thetaDirty = true;
     }
 
-    public Vec2 rotate(final Vec2 vector) {
-        return new Vec2(vector.x * cos - vector.y * sin, vector.x * sin + vector.y * cos);
+    /** Composes another heading using its stored coefficients without extracting its angle. */
+    public void addHeading(final Angle2D heading) {
+        addHeading(heading.cos, heading.sin);
     }
 
+    /** Returns the X component of this rotation without allocating a vector. */
+    public double rotateX(final double x, final double y) {
+        return Math.fma(x, cos, -y * sin);
+    }
+
+    /** Returns the Y component of this rotation without allocating a vector. */
+    public double rotateY(final double x, final double y) {
+        return Math.fma(x, sin, y * cos);
+    }
+
+    /** Returns the X component after applying the inverse rotation without allocating a vector. */
+    public double inverseRotateX(final double x, final double y) {
+        return Math.fma(x, cos, y * sin);
+    }
+
+    /** Returns the Y component after applying the inverse rotation without allocating a vector. */
+    public double inverseRotateY(final double x, final double y) {
+        return Math.fma(-x, sin, y * cos);
+    }
+
+    /** Returns a new vector rotated by this heading; the supplied vector is unchanged. */
+    public Vec2 rotate(final Vec2 vector) {
+        return new Vec2(rotateX(vector.x, vector.y), rotateY(vector.x, vector.y));
+    }
+
+    /** Returns a new vector rotated by the inverse heading; the supplied vector is unchanged. */
     public Vec2 inverseRotate(final Vec2 vector) {
-        return new Vec2(vector.x * cos + vector.y * sin, vector.y * cos - vector.x * sin);
+        return new Vec2(inverseRotateX(vector.x, vector.y), inverseRotateY(vector.x, vector.y));
     }
 
     private void normalize() {

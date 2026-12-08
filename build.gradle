@@ -52,6 +52,11 @@ tasks.named('jar') {
 }
 distributions.main.contents {
     from('assets') { into 'assets' }
+    from('connect-client.ps1')
+    from('docs/CLIENT-README.md') { rename { 'README.md' } }
+}
+tasks.named('distZip') {
+    archiveFileName = 'SpaceFlight-Client.zip'
 }
 // Relative asset paths belong to the release root, even when launched elsewhere.
 tasks.named('startScripts') {

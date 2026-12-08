@@ -12,6 +12,7 @@ import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.CollisionSolver;
 import com.angellight.spacegame.physics.StructuralIntegrity;
+import com.angellight.spacegame.physics.StructuralMaterial;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.serialization.SaveStorage;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -113,6 +114,47 @@ class StarterCollisionTest {
         assertTrue(coarse.failed(), "A direct 300 m/s starter spacecraft impact must traverse the resolved collision-to-damage path");
     }
 
+    @Test
+    void simultaneousThreeBodyImpactDamageIsIndependentOfRegistryOrder() {
+        SimultaneousOutcome forward = simultaneousThreeBodyImpact(false);
+        SimultaneousOutcome reverse = simultaneousThreeBodyImpact(true);
+
+        assertEquals(2, forward.impacts());
+        assertEquals(forward.impacts(), reverse.impacts());
+        assertTrue(forward.integrity() > 0 && forward.integrity() < 100);
+        assertEquals(forward.integrity(), reverse.integrity(), 1e-10);
+        assertEquals(forward.catastrophic(), reverse.catastrophic());
+        assertFalse(forward.catastrophic());
+    }
+
+    private static SimultaneousOutcome simultaneousThreeBodyImpact(boolean reverseRegistry) {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalBody left = new PhysicalBody(state.identification, 1);
+        PhysicalBody middle = new PhysicalBody(state.identification, 1);
+        PhysicalBody right = new PhysicalBody(state.identification, 1);
+        left.setCollider(new CircleCollider(0.5));
+        middle.setCollider(new CircleCollider(0.5));
+        right.setCollider(new CircleCollider(0.5));
+        middle.setStructuralIntegrity(new StructuralIntegrity(new StructuralMaterial(2700, 100, 1000, 20, 1000, 1000, 1e9, 1000, 10, 1, 1), 100));
+        left.setPosition(-1, 0);
+        middle.setPosition(0, 0);
+        right.setPosition(1, 0);
+        left.setVelocity(1430, 0);
+        right.setVelocity(-110, 0);
+        if (reverseRegistry) {
+            state.physics.bodies.add(right);
+            state.physics.bodies.add(middle);
+            state.physics.bodies.add(left);
+        } else {
+            state.physics.bodies.add(left);
+            state.physics.bodies.add(middle);
+            state.physics.bodies.add(right);
+        }
+        GameSimulation simulation = new GameSimulation(state);
+        simulation.step(0.001, Map.of());
+        return new SimultaneousOutcome(simulation.rigidCollisionAdvance().impactsApplied(), middle.getStructuralIntegrity().integrity(), middle.getStructuralIntegrity().catastrophicFailure());
+    }
+
     private static ImpactOutcome impactOutcome(int steps) {
         GameState state = TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
         var planet = state.physics.bodies.get(0);
@@ -135,6 +177,8 @@ class StarterCollisionTest {
     }
 
     private record ImpactOutcome(double relativeVelocity, double integrity, double failureSeconds, boolean failed) { }
+
+    private record SimultaneousOutcome(int impacts, double integrity, boolean catastrophic) { }
 
     @Test
     void reportStarterRestingContact() {

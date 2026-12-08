@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.serialization.SerializationBuffer;
@@ -93,6 +95,23 @@ class StructuralIntegrityTest {
         assertEquals(0, oneStep.integrity(), 0);
         assertEquals(oneStep.failureSimulationSeconds(), oneHundredSteps.failureSimulationSeconds(), 1e-10);
         assertEquals(Math.sqrt(2) * Math.atan(1 / Math.sqrt(2)), oneStep.failureSimulationSeconds(), 1e-10);
+    }
+
+    @Test
+    void coincidentImpactsUseOnePreBatchStrengthStateRegardlessOfOrder() {
+        StructuralMaterial material = new StructuralMaterial(2700, 100, 1000, 20, 1000, 1000, 1e9, 1000, 10, 1, 1);
+        StructuralIntegrity forward = new StructuralIntegrity(material, 100);
+        StructuralIntegrity reverse = new StructuralIntegrity(material, 100);
+        ImpactStressEstimator.Estimate heavy = estimate(990);
+        ImpactStressEstimator.Estimate light = estimate(400);
+
+        forward.applyImpactBatch(List.of(new StructuralIntegrity.ImpactInput(heavy, "heavy", 1, 0), new StructuralIntegrity.ImpactInput(light, "light", 2, 0)));
+        reverse.applyImpactBatch(List.of(new StructuralIntegrity.ImpactInput(light, "light", 2, 0), new StructuralIntegrity.ImpactInput(heavy, "heavy", 1, 0)));
+
+        assertEquals(40.5, forward.integrity(), 1e-12);
+        assertEquals(forward.integrity(), reverse.integrity(), 0);
+        assertFalse(forward.catastrophicFailure());
+        assertFalse(reverse.catastrophicFailure());
     }
 
     @Test

@@ -60,6 +60,15 @@ class MechanicalDamageSystemTest {
     }
 
     @Test
+    void coincidentSystemImpactsAreGroupedBeforeStructuralDamageIsApplied() {
+        double forward = simultaneousImpactIntegrity(false, false);
+        double reversed = simultaneousImpactIntegrity(true, true);
+
+        assertEquals(40.5, forward, 1e-12);
+        assertEquals(forward, reversed, 0);
+    }
+
+    @Test
     void everyImpactIsCountedEvenWhenManyArriveWithinOneDamageInterval() {
         StructuralIntegrity tenImpactIntegrity = integrity();
         StructuralIntegrity thousandImpactIntegrity = integrity();
@@ -122,5 +131,27 @@ class MechanicalDamageSystemTest {
             impacts.add(new MechanicalImpact(body, target, 0.002, 0, index / (double) count));
         }
         return impacts;
+    }
+
+    private static double simultaneousImpactIntegrity(boolean reverseRegistry, boolean reverseImpacts) {
+        IDGenerator identification = new IDGenerator();
+        PhysicsRegistry physics = new PhysicsRegistry(identification);
+        PhysicalBody first = new PhysicalBody(identification, 1);
+        PhysicalBody middle = body(identification, new StructuralIntegrity(new StructuralMaterial(2700, 100, 1000, 20, 1000, 1000, 1e9, 1000, 10, 1, 1), 100));
+        PhysicalBody last = new PhysicalBody(identification, 1);
+        if (reverseRegistry) {
+            physics.bodies.add(last);
+            physics.bodies.add(middle);
+            physics.bodies.add(first);
+        } else {
+            physics.bodies.add(first);
+            physics.bodies.add(middle);
+            physics.bodies.add(last);
+        }
+        MechanicalImpact heavy = new MechanicalImpact(first, middle, 990, 0, 0.5);
+        MechanicalImpact light = new MechanicalImpact(last, middle, 400, 0, 0.5);
+        List<MechanicalImpact> impacts = reverseImpacts ? List.of(light, heavy) : List.of(heavy, light);
+        new MechanicalDamageSystem(physics).applyInterval(0, 1, impacts, List.of());
+        return middle.getStructuralIntegrity().integrity();
     }
 }

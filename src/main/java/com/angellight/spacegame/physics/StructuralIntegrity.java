@@ -1,5 +1,8 @@
 package com.angellight.spacegame.physics;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 import com.angellight.spacegame.serialization.DataNode;
@@ -80,24 +83,127 @@ public final class StructuralIntegrity {
      * instantaneous and accumulated damage are calculated against the same pre-impact strength.
      */
     public DamageResult applyImpact(ImpactStressEstimator.Estimate estimate, String source, long otherBodyId, double simulationSeconds) {
-        Objects.requireNonNull(estimate, "estimate");
-        Objects.requireNonNull(source, "source");
-        requireSimulationTime(simulationSeconds);
-        estimatedImpactForceNewtons = Math.hypot(estimate.normalForceNewtons(), estimate.tangentialForceNewtons());
-        estimatedImpactStressPascals = estimate.stressPascals();
-        if (failed) {
+        return applyImpactBatch(List.of(new ImpactInput(estimate, source, otherBodyId, simulationSeconds)));
+    }
+
+    /** Evaluates coincident impacts against one pre-batch strength state, then applies damage once. */
+    public DamageResult applyImpactBatch(List<ImpactInput> impacts) {
+        Objects.requireNonNull(impacts, "impacts");
+        if (impacts.isEmpty()) {
             return DamageResult.NONE;
         }
-        double effectiveYield = effectiveYieldStrengthPascals();
-        double effectiveUltimate = effectiveUltimateStrengthPascals();
-        double impactStress = estimate.stressPascals();
-        if (impactStress >= material.minStressToCountTowardsAccumulation()) {
-            addAccumulatedStress(impactStress);
+        double batchTime = impacts.get(0).simulationSeconds();
+        double preBatchYield = effectiveYieldStrengthPascals();
+        double preBatchUltimate = effectiveUltimateStrengthPascals();
+        List<Double> exposureContributions = new ArrayList<>();
+        List<Double> damageContributions = new ArrayList<>();
+        boolean catastrophic = false;
+        ImpactInput diagnosticImpact = null;
+        ImpactInput failureImpact = null;
+        double diagnosticForce = 0;
+        double diagnosticStress = 0;
+        double failureStress = -1;
+        for (ImpactInput impact : impacts) {
+            validateImpactInput(impact);
+            if (impact.simulationSeconds() != batchTime) {
+                throw new IllegalArgumentException("A simultaneous impact batch must share one event time");
+            }
+            double stress = impact.estimate().stressPascals();
+            double force = Math.hypot(impact.estimate().normalForceNewtons(), impact.estimate().tangentialForceNewtons());
+            if (!Double.isFinite(force)) {
+                throw new IllegalArgumentException("Estimated impact force is outside the finite numeric range");
+            }
+            if (diagnosticImpact == null || moreRecentDiagnosticImpact(impact, stress, diagnosticImpact, diagnosticStress)) {
+                diagnosticImpact = impact;
+                diagnosticForce = force;
+                diagnosticStress = stress;
+            }
+            if (stress >= material.minStressToCountTowardsAccumulation()) {
+                exposureContributions.add(stress);
+            }
+            double instantaneousDamage = Math.max(0, stress - preBatchYield) / material.instantaneousDamageResistance();
+            if (!Double.isFinite(instantaneousDamage)) {
+                throw new IllegalArgumentException("Derived impact damage is outside the finite numeric range");
+            }
+            damageContributions.add(instantaneousDamage);
+            if (stress >= preBatchUltimate) {
+                catastrophic = true;
+            }
+            if (failureImpact == null || moreSevereFailureImpact(impact, stress, failureImpact, failureStress)) {
+                failureImpact = impact;
+                failureStress = stress;
+            }
         }
-        double fatigueDamage = consumeAccumulatedExcess() / material.accumulatedStressDamageResistance();
-        double instantaneousDamage = Math.max(0, impactStress - effectiveYield) / material.instantaneousDamageResistance();
-        boolean catastrophic = impactStress >= effectiveUltimate;
-        return applyDamage(instantaneousDamage + fatigueDamage, source, otherBodyId, simulationSeconds, catastrophic);
+        Collections.sort(exposureContributions);
+        Collections.sort(damageContributions);
+        double exposureAddition = compensatedSum(exposureContributions);
+        double instantaneousDamage = compensatedSum(damageContributions);
+        double candidateExposure = sumStressBuckets() + exposureAddition;
+        if (!Double.isFinite(candidateExposure)) {
+            throw new IllegalArgumentException("Accumulated structural stress is outside the finite numeric range");
+        }
+        double fatigueDamage = Math.max(0, candidateExposure - material.accumulatedStressCapacityPascals()) / material.accumulatedStressDamageResistance();
+        double totalDamage = instantaneousDamage + fatigueDamage;
+        if (!Double.isFinite(fatigueDamage) || !Double.isFinite(totalDamage)) {
+            throw new IllegalArgumentException("Derived impact damage is outside the finite numeric range");
+        }
+        if (failed) {
+            estimatedImpactForceNewtons = diagnosticForce;
+            estimatedImpactStressPascals = diagnosticStress;
+            return DamageResult.NONE;
+        }
+        if (exposureAddition > 0) {
+            addAccumulatedStress(exposureAddition);
+        }
+        consumeAccumulatedExcess();
+        estimatedImpactForceNewtons = diagnosticForce;
+        estimatedImpactStressPascals = diagnosticStress;
+        long otherBodyId = failureImpact.otherBodyId();
+        return applyDamage(totalDamage, failureImpact.source(), otherBodyId, batchTime, catastrophic);
+    }
+
+    private static void validateImpactInput(ImpactInput impact) {
+        Objects.requireNonNull(impact, "impact");
+        ImpactStressEstimator.Estimate estimate = Objects.requireNonNull(impact.estimate(), "estimate");
+        Objects.requireNonNull(impact.source(), "source");
+        if (impact.otherBodyId() < -1 || !Double.isFinite(impact.simulationSeconds()) || impact.simulationSeconds() < 0 || !Double.isFinite(estimate.durationSeconds()) || estimate.durationSeconds() <= 0 || !Double.isFinite(estimate.effectiveContactAreaSquareMeters()) || estimate.effectiveContactAreaSquareMeters() <= 0 || !Double.isFinite(estimate.normalForceNewtons()) || estimate.normalForceNewtons() < 0 || !Double.isFinite(estimate.tangentialForceNewtons()) || estimate.tangentialForceNewtons() < 0 || !Double.isFinite(estimate.stressPascals()) || estimate.stressPascals() < 0) {
+            throw new IllegalArgumentException("Impact estimate and event values must be finite and valid");
+        }
+    }
+
+    private static boolean moreRecentDiagnosticImpact(ImpactInput candidate, double candidateStress, ImpactInput current, double currentStress) {
+        if (candidate.simulationSeconds() != current.simulationSeconds()) {
+            return candidate.simulationSeconds() > current.simulationSeconds();
+        }
+        if (candidateStress != currentStress) {
+            return candidateStress > currentStress;
+        }
+        if (candidate.otherBodyId() != current.otherBodyId()) {
+            return candidate.otherBodyId() < current.otherBodyId();
+        }
+        return candidate.source().compareTo(current.source()) < 0;
+    }
+
+    private static boolean moreSevereFailureImpact(ImpactInput candidate, double candidateStress, ImpactInput current, double currentStress) {
+        if (candidateStress != currentStress) {
+            return candidateStress > currentStress;
+        }
+        if (candidate.otherBodyId() != current.otherBodyId()) {
+            return candidate.otherBodyId() < current.otherBodyId();
+        }
+        return candidate.source().compareTo(current.source()) < 0;
+    }
+
+    private static double compensatedSum(List<Double> values) {
+        double sum = 0;
+        double correction = 0;
+        for (double value : values) {
+            double adjusted = value - correction;
+            double next = sum + adjusted;
+            correction = (next - sum) - adjusted;
+            sum = next;
+        }
+        return sum;
     }
 
     /**
@@ -454,4 +560,7 @@ public final class StructuralIntegrity {
     public record DamageResult(double damageApplied, boolean newlyFailed, boolean catastrophic) {
         public static final DamageResult NONE = new DamageResult(0, false, false);
     }
+
+    /** One impact evaluated as part of a shared event-time batch. */
+    public record ImpactInput(ImpactStressEstimator.Estimate estimate, String source, long otherBodyId, double simulationSeconds) { }
 }

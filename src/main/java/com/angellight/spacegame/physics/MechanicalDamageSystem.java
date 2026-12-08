@@ -143,16 +143,26 @@ public final class MechanicalDamageSystem {
     }
 
     private void applyImpactsAtTime(double simulationStartSeconds, double eventTimeSeconds, List<MechanicalImpact> impacts, List<StructuralFailure> failures) {
+        IdentityHashMap<PhysicalBody, List<StructuralIntegrity.ImpactInput>> impactInputs = new IdentityHashMap<>();
         for (MechanicalImpact impact : impacts) {
             if (impact.timeOffsetSeconds() != eventTimeSeconds) {
                 continue;
             }
-            applyImpactToBody(simulationStartSeconds, eventTimeSeconds, impact, impact.a(), impact.b(), failures);
-            applyImpactToBody(simulationStartSeconds, eventTimeSeconds, impact, impact.b(), impact.a(), failures);
+            addImpactInput(simulationStartSeconds, eventTimeSeconds, impact, impact.a(), impact.b(), impactInputs);
+            addImpactInput(simulationStartSeconds, eventTimeSeconds, impact, impact.b(), impact.a(), impactInputs);
+        }
+        for (PhysicalBody body : physics.bodies) {
+            List<StructuralIntegrity.ImpactInput> bodyImpacts = impactInputs.get(body);
+            if (bodyImpacts == null) {
+                continue;
+            }
+            StructuralIntegrity integrity = body.getStructuralIntegrity();
+            StructuralIntegrity.DamageResult result = integrity.applyImpactBatch(bodyImpacts);
+            recordFailure(failures, body, integrity, result);
         }
     }
 
-    private static void applyImpactToBody(double simulationStartSeconds, double eventTimeSeconds, MechanicalImpact impact, PhysicalBody body, PhysicalBody other, List<StructuralFailure> failures) {
+    private static void addImpactInput(double simulationStartSeconds, double eventTimeSeconds, MechanicalImpact impact, PhysicalBody body, PhysicalBody other, IdentityHashMap<PhysicalBody, List<StructuralIntegrity.ImpactInput>> impactInputs) {
         StructuralIntegrity integrity = body.getStructuralIntegrity();
         if (integrity == null) {
             return;
@@ -160,8 +170,12 @@ public final class MechanicalDamageSystem {
         StructuralIntegrity otherIntegrity = other.getStructuralIntegrity();
         StructuralMaterial otherMaterial = otherIntegrity == null ? null : otherIntegrity.material();
         ImpactStressEstimator.Estimate estimate = ImpactStressEstimator.estimate(integrity.material(), otherMaterial, impact.normalImpulseNewtonSeconds(), impact.tangentialImpulseNewtonSeconds());
-        StructuralIntegrity.DamageResult result = integrity.applyImpact(estimate, "impact with body #" + other.getID(), other.getID(), simulationStartSeconds + eventTimeSeconds);
-        recordFailure(failures, body, integrity, result);
+        List<StructuralIntegrity.ImpactInput> bodyImpacts = impactInputs.get(body);
+        if (bodyImpacts == null) {
+            bodyImpacts = new ArrayList<>();
+            impactInputs.put(body, bodyImpacts);
+        }
+        bodyImpacts.add(new StructuralIntegrity.ImpactInput(estimate, "impact with body #" + other.getID(), other.getID(), simulationStartSeconds + eventTimeSeconds));
     }
 
     private static double continuousStress(PhysicalBody body, LoadAccumulator load, StructuralMaterial material) {

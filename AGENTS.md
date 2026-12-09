@@ -21,9 +21,7 @@
 
 ## Java formatting
 
-- Always follow the active Java formatter's output so opening and saving a file does not introduce formatting-only changes.
-- Keep `else` and `else if` on the same line as the preceding closing brace (`} else`, `} else if`), matching the Eclipse JDT formatter output.
-- Do not reintroduce a line break before `else` after formatting, and avoid reformatting unrelated branches.
+- All new and modified Java code must conform to the project's configured formatter conventions. Opening and saving a file in the IDE should not introduce additional formatting changes. Avoid reformatting unrelated code.
 
 ## Cleanup boundaries
 

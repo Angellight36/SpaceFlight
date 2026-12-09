@@ -1,5 +1,7 @@
 {
     "java.import.gradle.enabled": true,
     "java.configuration.updateBuildConfiguration": "automatic",
+    "java.format.settings.profile": "PreserveLineBreaks",
+    "java.format.settings.url": "${workspaceFolder}/.vscode/java-preserve-layout-formatter.xml",
     "java.signatureHelp.enabled": true
 }

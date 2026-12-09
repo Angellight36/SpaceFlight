@@ -4,10 +4,20 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
-/** Carries a requested simulation time multiplier, including zero for pause. */
+/**
+ * Carries a requested simulation time multiplier, including zero for pause.
+ *
+ * @param multiplier requested ratio of simulated seconds to wall-clock seconds
+ */
 public record TimeAccelerationPacket(float multiplier) implements Packet<TimeAccelerationPacket> {
     static final SerializationCodec<TimeAccelerationPacket> CODEC = new Codec();
 
+    /**
+     * Creates a request carrying the desired simulation rate.
+     *
+     * @param multiplier requested ratio of simulated seconds to wall-clock seconds
+     * @throws IllegalArgumentException if the multiplier is negative or nonfinite
+     */
     public TimeAccelerationPacket {
         if (!Float.isFinite(multiplier) || multiplier < 0) {
             throw new IllegalArgumentException("Time multiplier must be finite and nonnegative");

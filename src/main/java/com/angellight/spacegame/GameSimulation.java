@@ -27,7 +27,11 @@ public final class GameSimulation {
     private long updateSequence;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0);
 
-    /** Adopts state without initialization, registration, placement or clock changes. */
+    /**
+     * Adopts state without initialization, registration, placement or clock changes.
+     *
+     * @param state authoritative game state used by the simulation
+     */
     public GameSimulation(GameState state) {
         this.state = Objects.requireNonNull(state, "state");
         gravity = new GravitySolver(state.physics);
@@ -35,7 +39,7 @@ public final class GameSimulation {
         mechanicalDamage = new MechanicalDamageSystem(state.physics);
     }
 
-    /** Returns the authoritative state advanced by this simulation. */
+    /** {@return the authoritative state advanced by this simulation} */
     public GameState getState() { return state; }
 
     /** Enables read-only rigid-contact snapshots for inspection and network publication. */
@@ -43,7 +47,11 @@ public final class GameSimulation {
         collisionDiagnosticsEnabled = true;
     }
 
-    /** Enables opt-in contact tracing; the caller owns and must close the trace. */
+    /**
+     * Enables opt-in contact tracing; the caller owns and must close the trace.
+     *
+     * @param trace caller-owned CSV trace writer that remains open while tracing
+     */
     public void enableRigidContactTrace(RigidContactTrace trace) {
         rigidCollisions.setDiagnosticTrace(Objects.requireNonNull(trace, "trace"));
     }
@@ -53,24 +61,46 @@ public final class GameSimulation {
         rigidCollisions.setDiagnosticTrace(null);
     }
 
-    /** Reads active rigid contacts and solved support forces without advancing the simulation. */
+    /**
+     * Reads active rigid contacts and solved support forces without advancing the simulation.
+     *
+     * @return contact and reaction snapshots keyed by physical-body ID, or an empty map when diagnostics are
+     *     disabled
+     */
     public Map<Long, CollisionSnapshot> collisionDiagnostics() { return collisionDiagnosticsEnabled ? rigidCollisions.captureDiagnostics() : Map.of(); }
 
-    /** Returns impact-search completion for the latest fully completed advance call. */
+    /** {@return impact-search completion for the latest fully completed advance call} */
     public RigidCollisionAdvancer.AdvanceResult rigidCollisionAdvance() { return rigidAdvanceResult; }
 
-    /** Returns active rigid solver searches, constraints, corrections and failures for the latest advance call. */
+    /** {@return active rigid solver searches, constraints, corrections and failures for the latest advance call} */
     public RigidCollisionAdvancer.Work rigidCollisionWork() { return rigidCollisions.work(); }
 
-    /** Returns immutable structural impacts resolved during the latest caller-sized advance. */
+    /** {@return immutable structural impacts resolved during the latest caller-sized advance} */
     public List<ResolvedStructuralImpact> resolvedStructuralImpacts() { return List.copyOf(resolvedStructuralImpacts); }
 
-    /** Advances one caller-sized physics interval; missing player intents mean no thrust. */
+    /**
+     * Advances one caller-sized physics interval; missing player intents mean no thrust.
+     *
+     * @param seconds positive finite length of the update in simulated seconds
+     * @param playerIntents control commands keyed by state-local player control key, with absent entries treated
+     *     as idle input
+     * @throws IllegalArgumentException if time cannot form a representable interval or an intent names an
+     *     unregistered player
+     */
     public void step(double seconds, Map<Long, SpaceShipIntent> playerIntents) {
         advance(seconds, 1, playerIntents);
     }
 
-    /** Advances an explicit duration using the caller's subdivision. */
+    /**
+     * Advances an explicit duration using the caller's subdivision.
+     *
+     * @param seconds positive finite length of the update in simulated seconds
+     * @param physicsSteps positive number of physics subdivisions for this interval
+     * @param playerIntents control commands keyed by state-local player control key, with absent entries treated
+     *     as idle input
+     * @throws IllegalArgumentException if time or subdivisions cannot form a representable interval, or an intent
+     *     names an unregistered player
+     */
     public void advance(double seconds, int physicsSteps, Map<Long, SpaceShipIntent> playerIntents) {
         advance(seconds, physicsSteps, playerIntents, null);
     }
@@ -79,6 +109,15 @@ public final class GameSimulation {
      * Optional read-only observer samples prepared forces once, before the final
      * interval integrates velocities. Its argument is that preparation's simulation
      * time. This is an observation boundary, not mandatory snapshot generation.
+     *
+     * @param seconds positive finite length of the update in simulated seconds
+     * @param physicsSteps positive number of physics subdivisions for this interval
+     * @param playerIntents control commands keyed by state-local player control key, with absent entries treated
+     *     as idle input
+     * @param finalPreparedObserver optional callback receiving the simulated time of the final force preparation
+     *     before velocity integration
+     * @throws IllegalArgumentException if time or subdivisions cannot form a representable interval, or an intent
+     *     names an unregistered player
      */
     public void advance(double seconds, int physicsSteps, Map<Long, SpaceShipIntent> playerIntents, DoubleConsumer finalPreparedObserver) {
         if (!Double.isFinite(seconds) || seconds <= 0 || physicsSteps < 1) {
@@ -166,8 +205,43 @@ public final class GameSimulation {
         }
     }
 
-    /** One read-only record of a resolved structural impact consumed by the damage system. */
+    /**
+     * One read-only record of a resolved structural impact consumed by the damage system.
+     *
+     * @param firstBodyId persistent physical-body ID of the first participant
+     * @param secondBodyId persistent physical-body ID of the second participant
+     * @param normalImpulseNewtonSeconds nonnegative magnitude of the impulse along the contact normal, in N·s
+     * @param tangentialImpulseNewtonSeconds nonnegative magnitude of the friction impulse along the contact
+     *     tangent, in N·s
+     * @param normalSpeedBeforeMetersPerSecond signed pre-impact relative speed along the contact normal in m/s,
+     *     negative when closing
+     * @param tangentialSpeedBeforeMetersPerSecond signed pre-impact relative speed along the contact tangent, in
+     *     m/s
+     * @param normalSpeedAfterMetersPerSecond signed post-impact relative speed along the contact normal in m/s,
+     *     positive when separating
+     * @param normalEffectiveMassKilograms effective contact mass along the normal in kg, including rotational
+     *     inertia
+     * @param simulationSeconds absolute simulated time of the resolved collision, in seconds
+     */
     public record ResolvedStructuralImpact(long firstBodyId, long secondBodyId, double normalImpulseNewtonSeconds, double tangentialImpulseNewtonSeconds, double normalSpeedBeforeMetersPerSecond, double tangentialSpeedBeforeMetersPerSecond, double normalSpeedAfterMetersPerSecond, double normalEffectiveMassKilograms, double simulationSeconds) {
+        /**
+         * Captures the identities and measured kinematics of one solver impact for diagnostics.
+         *
+         * @param firstBodyId persistent physical-body ID of the first participant
+         * @param secondBodyId persistent physical-body ID of the second participant
+         * @param normalImpulseNewtonSeconds nonnegative magnitude of the impulse along the contact normal, in N·s
+         * @param tangentialImpulseNewtonSeconds nonnegative magnitude of the friction impulse along the contact
+         *     tangent, in N·s
+         * @param normalSpeedBeforeMetersPerSecond signed pre-impact relative speed along the contact normal in
+         *     m/s, negative when closing
+         * @param tangentialSpeedBeforeMetersPerSecond signed pre-impact relative speed along the contact tangent,
+         *     in m/s
+         * @param normalSpeedAfterMetersPerSecond signed post-impact relative speed along the contact normal in
+         *     m/s, positive when separating
+         * @param normalEffectiveMassKilograms effective contact mass along the normal in kg, including rotational
+         *     inertia
+         * @param simulationSeconds absolute simulated time of the resolved collision, in seconds
+         */
         public ResolvedStructuralImpact {
             if (firstBodyId < 0 || secondBodyId < 0 || firstBodyId == secondBodyId || !Double.isFinite(normalImpulseNewtonSeconds) || normalImpulseNewtonSeconds < 0 || !Double.isFinite(tangentialImpulseNewtonSeconds) || tangentialImpulseNewtonSeconds < 0 || !Double.isFinite(normalSpeedBeforeMetersPerSecond) || !Double.isFinite(tangentialSpeedBeforeMetersPerSecond) || !Double.isFinite(normalSpeedAfterMetersPerSecond) || !Double.isFinite(normalEffectiveMassKilograms) || normalEffectiveMassKilograms <= 0 || !Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
                 throw new IllegalArgumentException("Resolved structural impact details must be finite and valid");

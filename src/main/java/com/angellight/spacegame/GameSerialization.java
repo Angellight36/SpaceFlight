@@ -32,7 +32,11 @@ public final class GameSerialization {
 
     private GameSerialization() { }
 
-    /** Creates a fresh registry with all built-in codecs; callers can explicitly add further supported types. */
+    /**
+     * Creates a fresh registry with all built-in codecs; callers can explicitly add further supported types.
+     *
+     * @return independently configurable serialization registry with SpaceFlight's built-in codecs
+     */
     public static SerializationRegistry createRegistry() {
         SerializationRegistry registry = new SerializationRegistry();
         registry.register(IDGenerator.class, IDENTIFICATION);

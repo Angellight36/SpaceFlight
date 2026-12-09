@@ -19,7 +19,12 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 public final class ClientMain {
     private ClientMain() { }
 
-    /** Opens a viewer against the given host and port. */
+    /**
+     * Opens a viewer against the given host and port.
+     *
+     * @param arguments command-line options for the address and launcher settings
+     * @throws IOException if the connection to the server cannot be established
+     */
     public static void main(String[] arguments) throws IOException {
         if (arguments.length != 2) {
             throw new IllegalArgumentException("Usage: ClientMain HOST PORT");

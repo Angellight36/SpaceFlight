@@ -17,7 +17,16 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
     private final Runnable onComplete;
     private long updates;
 
-    /** Measures the optional duration from the supplied state's current simulation clock. */
+    /**
+     * Measures the optional duration from the supplied state's current simulation clock.
+     *
+     * @param states provider of the active authoritative game state
+     * @param substeps positive number of physics subdivisions in each update
+     * @param duration optional maximum simulated seconds to advance from the loaded state's current time
+     * @param onComplete callback invoked when the simulation reaches its configured end time
+     * @throws IllegalArgumentException if substeps are nonpositive or the duration is negative, nonfinite or
+     *     unrepresentable
+     */
     public HeadlessLoop(GameStateProvider states, int substeps, OptionalDouble duration, Runnable onComplete) {
         if (substeps < 1) {
             throw new IllegalArgumentException("Physics substeps must be positive");
@@ -54,12 +63,20 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
         return this::shouldRun;
     }
 
-    /** Returns true once the optional simulation-time limit has been reached. */
+    /**
+     * Returns true once the optional simulation-time limit has been reached.
+     *
+     * @return {@code true} once the configured simulation end time is reached
+     */
     public boolean isComplete() {
         return simulation.getState().getSimulationSeconds() >= endTime;
     }
 
-    /** Counts completed scheduler updates, including a shortened final update. */
+    /**
+     * Counts completed scheduler updates, including a shortened final update.
+     *
+     * @return number of simulation updates completed since construction
+     */
     public long getUpdates() {
         return updates;
     }

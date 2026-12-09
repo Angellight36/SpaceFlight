@@ -19,7 +19,12 @@ public final class ServerMain {
 
     private ServerMain() { }
 
-    /** Runs in the foreground so the hosting console can stop the JVM with Ctrl+C. */
+    /**
+     * Runs in the foreground so the hosting console can stop the JVM with Ctrl+C.
+     *
+     * @param arguments command-line options for the address and launcher settings
+     * @throws IOException if the server transport or requested diagnostics cannot be opened
+     */
     public static void main(String[] arguments) throws IOException {
         if (arguments.length == 1 && arguments[0].equals("--help")) {
             System.out.println(USAGE);

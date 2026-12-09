@@ -4,10 +4,21 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
-/** Echoes the server challenge and supported protocol version during connection setup. */
+/**
+ * Echoes the server challenge and supported protocol version during connection setup.
+ *
+ * @param challenge opaque challenge value generated for this connection and echoed by the client
+ * @param protocolVersion application protocol version advertised by the sender
+ */
 public record HandshakeResponsePacket(String challenge, int protocolVersion) implements Packet<HandshakeResponsePacket> {
     static final SerializationCodec<HandshakeResponsePacket> CODEC = new Codec();
 
+    /**
+     * Creates the client verification message echoing the challenge.
+     *
+     * @param challenge opaque challenge value generated for this connection and echoed by the client
+     * @param protocolVersion application protocol version advertised by the sender
+     */
     public HandshakeResponsePacket {
         HandshakeChallengePacket.validateChallenge(challenge);
         if (protocolVersion < 1) {

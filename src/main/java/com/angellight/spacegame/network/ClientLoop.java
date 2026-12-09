@@ -80,7 +80,14 @@ public final class ClientLoop implements SimulationLoop {
     private float queuedAcceleration = 1;
     private CompletableFuture<Void> localLoad;
 
-    /** Uses the same registry and camera as the client frame. The caller owns the transport. */
+    /**
+     * Uses the same registry and camera as the client frame. The caller owns the transport.
+     *
+     * @param transport connected or listening endpoint used for asynchronous packet exchange
+     * @param renderables client render registry for the published entity visuals
+     * @param camera client camera receiving visual tracking and orientation updates
+     * @param uiElements client UI registry used for input routing and screen overlays
+     */
     public ClientLoop(Transport transport, RenderableRegistry renderables, Camera camera, UIRegistry uiElements) {
         this.transport = Objects.requireNonNull(transport, "transport");
         this.renderables = Objects.requireNonNull(renderables, "renderables");
@@ -318,30 +325,30 @@ public final class ClientLoop implements SimulationLoop {
     /** Returns this client's network diagnostics for local integration and observation. */
     NetworkDiagnostics diagnostics() { return networkDiagnostics; }
 
-    /** Returns the active server's assignment, including the persistent player and spacecraft IDs. */
+    /** {@return the active server's assignment, including the persistent player and spacecraft IDs} */
     public Optional<PlayerAssignmentPacket> getAssignment() {
         return Optional.ofNullable(assignment);
     }
 
-    /** Returns connection progress, failure, or an authoritative-publication stall warning; empty while healthy. */
+    /** {@return connection progress, failure, or an authoritative-publication stall warning; empty while healthy} */
     public String getConnectionStatus() { return status.message(); }
 
-    /** Returns the latest complete publication applied on the desktop update thread. */
+    /** {@return the latest complete publication applied on the desktop update thread} */
     public Optional<WorldSnapshotPacket> getLatestSnapshot() {
         return Optional.ofNullable(latest);
     }
 
-    /** Returns the entity observations in the latest applied publication. */
+    /** {@return the entity observations in the latest applied publication} */
     public List<EntitySnapshot> getEntitySnapshots() {
         return latest == null ? List.of() : latest.entities();
     }
 
-    /** Returns the local inspection selection for the remote publication. */
+    /** {@return the local inspection selection for the remote publication} */
     public EntityInspection getInspection() {
         return inspection;
     }
 
-    /** Returns the local requested multiplier, independent of the authoritative rate. */
+    /** {@return the local requested multiplier, independent of the authoritative rate} */
     public float getRequestedAcceleration() {
         return requestedAcceleration;
     }

@@ -12,9 +12,15 @@ public final class IDGenerator implements Storable<IDGenerator> {
     private long nextID;
     private boolean owned;
 
+    /** Creates a fresh persistent-ID sequence. */
     public IDGenerator() { }
 
-    /** Issues the next ID in this sequence, never recycling a previously issued value. */
+    /**
+     * Issues the next ID in this sequence, never recycling a previously issued value.
+     *
+     * @return newly issued persistent ID
+     * @throws IllegalStateException if the ID sequence has reached its representable limit
+     */
     public synchronized long nextID() {
         if (nextID == Long.MAX_VALUE) {
             throw new IllegalStateException("Persistent object ID sequence exhausted");
@@ -22,12 +28,18 @@ public final class IDGenerator implements Storable<IDGenerator> {
         return nextID++;
     }
 
-    /** Returns the next ID to issue, including IDs issued to discarded objects. */
+    /** {@return the next ID to issue, including IDs issued to discarded objects} */
     public synchronized long getCurrentCount() {
         return nextID;
     }
 
-    /** Validates a restored identity against this load's already reserved watermark without allocating. */
+    /**
+     * Validates a restored identity against this load's already reserved watermark without allocating.
+     *
+     * @param id previously issued ID to validate against the reserved watermark
+     * @return the supplied ID after validation
+     * @throws IllegalArgumentException if the ID is negative or at or beyond the watermark
+     */
     public synchronized long requireIssued(long id) {
         if (id < 0 || id >= nextID) {
             throw new IllegalArgumentException("Restored ID " + id + " is outside allocator watermark " + nextID);

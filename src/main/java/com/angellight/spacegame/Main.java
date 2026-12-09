@@ -22,6 +22,11 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Starts the desktop client and a separately scheduled in-process server. */
 public final class Main {
+    /**
+     * Launches the desktop client alongside its in-process authoritative server.
+     *
+     * @param arguments empty array for the solar system, or one {@code --environment=} option
+     */
     public static void main(String[] arguments) {
         SimulationEnvironment environment = SimulationEnvironment.fromArguments(arguments);
         RenderableRegistry renderables = new RenderableRegistry();

@@ -34,7 +34,9 @@ import com.angellight.spacegame.combat.StarterProjectileLauncher;
 public final class ServerLoop implements Engine.SimulationUpdate {
     /** Shared gameplay subdivision default; desktop and dedicated entry points honor the same override. */
     public static final int DEFAULT_PHYSICS_SUBSTEPS = 10;
+    /** Default authoritative publication frequency in hertz. */
     public static final int DEFAULT_SNAPSHOT_HZ = 30;
+    /** Default wall-clock interval in milliseconds allowed for a client to complete protocol verification. */
     public static final long DEFAULT_HANDSHAKE_TIMEOUT_MILLIS = 10_000;
     private static final System.Logger LOGGER = System.getLogger(ServerLoop.class.getName());
     private static final float DEFAULT_ACCELERATION = 1;
@@ -66,17 +68,38 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private CollisionResolutionException simulationFault;
     private static final long MINIMUM_FIRE_PACKET_INTERVAL_NANOS = 50_000_000L;
 
-    /** Adopts an existing world. The caller owns the transport's lifetime. */
+    /**
+     * Adopts an existing world. The caller owns the transport's lifetime.
+     *
+     * @param state initial authoritative state adopted by the server
+     * @param transport connected or listening endpoint used for asynchronous packet exchange
+     * @param substeps positive number of rigid physics subdivisions per update
+     */
     public ServerLoop(GameState state, Transport transport, int substeps) {
         this(state, transport, substeps, DEFAULT_SNAPSHOT_HZ);
     }
 
-    /** Sets a publication rate independent of simulation ticks and substeps. */
+    /**
+     * Sets a publication rate independent of simulation ticks and substeps.
+     *
+     * @param state initial authoritative state adopted by the server
+     * @param transport connected or listening endpoint used for asynchronous packet exchange
+     * @param substeps positive number of rigid physics subdivisions per update
+     * @param snapshotHz positive publication frequency in hertz
+     */
     public ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz) {
         this(state, transport, substeps, snapshotHz, configuredHandshakeTimeoutMillis());
     }
 
-    /** Sets the publication rate and maximum time allowed for a peer to answer its handshake challenge. */
+    /**
+     * Sets the publication rate and maximum time allowed for a peer to answer its handshake challenge.
+     *
+     * @param state initial authoritative state adopted by the server
+     * @param transport connected or listening endpoint used for asynchronous packet exchange
+     * @param substeps positive number of rigid physics subdivisions per update
+     * @param snapshotHz positive publication frequency in hertz
+     * @param handshakeTimeoutMillis positive timeout in wall-clock milliseconds for protocol verification
+     */
     public ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz, long handshakeTimeoutMillis) {
 
         verifyArgumentSanity(substeps, snapshotHz, handshakeTimeoutMillis);
@@ -103,12 +126,20 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         }
     }
 
-    /** Launcher override shared by desktop and dedicated servers. */
+    /**
+     * Launcher override shared by desktop and dedicated servers.
+     *
+     * @return launcher-configured publication rate in hertz, or the default rate
+     */
     public static int configuredSnapshotHz() {
         return Integer.parseInt(System.getProperty("spaceflight.snapshotHz", Integer.toString(DEFAULT_SNAPSHOT_HZ)));
     }
 
-    /** Reads a positive subdivision count shared by the gameplay launchers. */
+    /**
+     * Reads a positive subdivision count shared by the gameplay launchers.
+     *
+     * @return positive physics subdivision count requested by the launcher
+     */
     public static int configuredPhysicsSubsteps() {
         String value = System.getProperty("spaceflight.physicsSubsteps");
         int substeps = value == null ? DEFAULT_PHYSICS_SUBSTEPS : Integer.parseInt(value);
@@ -118,7 +149,11 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return substeps;
     }
 
-    /** Reads the maximum time allowed to complete application protocol verification. */
+    /**
+     * Reads the maximum time allowed to complete application protocol verification.
+     *
+     * @return positive verification timeout in milliseconds
+     */
     public static long configuredHandshakeTimeoutMillis() {
         long timeout = Long.parseLong(System.getProperty("spaceflight.handshakeTimeoutMillis", Long.toString(DEFAULT_HANDSHAKE_TIMEOUT_MILLIS)));
         if (timeout < 1 || timeout > Long.MAX_VALUE / 1_000_000L) {
@@ -127,7 +162,12 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return timeout;
     }
 
-    /** Configures the independent Engine scheduler before it starts. */
+    /**
+     * Configures the independent Engine scheduler before it starts.
+     *
+     * @param engine scheduler used to run the server loop
+     * @param updatesPerSecond number of scheduled authoritative updates per wall-clock second
+     */
     public void configure(Engine engine, int updatesPerSecond) {
         LOGGER.log(System.Logger.Level.INFO, "Simulation configured: {0} updates/s, {1} physics subdivisions/tick, {2} snapshots/s", updatesPerSecond, substeps, snapshotHz);
         engine.setSimulationUpdatesPerSecond(updatesPerSecond);
@@ -225,7 +265,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return "Authoritative simulation paused after collision resolution failed at t=" + simulationSeconds + " s with " + physicsSubsteps + " physics subdivisions. The failed physics interval was not committed; earlier completed substeps remain authoritative. Collision diagnostics follow.\n" + failure.getMessage();
     }
 
-    /** Returns the latched collision fault, or null while authoritative simulation is healthy. */
+    /** {@return the latched collision fault, or null while authoritative simulation is healthy} */
     public CollisionResolutionException getSimulationFault() {
         return simulationFault;
     }
@@ -263,7 +303,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         }
     }
 
-    /** Returns the authoritative state for callers on the server update thread. */
+    /** {@return the authoritative state for callers on the server update thread} */
     public GameState getState() {
         return simulation.getState();
     }
@@ -391,7 +431,12 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return first == null ? GameInitializer.spawnPlayer(state, preferredKey) : first;
     }
 
-    /** Resolves a connection on the simulation thread. Disconnected players remain in GameState. */
+    /**
+     * Resolves a connection on the simulation thread. Disconnected players remain in GameState.
+     *
+     * @param connectionId transport-local connection identifier assigned by this server endpoint
+     * @return assigned player, or an empty optional if the connection has no active assignment
+     */
     public Optional<GameState.Player> playerForConnection(long connectionId) {
         return Optional.ofNullable(connectedPlayers.get(connectionId));
     }

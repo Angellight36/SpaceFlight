@@ -90,7 +90,12 @@ public final class DataNode {
         return new DataNode(value, children, path, registry, new DeserializationContext());
     }
 
-    /** Returns the identity table shared only by this load and its nested codecs. */
+    /**
+     * Returns the identity table shared only by this load and its nested codecs.
+     *
+     * @return the identity table shared only by this load and its nested codecs
+     * @throws IllegalArgumentException if this node is not associated with a load context
+     */
     public DeserializationContext context() {
         if (context == null) {
             throw error("no deserialization context associated with this node");
@@ -98,12 +103,20 @@ public final class DataNode {
         return context;
     }
 
-    /** Reports the explicit unquoted null scalar. */
+    /**
+     * Reports the explicit unquoted null scalar.
+     *
+     * @return {@code true} only for the unquoted null scalar
+     */
     public boolean isNull() {
         return value != null && value.equals("null");
     }
 
-    /** Reads a Size/EntryN collection, requiring exactly the declared indexed fields. */
+    /**
+     * Reads a Size/EntryN collection, requiring exactly the declared indexed fields.
+     *
+     * @return child nodes in ascending entry index order
+     */
     public List<DataNode> entries() {
         Map<String, DataNode> fields = children();
         long size = get("Size").asLong();
@@ -117,7 +130,13 @@ public final class DataNode {
         return List.copyOf(entries);
     }
 
-    /** Reconstructs this section using the registry associated with the current load. */
+    /**
+     * Reconstructs this section using the registry associated with the current load.
+     *
+     * @param <T> Java type represented by the codec or load operation
+     * @param type runtime class used for codec lookup and type checking
+     * @return reconstructed value of the requested type
+     */
     public <T> T asObject(Class<T> type) {
         if (registry == null) {
             throw error("no serialization registry associated with this node");

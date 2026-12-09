@@ -30,7 +30,12 @@ public final class PacketSerializer {
 
     private PacketSerializer() { }
 
-    /** Encodes an envelope with a stable packet type and a nested codec payload. */
+    /**
+     * Encodes an envelope with a stable packet type and a nested codec payload.
+     *
+     * @param packet concrete packet consistent with its registered wire identifier
+     * @return text envelope carrying the packet identifier and encoded fields
+     */
     public static String serialize(Packet<?> packet) {
         Objects.requireNonNull(packet, "packet");
         PacketType type = packet.getType();
@@ -40,7 +45,13 @@ public final class PacketSerializer {
         return envelope.toString();
     }
 
-    /** Decodes one packet using its type tag, rejecting invalid envelopes or payloads. */
+    /**
+     * Decodes one packet using its type tag, rejecting invalid envelopes or payloads.
+     *
+     * @param text complete packet envelope text
+     * @return validated concrete packet selected by the envelope's type tag
+     * @throws IllegalArgumentException if the envelope, type or payload is invalid
+     */
     public static Packet<?> deserialize(String text) {
         return deserialize(text, false);
     }

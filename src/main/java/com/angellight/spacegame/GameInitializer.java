@@ -19,12 +19,23 @@ public final class GameInitializer {
 
     private GameInitializer() { }
 
-    /** Creates the selected environment and its initial player and spacecraft. */
+    /**
+     * Creates the selected environment and its initial player and spacecraft.
+     *
+     * @param environment scenario preset used to populate and identify the simulation world
+     * @return populated state containing one player and one registered spacecraft
+     */
     public static GameState create(SimulationEnvironment environment) {
         return create(environment, ThreadLocalRandom.current());
     }
 
-    /** Creates the selected environment using a caller-owned random source for repeatable spawn selection. */
+    /**
+     * Creates the selected environment using a caller-owned random source for repeatable spawn selection.
+     *
+     * @param environment scenario preset used to populate and identify the simulation world
+     * @param random caller-owned random generator used to choose the initial spacecraft placement
+     * @return populated state containing one player and one registered spacecraft
+     */
     public static GameState create(SimulationEnvironment environment, RandomGenerator random) {
         Objects.requireNonNull(random, "random");
         GameState state = createWorld(environment);
@@ -34,14 +45,26 @@ public final class GameInitializer {
         return state;
     }
 
-    /** Compatibility entry for callers supplying the shared physical registry; no render registry or desktop input is required. */
+    /**
+     * Compatibility entry for callers supplying the shared physical registry; no render registry or desktop input is required.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physics shared body registry owned by the same ID allocator as the universe
+     * @param environment scenario preset used to populate and identify the simulation world
+     * @return populated state containing one player and one registered spacecraft
+     */
     public static GameState create(IDGenerator identification, PhysicsRegistry physics, SimulationEnvironment environment) {
         GameState state = populateWorld(new GameState(identification, new Universe(identification), physics, environment, 0));
         spawnPlayer(state, 1);
         return state;
     }
 
-    /** Generates the selected universe and leaves player and spacecraft registries empty. */
+    /**
+     * Generates the selected universe and leaves player and spacecraft registries empty.
+     *
+     * @param environment scenario preset used to populate and identify the simulation world
+     * @return populated celestial world with no registered players or spacecraft
+     */
     public static GameState createWorld(SimulationEnvironment environment) {
         return populateWorld(new GameState(environment));
     }
@@ -64,7 +87,14 @@ public final class GameInitializer {
         state.registerSpacecraft(target);
     }
 
-    /** Adds a new player and spacecraft to an existing world without regenerating it. */
+    /**
+     * Adds a new player and spacecraft to an existing world without regenerating it.
+     *
+     * @param state authoritative game state used by the simulation
+     * @param controlKey positive, unused state-local control key for the new player
+     * @return player controlling the newly registered spacecraft
+     * @throws IllegalArgumentException if the control key is nonpositive or already assigned
+     */
     public static GameState.Player spawnPlayer(GameState state, long controlKey) {
         if (controlKey <= 0) {
             throw new IllegalArgumentException("Player identity must be positive");
@@ -79,7 +109,16 @@ public final class GameInitializer {
         return state.addPlayer(controlKey, ship);
     }
 
-    /** Creates a replacement for an existing player's wreck without removing it. */
+    /**
+     * Creates a replacement for an existing player's wreck without removing it.
+     *
+     * @param state authoritative game state used by the simulation
+     * @param player existing player whose spacecraft assignment is changing
+     * @return new operational spacecraft assigned to this player
+     * @throws IllegalStateException if the registered player does not control a wreck or the supplied player does
+     *     not match
+     * @see GameState#replacePlayerSpacecraft(GameState.Player, com.angellight.spacegame.ship.SpaceShip)
+     */
     public static SpaceShip respawnPlayer(GameState state, GameState.Player player) {
         if (state.getPlayer(player.id()) != player || !player.spacecraft().isWreck()) {
             throw new IllegalStateException("Player is not awaiting respawn");

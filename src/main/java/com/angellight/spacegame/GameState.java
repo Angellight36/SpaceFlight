@@ -31,20 +31,27 @@ public final class GameState implements Identification, Storable<GameState> {
     /** Owns the persistent ID sequence for this state and its objects. */
     public final IDGenerator identification;
     private final long id;
+    /** Authoritative celestial and orbital hierarchy owned by this state. */
     public final Universe universe;
+    /** Registry of bodies that currently participate in authoritative physics. */
     public final PhysicsRegistry physics;
     private final Registry<SpaceShip> registeredSpacecraft = new Registry<>();
     private final Registry<Player> registeredPlayers = new Registry<>();
     private final Registry<Projectile> registeredProjectiles = new Registry<>();
     /** Read-only live membership; use registerSpacecraft/addPlayer to preserve physical registration. */
     public final Iterable<SpaceShip> spacecraft = registeredSpacecraft;
+    /** Live ordered view of registered players. Traverse it on the simulation thread. */
     public final Iterable<Player> players = registeredPlayers;
     /** Read-only live projectile membership; projectiles remain physical until their explicit lifetime expires. */
     public final Iterable<Projectile> projectiles = registeredProjectiles;
     private final SimulationEnvironment environment;
     private double simulationSeconds;
 
-    /** Creates empty state, not the selected environment's startup contents. */
+    /**
+     * Creates empty state, not the selected environment's startup contents.
+     *
+     * @param environment scenario preset used to populate and identify the simulation world
+     */
     public GameState(SimulationEnvironment environment) {
         identification = new IDGenerator();
         identification.claim();
@@ -55,7 +62,15 @@ public final class GameState implements Identification, Storable<GameState> {
         simulationSeconds = 0;
     }
 
-    /** Adopts existing hierarchy, registry and clock; future loading can rebuild these same references without generation. */
+    /**
+     * Adopts existing hierarchy, registry and clock; future loading can rebuild these same references without generation.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param universe existing celestial hierarchy with the same state allocator
+     * @param physics shared body registry owned by the same ID allocator as the universe
+     * @param environment scenario preset used to populate and identify the simulation world
+     * @param simulationSeconds elapsed authoritative simulation time in seconds at adoption
+     */
     public GameState(IDGenerator identification, Universe universe, PhysicsRegistry physics, SimulationEnvironment environment, double simulationSeconds) {
         this(identification, universe, physics, environment, simulationSeconds, null);
     }
@@ -95,7 +110,13 @@ public final class GameState implements Identification, Storable<GameState> {
         this.simulationSeconds = simulationSeconds;
     }
 
-    /** Registers the existing ship and its owned physical component, without copying either. */
+    /**
+     * Registers the existing ship and its owned physical component, without copying either.
+     *
+     * @param ship spacecraft that belongs to this state's physics registry
+     * @return the registered spacecraft instance
+     * @throws IllegalArgumentException if the spacecraft uses a different registry or allocator
+     */
     public SpaceShip registerSpacecraft(SpaceShip ship) {
         Objects.requireNonNull(ship, "ship");
         if (ship.getPhysicsRegistry() != physics || ship.getIdentification() != identification) {
@@ -106,7 +127,15 @@ public final class GameState implements Identification, Storable<GameState> {
         return ship;
     }
 
-    /** Associates a positive state-local player identity with one registered craft; neither player IDs nor controlled craft may conflict. */
+    /**
+     * Associates a positive state-local player identity with one registered craft; neither player IDs nor controlled craft may conflict.
+     *
+     * @param id positive state-local player control key
+     * @param ship spacecraft that belongs to this state's physics registry
+     * @return new player, or the existing player if the control key and spacecraft already match
+     * @throws IllegalArgumentException if the key is nonpositive, the ship belongs to another state or the
+     *     assignment conflicts
+     */
     public Player addPlayer(long id, SpaceShip ship) {
         if (id <= 0) {
             throw new IllegalArgumentException("Player identity must be positive");
@@ -129,7 +158,13 @@ public final class GameState implements Identification, Storable<GameState> {
         return player;
     }
 
-    /** Finds a player by state-local control key, or throws if the key is not registered. */
+    /**
+     * Finds a player by state-local control key, or throws if the key is not registered.
+     *
+     * @param id positive state-local player control key
+     * @return registered player holding the requested control key
+     * @throws IllegalArgumentException if the control key is unassigned in this state
+     */
     public Player getPlayer(long id) {
         for (Player player : players)
             if (player.id() == id) {
@@ -138,7 +173,13 @@ public final class GameState implements Identification, Storable<GameState> {
         throw new IllegalArgumentException("Player does not belong to this state: " + id);
     }
 
-    /** Registers a newly created projectile together with its existing physical body. */
+    /**
+     * Registers a newly created projectile together with its existing physical body.
+     *
+     * @param projectile newly created projectile using this state's physics registry
+     * @return the registered projectile instance
+     * @throws IllegalArgumentException if the projectile uses a different registry or allocator
+     */
     public Projectile registerProjectile(Projectile projectile) {
         Objects.requireNonNull(projectile, "projectile");
         if (projectile.getPhysicsRegistry() != physics || projectile.getPhysicalBody().getIdentification() != identification) {
@@ -154,7 +195,7 @@ public final class GameState implements Identification, Storable<GameState> {
         return projectile;
     }
 
-    /** Returns active simulated rounds. */
+    /** {@return active simulated rounds} */
     public int projectileCount() { return registeredProjectiles.size(); }
 
     /** Advances lifetime and removes expired projectiles at a completed solver segment boundary. */
@@ -172,7 +213,11 @@ public final class GameState implements Identification, Storable<GameState> {
         }
     }
 
-    /** Applies structural consequences after rigid collision processing has left the solver boundary. */
+    /**
+     * Applies structural consequences after rigid collision processing has left the solver boundary.
+     *
+     * @param failures newly failed physical bodies and their authoritative failure events
+     */
     public void applyStructuralFailures(List<StructuralFailure> failures) {
         Objects.requireNonNull(failures, "failures");
         if (failures.isEmpty()) {
@@ -201,7 +246,12 @@ public final class GameState implements Identification, Storable<GameState> {
         }
     }
 
-    /** Reassigns an existing player while retaining the previous spacecraft in the world. */
+    /**
+     * Reassigns an existing player while retaining the previous spacecraft in the world.
+     *
+     * @param player existing player whose spacecraft assignment is changing
+     * @param replacement operational spacecraft using the same state's registry to assign to the player
+     */
     public void replacePlayerSpacecraft(Player player, SpaceShip replacement) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(replacement, "replacement");
@@ -218,7 +268,12 @@ public final class GameState implements Identification, Storable<GameState> {
         player.spacecraft = replacement;
     }
 
-    /** Convenience selection for the existing one-local-player client, not a simulation-wide primary-player rule. */
+    /**
+     * Convenience selection for the existing one-local-player client, not a simulation-wide primary-player rule.
+     *
+     * @return first player in state registration order
+     * @throws IllegalStateException if no player is registered
+     */
     public Player getFirstPlayer() {
         if (registeredPlayers.size() == 0) {
             throw new IllegalStateException("State has no player for this client to control");
@@ -226,12 +281,12 @@ public final class GameState implements Identification, Storable<GameState> {
         return registeredPlayers.get(0);
     }
 
-    /** Returns the authoritative elapsed simulation time in seconds. */
+    /** {@return the authoritative elapsed simulation time in seconds} */
     public double getSimulationSeconds() {
         return simulationSeconds;
     }
 
-    /** Returns the environment used to initialize this state. */
+    /** {@return the environment used to initialize this state} */
     public SimulationEnvironment getEnvironment() {
         return environment;
     }
@@ -265,12 +320,12 @@ public final class GameState implements Identification, Storable<GameState> {
             this.persistentID = persistentID;
         }
 
-        /** Returns the state-local player control key, which is distinct from the persistent object ID. */
+        /** {@return the state-local player control key, which is distinct from the persistent object ID} */
         public long id() {
             return id;
         }
 
-        /** Returns the currently assigned spacecraft; respawning may replace this reference. */
+        /** {@return the currently assigned spacecraft; respawning may replace this reference} */
         public SpaceShip spacecraft() {
             return spacecraft;
         }

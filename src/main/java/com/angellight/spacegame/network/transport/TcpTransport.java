@@ -23,7 +23,14 @@ public final class TcpTransport extends QueuedTransport {
         this.localAddress = localAddress;
     }
 
-    /** Binds and starts accepting connections. Port zero requests an available port. */
+    /**
+     * Binds and starts accepting connections. Port zero requests an available port.
+     *
+     * @param address local address and port to bind, with zero for an automatically allocated port
+     * @param options payload limit and diagnostic or socket settings for the endpoint
+     * @return listener that accepts TCP peers until closed
+     * @throws IOException if the listening socket cannot be opened or bound
+     */
     public static TcpTransport listen(InetSocketAddress address, TransportOptions options) throws IOException {
         Objects.requireNonNull(address, "address");
         Objects.requireNonNull(options, "options");
@@ -39,7 +46,14 @@ public final class TcpTransport extends QueuedTransport {
         }
     }
 
-    /** Opens one persistent connection, with a ten-second connection timeout. */
+    /**
+     * Opens one persistent connection, with a ten-second connection timeout.
+     *
+     * @param address remote server address and port
+     * @param options payload limit and diagnostic or socket settings for the endpoint
+     * @return connected client transport with its own event queue
+     * @throws IOException if the socket cannot connect or its transport cannot be initialized
+     */
     public static TcpTransport connect(InetSocketAddress address, TransportOptions options) throws IOException {
         Objects.requireNonNull(address, "address");
         Objects.requireNonNull(options, "options");
@@ -55,7 +69,7 @@ public final class TcpTransport extends QueuedTransport {
         }
     }
 
-    /** Returns the bound listener or client address, including the assigned port. */
+    /** {@return the bound listener or client address, including the assigned port} */
     public InetSocketAddress localAddress() { return localAddress; }
 
     /** Accepts peers until listener shutdown and reports unexpected listener failure once. */

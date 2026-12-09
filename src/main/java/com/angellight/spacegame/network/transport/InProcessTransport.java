@@ -15,12 +15,22 @@ public final class InProcessTransport extends QueuedTransport {
         this.listening = listening;
     }
 
-    /** Creates a local listener to which several in-process clients can attach. */
+    /**
+     * Creates a local listener to which several in-process clients can attach.
+     *
+     * @param options payload limit and diagnostic or socket settings for the endpoint
+     * @return listening endpoint that can create connected in-process clients
+     */
     public static InProcessTransport listen(TransportOptions options) {
         return new InProcessTransport(options, new Object(), true);
     }
 
-    /** Attaches a new local client and queues a connected event on both endpoints. */
+    /**
+     * Attaches a new local client and queues a connected event on both endpoints.
+     *
+     * @return client endpoint attached to this in-process listener
+     * @throws IllegalStateException if this endpoint is closed or is not a listener
+     */
     public Transport connect() {
         synchronized (lock) {
             if (!listening || closed) {
@@ -35,7 +45,13 @@ public final class InProcessTransport extends QueuedTransport {
         }
     }
 
-    /** Validates a batch before queuing any of its payloads in order to a single local peer. */
+    /**
+     * Validates a batch before queuing any of its payloads in order to a single local peer.
+     *
+     * @param connectionId identifier local to this transport endpoint
+     * @param payloads ordered UTF-8 application messages for the same connection
+     * @return {@code true} if the batch was queued for the peer
+     */
     public boolean sendBatch(long connectionId, List<String> payloads) {
         List<String> messages = List.copyOf(payloads);
         List<byte[]> encoded = new ArrayList<>(messages.size());

@@ -17,12 +17,26 @@ public final class SerializationParser {
         this.input = Objects.requireNonNull(input, "input");
     }
 
-    /** Indentation is ignored; braces, field names and scalar lines define structure. */
+    /**
+     * Indentation is ignored; braces, field names and scalar lines define structure.
+     *
+     * @param input complete serialized text to parse
+     * @return parsed root node, without a bound codec registry or load context
+     */
     public static DataNode parse(String input) {
         return parse(input, Integer.MAX_VALUE);
     }
 
-    /** Parses a document with a maximum number of nested named sections. */
+    /**
+     * Parses a document with a maximum number of nested named sections.
+     *
+     * @param input complete serialized text to parse
+     * @param maxSectionDepth greatest allowed nested section depth below the document root, zero for scalar fields
+     *     only
+     * @return parsed root node, without a bound codec registry or load context
+     * @throws IllegalArgumentException if the depth limit is negative or the input is malformed or exceeds the
+     *     limit
+     */
     public static DataNode parse(String input, int maxSectionDepth) {
         if (maxSectionDepth < 0) {
             throw new IllegalArgumentException("Maximum section depth must be nonnegative");

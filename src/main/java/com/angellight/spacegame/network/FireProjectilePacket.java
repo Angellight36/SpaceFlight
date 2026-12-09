@@ -4,10 +4,22 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
-/** Requests one server-configured shot from the assigned spacecraft; launch parameters are never client supplied. */
+/**
+ * Requests one server-configured shot from the assigned spacecraft; launch parameters are never client supplied.
+ *
+ * @param spacecraftId persistent entity ID of the spacecraft
+ * @param sequence positive client sequence used to discard repeated fire requests
+ */
 public record FireProjectilePacket(long spacecraftId, long sequence) implements Packet<FireProjectilePacket> {
     static final SerializationCodec<FireProjectilePacket> CODEC = new Codec();
 
+    /**
+     * Creates a fire request for an assigned spacecraft.
+     *
+     * @param spacecraftId persistent entity ID of the spacecraft
+     * @param sequence positive client sequence used to discard repeated fire requests
+     * @throws IllegalArgumentException if the fire sequence is nonpositive or the spacecraft ID is invalid
+     */
     public FireProjectilePacket {
         if (spacecraftId < 0 || sequence <= 0) {
             throw new IllegalArgumentException("Projectile fire requires a nonnegative spacecraft ID and positive sequence");

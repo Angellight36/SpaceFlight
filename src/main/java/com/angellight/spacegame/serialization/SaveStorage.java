@@ -28,17 +28,26 @@ public final class SaveStorage {
     private static final Pattern DEVICE_NAME = Pattern.compile("CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", Pattern.CASE_INSENSITIVE);
     private final Path saveDirectory;
 
-    /** Uses the supplied directory, creating it on the first save when necessary. */
+    /**
+     * Uses the supplied directory, creating it on the first save when necessary.
+     *
+     * @param saveDirectory directory for named saves, normalized to an absolute path
+     */
     public SaveStorage(Path saveDirectory) {
         this.saveDirectory = Objects.requireNonNull(saveDirectory, "saveDirectory").toAbsolutePath().normalize();
     }
 
-    /** Returns the absolute, normalized directory used for saves. */
+    /** {@return the absolute, normalized directory used for saves} */
     public Path getSaveDirectory() {
         return saveDirectory;
     }
 
-    /** Lists usable regular filenames in sorted order, without parsing their contents. */
+    /**
+     * Lists usable regular filenames in sorted order, without parsing their contents.
+     *
+     * @return sorted immutable list of eligible regular filenames, empty if the directory does not exist
+     * @throws IOException if the path is not a usable directory or directory iteration fails
+     */
     public List<String> listSaves() throws IOException {
         try {
             requireDirectory();
@@ -65,6 +74,8 @@ public final class SaveStorage {
      * Call between simulation updates while the caller has exclusive access to the state.
      * A filesystem that cannot perform an atomic move reports an I/O error.
      *
+     * @param filename validated single filename within the save directory, without path separators
+     * @param state authoritative state captured between simulation updates under exclusive access
      * @throws IllegalArgumentException if the filename is invalid or the state cannot be serialized
      * @throws IOException if the save cannot be written or installed
      */
@@ -72,7 +83,15 @@ public final class SaveStorage {
         write(filename, state, true);
     }
 
-    /** Writes a new save, failing if the filename is already occupied. */
+    /**
+     * Writes a new save, failing if the filename is already occupied.
+     *
+     * @param filename validated single filename within the save directory, without path separators
+     * @param state authoritative state captured between simulation updates under exclusive access
+     * @throws IOException if the destination is occupied or the new save cannot be written
+     * @throws IllegalArgumentException if the filename is invalid or the state cannot be serialized
+     * @see #save(String, com.angellight.spacegame.GameState)
+     */
     public void saveNew(String filename, GameState state) throws IOException {
         write(filename, state, false);
     }
@@ -115,6 +134,8 @@ public final class SaveStorage {
     /**
      * Reconstructs an independent state from a named save.
      *
+     * @param filename validated single filename within the save directory, without path separators
+     * @return independent state with its own reconstructed ID allocator and object definitions
      * @throws IllegalArgumentException if the filename is invalid
      * @throws IOException if the file cannot be read or its contents cannot be deserialized
      */

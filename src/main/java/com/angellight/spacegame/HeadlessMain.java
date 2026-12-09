@@ -12,6 +12,12 @@ public final class HeadlessMain {
     private HeadlessMain() {
     }
 
+    /**
+     * Starts the rendering-free simulator with optional load, duration and diagnostic settings.
+     *
+     * @param args command-line options for the starting state, simulated duration and output files
+     * @throws IOException if a requested save or diagnostics file cannot be read or written
+     */
     public static void main(String[] args) throws IOException {
         if (args.length == 1 && args[0].equals("--help")) {
             System.out.print(HeadlessOptions.USAGE);

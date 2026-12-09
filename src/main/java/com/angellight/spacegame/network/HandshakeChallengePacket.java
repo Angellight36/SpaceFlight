@@ -6,11 +6,22 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
-/** Server-issued challenge required before a connection can join gameplay. */
+/**
+ * Server-issued challenge required before a connection can join gameplay.
+ *
+ * @param challenge opaque challenge value generated for this connection and echoed by the client
+ * @param protocolVersion application protocol version advertised by the sender
+ */
 public record HandshakeChallengePacket(String challenge, int protocolVersion) implements Packet<HandshakeChallengePacket> {
     public static final int PROTOCOL_VERSION = 4;
     static final SerializationCodec<HandshakeChallengePacket> CODEC = new Codec();
 
+    /**
+     * Creates the server message that asks one connection to verify its protocol version.
+     *
+     * @param challenge opaque challenge value generated for this connection and echoed by the client
+     * @param protocolVersion application protocol version advertised by the sender
+     */
     public HandshakeChallengePacket {
         validateChallenge(challenge);
         if (protocolVersion < 1) {

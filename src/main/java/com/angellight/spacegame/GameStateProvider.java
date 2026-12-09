@@ -7,16 +7,21 @@ public final class GameStateProvider {
     private GameState currentGameState;
     private long revision;
 
+    /**
+     * Holds the initial state and establishes the revision from which replacements are counted.
+     *
+     * @param initialState authoritative state used until another state is installed
+     */
     public GameStateProvider(GameState initialState) {
         currentGameState = Objects.requireNonNull(initialState, "initialState");
     }
 
-    /** Returns the active authoritative state. */
+    /** {@return the active authoritative state} */
     public GameState getCurrentGameState() {
         return currentGameState;
     }
 
-    /** Returns the number of state replacements since startup. */
+    /** {@return the number of state replacements since startup} */
     public long getRevision() {
         return revision;
     }

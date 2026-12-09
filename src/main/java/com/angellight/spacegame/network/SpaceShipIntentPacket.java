@@ -6,10 +6,24 @@ import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 
-/** Carries bounded thrust power and a heading target for the assigned spacecraft. */
+/**
+ * Carries bounded thrust power and a heading target for the assigned spacecraft.
+ *
+ * @param intent current throttle and steering request
+ * @param sequence client command sequence, or zero when acknowledgment tracking is disabled
+ * @param spacecraftId target spacecraft entity ID, or {@code -1} when unspecified
+ */
 public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long spacecraftId) implements Packet<SpaceShipIntentPacket> {
     static final SerializationCodec<SpaceShipIntentPacket> CODEC = new Codec();
 
+    /**
+     * Creates a spacecraft control message with optional assignment and sequence metadata.
+     *
+     * @param intent current throttle and steering request
+     * @param sequence client command sequence, or zero when acknowledgment tracking is disabled
+     * @param spacecraftId target spacecraft entity ID, or {@code -1} when unspecified
+     * @throws IllegalArgumentException if the sequence is negative or the spacecraft ID is below {@code -1}
+     */
     public SpaceShipIntentPacket {
         Objects.requireNonNull(intent, "intent");
         if (sequence < 0) {
@@ -20,10 +34,23 @@ public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long 
         }
     }
 
+    /**
+     * Creates a control message with no explicit assignment or acknowledgment tracking.
+     *
+     * @param intent current throttle and steering request
+     * @throws IllegalArgumentException if the sequence is negative or the spacecraft ID is below {@code -1}
+     */
     public SpaceShipIntentPacket(SpaceShipIntent intent) {
         this(intent, 0, -1);
     }
 
+    /**
+     * Creates a sequenced control message with no explicit assignment.
+     *
+     * @param intent current throttle and steering request
+     * @param sequence client command sequence, or zero when acknowledgment tracking is disabled
+     * @throws IllegalArgumentException if the sequence is negative or the spacecraft ID is below {@code -1}
+     */
     public SpaceShipIntentPacket(SpaceShipIntent intent, long sequence) { this(intent, sequence, -1); }
 
     @Override public PacketType getType() { return PacketType.SHIP_INTENT; }

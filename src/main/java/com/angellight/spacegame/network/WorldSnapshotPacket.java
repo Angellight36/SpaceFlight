@@ -16,10 +16,28 @@ import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.SnapshotCodecs;
 import com.angellight.spacegame.snapshot.SnapshotContext;
 
-/** Carries one complete entity publication and its common snapshot context. */
+/**
+ * Carries one complete entity publication and its common snapshot context.
+ *
+ * @param context shared authoritative time and update metadata
+ * @param entities full set of entities from this publication, all sharing the supplied context
+ * @param appliedIntents latest positive applied control sequences keyed by spacecraft entity ID
+ * @param producedNanos sender-local monotonic publication timestamp in nanoseconds, or {@code null} if disabled
+ */
 public record WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> entities, Map<Long, Long> appliedIntents, Long producedNanos) implements Packet<WorldSnapshotPacket> {
     static final SerializationCodec<WorldSnapshotPacket> CODEC = new Codec();
 
+    /**
+     * Validates and freezes a complete server publication for transmission.
+     *
+     * @param context shared authoritative time and update metadata
+     * @param entities full set of entities from this publication, all sharing the supplied context
+     * @param appliedIntents latest positive applied control sequences keyed by spacecraft entity ID
+     * @param producedNanos sender-local monotonic publication timestamp in nanoseconds, or {@code null} if
+     *     disabled
+     * @throws IllegalArgumentException if context values, entity identities or applied intent acknowledgments are
+     *     inconsistent
+     */
     public WorldSnapshotPacket {
         Objects.requireNonNull(context, "context");
         if (context.update() < 0 || !Double.isFinite(context.simulationSeconds()) || context.simulationSeconds() < 0) {
@@ -48,10 +66,27 @@ public record WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> 
         }
     }
 
+    /**
+     * Creates a publication without control acknowledgments or a diagnostic timestamp.
+     *
+     * @param context shared authoritative time and update metadata
+     * @param entities full set of entities from this publication, all sharing the supplied context
+     * @throws IllegalArgumentException if context values, entity identities or applied intent acknowledgments are
+     *     inconsistent
+     */
     public WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> entities) {
         this(context, entities, Map.of(), null);
     }
 
+    /**
+     * Creates a publication with control acknowledgments and no diagnostic timestamp.
+     *
+     * @param context shared authoritative time and update metadata
+     * @param entities full set of entities from this publication, all sharing the supplied context
+     * @param appliedIntents latest positive applied control sequences keyed by spacecraft entity ID
+     * @throws IllegalArgumentException if context values, entity identities or applied intent acknowledgments are
+     *     inconsistent
+     */
     public WorldSnapshotPacket(SnapshotContext context, List<EntitySnapshot> entities, Map<Long, Long> appliedIntents) {
         this(context, entities, appliedIntents, null);
     }

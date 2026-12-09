@@ -4,10 +4,22 @@ import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
-/** Associates the persistent player ID with the persistent ID of its controlled spacecraft. */
+/**
+ * Associates the persistent player ID with the persistent ID of its controlled spacecraft.
+ *
+ * @param playerId persistent object ID of the assigned player
+ * @param spacecraftId persistent entity ID of the spacecraft
+ */
 public record PlayerAssignmentPacket(long playerId, long spacecraftId) implements Packet<PlayerAssignmentPacket> {
     static final SerializationCodec<PlayerAssignmentPacket> CODEC = new Codec();
 
+    /**
+     * Creates a client-visible assignment using persistent IDs.
+     *
+     * @param playerId persistent object ID of the assigned player
+     * @param spacecraftId persistent entity ID of the spacecraft
+     * @throws IllegalArgumentException if either ID is negative
+     */
     public PlayerAssignmentPacket {
         if (playerId < 0 || spacecraftId < 0) {
             throw new IllegalArgumentException("Player and spacecraft IDs must be nonnegative");

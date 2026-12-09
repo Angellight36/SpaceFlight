@@ -21,8 +21,9 @@
 
 ## Java formatting
 
-- For `if`/`else if` chains, both placing `else` after the closing brace on the same line and placing it on the next line are acceptable.
-- Do not change existing `else` placement only to normalize formatting. When a formatter runs on code being changed, keep its output and do not switch the construct back manually. Avoid reformatting unrelated branches.
+- Always follow the active Java formatter's output so opening and saving a file does not introduce formatting-only changes.
+- Keep `else` and `else if` on the same line as the preceding closing brace (`} else`, `} else if`), matching the Eclipse JDT formatter output.
+- Do not reintroduce a line break before `else` after formatting, and avoid reformatting unrelated branches.
 
 ## Cleanup boundaries
 

@@ -1,11 +1,14 @@
 package com.angellight.spacegame.render;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.BasicStroke;
+import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
-import java.awt.geom.AffineTransform;
+
+import com.angellight.engine.render.primitive.CircleRenderer;
 
 /** Draws deterministic, body-locked surface bands and details without storing a full-resolution texture. */
 public final class PlanetTextureRenderer {
@@ -17,7 +20,7 @@ public final class PlanetTextureRenderer {
 
     /**
      * Draws stable local-coordinate patches clipped to the true circular visual.
-     * The finite viewport determines which procedural cells are visited.
+     * A finite viewport clip determines which procedural cells are visited.
      */
     public static void draw(Graphics2D graphics, BodyRenderable body, double centerX, double centerY) {
         AffineTransform transform = graphics.getTransform();
@@ -30,14 +33,19 @@ public final class PlanetTextureRenderer {
         Graphics2D texture = (Graphics2D) graphics.create();
         try {
             double radius = body.getRadius();
-            Rectangle2D clip = texture.getClip() == null ? new Rectangle2D.Double(centerX - radius, centerY - radius, 2 * radius, 2 * radius) : texture.getClip().getBounds2D();
-            double orientation = body.getOrientation();
-            double[] localBounds = localBounds(clip, centerX, centerY, radius, orientation);
-            texture.clip(new Ellipse2D.Double(centerX - radius, centerY - radius, 2 * radius, 2 * radius));
-            texture.rotate(orientation, centerX, centerY);
-            Color[] palette = palette(body.getColor());
+            texture.rotate(body.getOrientation(), centerX, centerY);
+            Shape viewport = texture.getClip();
+            if (viewport == null) {
+                throw new IllegalArgumentException("Planet textures require a finite viewport clip");
+            }
+            Rectangle2D clip = viewport.getBounds2D();
+            if (!clip.intersects(centerX - radius, centerY - radius, 2 * radius, 2 * radius)) {
+                return;
+            }
 
             if (screenRadius >= 18) {
+                double[] localBounds = localBounds(clip, centerX, centerY, radius);
+                Color[] palette = palette(body.getColor());
                 int maxLevel = Math.max(0, Math.min(27, (int) Math.floor(Math.log(screenRadius / 8) / Math.log(2)) - 3));
                 int minLevel = 0;
                 double largestFeaturePixels = screenRadius * 0.78 / 8;
@@ -53,16 +61,16 @@ public final class PlanetTextureRenderer {
                     }
                     remainingCells -= visited;
                 }
-                drawGroundMarks(texture, body, centerX, centerY, radius, pixelsPerWorldUnit);
+                drawGroundMarks(texture, body, centerX, centerY, radius, pixelsPerWorldUnit, clip);
             }
-            drawMajorBands(texture, body.getColor(), centerX, centerY, radius);
+            drawMajorBands(texture, body.getColor(), centerX, centerY, radius, clip);
         } finally {
             texture.dispose();
         }
     }
 
-    /** Draws broad, asymmetric latitude bands in local coordinates so body heading visibly rotates them. */
-    private static void drawMajorBands(Graphics2D graphics, Color base, double centerX, double centerY, double radius) {
+    /** Uses the base disk's circle renderer to fill the viewport-sized portion of each body-local band. */
+    private static void drawMajorBands(Graphics2D graphics, Color base, double centerX, double centerY, double radius, Rectangle2D clip) {
         Color light = blend(base, Color.WHITE, 0.74, 242);
         Color dark = blend(base, Color.BLACK, 0.66, 242);
         Color middle = blend(base, Color.WHITE, 0.42, 235);
@@ -72,17 +80,31 @@ public final class PlanetTextureRenderer {
         for (int index = 0; index < offsets.length; index++) {
             double y = centerY + offsets[index] * radius;
             double height = heights[index] * radius;
-            graphics.setColor(bands[index]);
-            graphics.fill(new Rectangle2D.Double(centerX - radius * 1.2, y - height / 2, radius * 2.4, height));
+            double bottom = Math.max(clip.getMinY(), y - height / 2);
+            double top = Math.min(clip.getMaxY(), y + height / 2);
+            if (top <= bottom) {
+                continue;
+            }
+            Graphics2D band = (Graphics2D) graphics.create();
+            try {
+                if (bottom > clip.getMinY() || top < clip.getMaxY()) {
+                    band.clip(new Rectangle2D.Double(clip.getMinX(), bottom, clip.getWidth(), top - bottom));
+                }
+                band.setColor(bands[index]);
+                CircleRenderer.fill(band, centerX, centerY, radius);
+            } finally {
+                band.dispose();
+            }
         }
     }
 
-    /** Draws sparse, high-contrast local landmarks so small surface motion is visible in gameplay. */
-    private static void drawGroundMarks(Graphics2D graphics, BodyRenderable body, double centerX, double centerY, double radius, double pixelsPerWorldUnit) {
+    /** Draws interior landmarks so small surface motion is visible at close zoom. */
+    private static void drawGroundMarks(Graphics2D graphics, BodyRenderable body, double centerX, double centerY, double radius, double pixelsPerWorldUnit, Rectangle2D clip) {
         Color base = body.getColor();
         Color light = blend(base, Color.WHITE, 0.72, 235);
         Color dark = blend(base, Color.BLACK, 0.62, 225);
         Color edge = blend(base, Color.BLACK, 0.82, 245);
+        BasicStroke outline = new BasicStroke((float) Math.max(1 / pixelsPerWorldUnit, radius * 0.008));
         for (int index = 0; index < 9; index++) {
             long seed = mix(body.getAppearanceSeed() ^ (index * 0x9e3779b97f4a7c15L));
             double angle = unit(seed) * Math.PI * 2;
@@ -91,6 +113,10 @@ public final class PlanetTextureRenderer {
             double y = centerY + Math.sin(angle) * radialDistance * radius;
             double width = radius * (0.14 + 0.12 * unit(mix(seed + 2)));
             double height = radius * (0.055 + 0.055 * unit(mix(seed + 3)));
+            double extent = (Math.max(width, height) + outline.getLineWidth()) / 2;
+            if (!clip.intersects(x - extent, y - extent, 2 * extent, 2 * extent)) {
+                continue;
+            }
             Graphics2D mark = (Graphics2D) graphics.create();
             try {
                 mark.rotate(unit(mix(seed + 4)) * Math.PI, x, y);
@@ -98,7 +124,7 @@ public final class PlanetTextureRenderer {
                 mark.setColor((index & 1) == 0 ? light : dark);
                 mark.fill(feature);
                 mark.setColor(edge);
-                mark.setStroke(new BasicStroke((float) Math.max(1 / pixelsPerWorldUnit, radius * 0.008)));
+                mark.setStroke(outline);
                 mark.draw(feature);
             } finally {
                 mark.dispose();
@@ -108,7 +134,7 @@ public final class PlanetTextureRenderer {
 
     /**
      * Recursively paints the deterministic texture subdivision visible inside the clipped planet bounds.
-     * The cell budget bounds work at large radii; returned count is the remaining budget.
+     * Returns the number of visited cells or -1 when the draw would exceed its budget.
      */
     private static long drawLevel(Graphics2D graphics, BodyRenderable body, double centerX, double centerY, double radius, double screenRadius, double[] bounds, int level, Color[] palette, long remainingCells) {
         long count = 1L << (level + 3);
@@ -154,27 +180,13 @@ public final class PlanetTextureRenderer {
         return visited;
     }
 
-    /** Converts the screen clip into normalized planet-local bounds before subdivision. */
-    private static double[] localBounds(Rectangle2D clip, double centerX, double centerY, double radius, double orientation) {
-        double minX = 1;
-        double maxX = -1;
-        double minY = 1;
-        double maxY = -1;
-        double[] xs = {clip.getMinX(), clip.getMaxX(), clip.getMaxX(), clip.getMinX()};
-        double[] ys = {clip.getMinY(), clip.getMinY(), clip.getMaxY(), clip.getMaxY()};
-        double cosine = Math.cos(-orientation);
-        double sine = Math.sin(-orientation);
-        for (int i = 0; i < xs.length; i++) {
-            double x = (xs[i] - centerX) / radius;
-            double y = (ys[i] - centerY) / radius;
-            double localX = Math.fma(x, cosine, -y * sine);
-            double localY = Math.fma(x, sine, y * cosine);
-            minX = Math.min(minX, localX);
-            maxX = Math.max(maxX, localX);
-            minY = Math.min(minY, localY);
-            maxY = Math.max(maxY, localY);
-        }
-        return new double[]{Math.max(-1, minX), Math.min(1, maxX), Math.max(-1, minY), Math.min(1, maxY)};
+    /** Normalizes the viewport bounds in the current body-oriented axes before subdivision. */
+    private static double[] localBounds(Rectangle2D clip, double centerX, double centerY, double radius) {
+        double minX = Math.max(-1, (clip.getMinX() - centerX) / radius);
+        double maxX = Math.min(1, (clip.getMaxX() - centerX) / radius);
+        double minY = Math.max(-1, (clip.getMinY() - centerY) / radius);
+        double maxY = Math.min(1, (clip.getMaxY() - centerY) / radius);
+        return new double[]{minX, maxX, minY, maxY};
     }
 
     /** Clamps a texture-cell coordinate to the valid subdivision range. */

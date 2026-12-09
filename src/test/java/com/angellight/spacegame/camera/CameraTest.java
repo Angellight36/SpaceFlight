@@ -238,7 +238,9 @@ class CameraTest {
             } finally {
                 graphics.dispose();
             }
-            assertEquals(Color.BLUE.getRGB(), image.getRGB(377, 254));
+            Color surface = new Color(image.getRGB(377, 254));
+            assertTrue(surface.getBlue() > Math.max(surface.getRed(), surface.getGreen()), "Expected the blue planet at its projected position");
+            assertEquals(Color.BLACK.getRGB(), image.getRGB(383, 254), "Expected space beyond the planet radius");
             camera.nextTarget();
             view.refresh();
             assertSame(stable, frame.getFollowTarget());

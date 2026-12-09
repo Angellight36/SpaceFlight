@@ -17,22 +17,38 @@ public final class SystemBodyFactory {
         }
     }
 
-    /** Creates a star preset configured to spawn into this system. */
+    /**
+     * Creates a star preset configured to spawn into this system.
+     *
+     * @return builder that spawns a star into the configured system
+     */
     public BodyFactory star() {
         return BodyFactory.star(identification).setSpawnDestination(starSystem);
     }
 
-    /** Creates a planet preset configured to spawn into this system. */
+    /**
+     * Creates a planet preset configured to spawn into this system.
+     *
+     * @return builder that spawns a planet into the configured system
+     */
     public BodyFactory planet() {
         return BodyFactory.planet(identification).setSpawnDestination(starSystem);
     }
 
-    /** Creates an asteroid preset configured to spawn into this system. */
+    /**
+     * Creates an asteroid preset configured to spawn into this system.
+     *
+     * @return builder that spawns an asteroid into the configured system
+     */
     public BodyFactory asteroid() {
         return BodyFactory.asteroid(identification).setSpawnDestination(starSystem);
     }
 
-    /** Creates a moon preset configured to spawn into this system. */
+    /**
+     * Creates a moon preset configured to spawn into this system.
+     *
+     * @return builder that spawns a moon into the configured system
+     */
     public BodyFactory moon() {
         return BodyFactory.moon(identification).setSpawnDestination(starSystem);
     }

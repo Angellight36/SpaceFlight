@@ -24,7 +24,9 @@ import com.angellight.spacegame.math.Vec2;
 
 /** Owns the spacecraft's physical body and mounted propulsion. */
 public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceShip> {
+    /** Default local hull shape used by new spacecraft. */
     public static final Geometry STARTER_GEOMETRY = new OrientedBox(0.5, 0.3);
+    /** Nominal forward thrust of the starter spacecraft in newtons. */
     public static final double MAX_THRUST_NEWTONS = 5;
     private static final Codec CODEC = new Codec();
     private final long id;
@@ -46,21 +48,46 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** Derived client view of this ship's physical state; not authoritative state to serialize. */
     public final Renderable renderable;
 
-    /** Creates the same ship without registering any client visuals; physics is registered explicitly by spawn/state. */
+    /**
+     * Creates the same ship without registering any client visuals; physics is registered explicitly by spawn/state.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry registry of physical bodies in the current simulation
+     */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry) {
         this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, 1), true, FlightController.Configuration.STARTER);
     }
 
+    /**
+     * Creates a starter ship with an optional local render registry. Spawning registers the allocated components.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry registry of physical bodies in the current simulation
+     * @param renderables optional local registry used when this ship registers its renderable
+     */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
         this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, 1), true, FlightController.Configuration.STARTER);
     }
 
-    /** Creates a ship with explicit server-side steering gains and no renderer registration. */
+    /**
+     * Creates a ship with explicit server-side steering gains and no renderer registration.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry registry of physical bodies in the current simulation
+     * @param controllerConfiguration immutable tuning for the ship's server-side heading controller
+     */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, FlightController.Configuration controllerConfiguration) {
         this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, 1), true, controllerConfiguration);
     }
 
-    /** Creates a ship with explicit server-side steering gains. */
+    /**
+     * Creates a ship with explicit server-side steering gains.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry registry of physical bodies in the current simulation
+     * @param renderables optional local registry used when this ship registers its renderable
+     * @param controllerConfiguration immutable tuning for the ship's server-side heading controller
+     */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, FlightController.Configuration controllerConfiguration) {
         this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, 1), true, controllerConfiguration);
     }
@@ -84,7 +111,11 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         renderable = new ShipRenderable(physicalBody.getPositionView(), physicalBody);
     }
 
-    /** Registers physics and any legacy visual sink. GameState owns authoritative spacecraft membership. */
+    /**
+     * Registers physics and any legacy visual sink. GameState owns authoritative spacecraft membership.
+     *
+     * @return this ship after registering its owned components
+     */
     public SpaceShip spawn() {
         physicsRegistry.bodies.add(physicalBody);
         if (renderables != null) {
@@ -93,11 +124,20 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         return this;
     }
 
-    /** Authoritative registration destination, used to reject binding this component to a competing state registry. */
+    /**
+     * Authoritative registration destination, used to reject binding this component to a competing state registry.
+     *
+     * @return authoritative registry designated for this ship's physical body
+     */
     public PhysicsRegistry getPhysicsRegistry() {
         return physicsRegistry;
     }
 
+    /**
+     * Exposes the persistent ID allocator shared with the ship's physical body.
+     *
+     * @return state-owned allocator for the spacecraft and its component identities
+     */
     public final IDGenerator getIdentification() { return identification; }
 
     @Override
@@ -115,7 +155,11 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         return physicalBody.getHeading();
     }
 
-    /** Prepares ship forces; only the physics phase advances physical state. */
+    /**
+     * Prepares ship forces; only the physics phase advances physical state.
+     *
+     * @param intent immutable forward-thrust, desired heading and heading-rate command
+     */
     public void updateForces(SpaceShipIntent intent) {
         java.util.Objects.requireNonNull(intent, "intent");
         if (wreck || intent.power() == 0) {
@@ -144,19 +188,24 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         }
     }
 
-    /** Returns local visual geometry independently of the loaded collision proxy. */
+    /** {@return local visual geometry independently of the loaded collision proxy} */
     public Geometry getVisualGeometry() { return STARTER_GEOMETRY; }
 
-    /** Returns a read-only list of the mounted engines. */
+    /** {@return a read-only list of the mounted engines} */
     public List<Thruster> getThrusters() { return thrusters; }
 
-    /** Returns the immutable tuning used by this ship's server-side PD controller. */
+    /** {@return the immutable tuning used by this ship's server-side PD controller} */
     public FlightController.Configuration getFlightControllerConfiguration() { return flightController.configuration(); }
 
-    /** Returns the total force actually produced at the latest force preparation. */
+    /** {@return the total force actually produced at the latest force preparation} */
     public Vec2 getThrust() { return new Vec2(thrust.x, thrust.y); }
 
-    /** Returns non-cancelling magnitudes of this ship's prepared engine loads for damage estimation. */
+    /**
+     * Returns non-cancelling magnitudes of this ship's prepared engine loads for damage estimation.
+     *
+     * @return structural force and torque magnitudes from the latest preparation, or {@code null} if structural
+     *     damage is disabled
+     */
     public StructuralLoad getPreparedStructuralLoad() {
         if (physicalBody.getStructuralIntegrity() == null) {
             return null;
@@ -164,14 +213,14 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         return new StructuralLoad(physicalBody, structuralThrustMagnitude, structuralTorqueMagnitude, "propulsion");
     }
 
-    /** Returns the sum of the mounted thrusters' rated force in newtons. */
+    /** {@return the sum of the mounted thrusters' rated force in newtons} */
     public double getMaximumThrust() {
         double maximum = 0;
         for (Thruster thruster : thrusters) maximum += thruster.maximumThrust();
         return maximum;
     }
 
-    /** Returns the conservative sum of each mounted thruster's maximum torque about the center of mass. */
+    /** {@return the conservative sum of each mounted thruster's maximum torque about the center of mass} */
     public double getMaximumTorque() {
         double maximum = 0;
         for (Thruster thruster : thrusters) maximum += Math.abs(thruster.mount().x() * thruster.direction().y() - thruster.mount().y() * thruster.direction().x()) * thruster.maximumThrust();
@@ -187,7 +236,11 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
         structuralTorqueMagnitude = 0;
     }
 
-    /** A failed ship remains a physical object but cannot produce thrust. */
+    /**
+     * A failed ship remains a physical object but cannot produce thrust.
+     *
+     * @return {@code true} after structural failure disables this ship's controls
+     */
     public boolean isWreck() { return wreck; }
 
     /** Stops prepared propulsion while leaving the structurally failed ship collidable as a wreck. */

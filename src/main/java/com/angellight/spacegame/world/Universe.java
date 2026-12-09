@@ -15,8 +15,14 @@ public class Universe implements Identification, Storable<Universe> {
     private static final Codec CODEC = new Codec();
     private final long id;
     private final IDGenerator identification;
+    /** Live registry of star systems owned by this universe. */
     public final Registry<StarSystem> starSystems = new Registry<>();
 
+    /**
+     * Creates an empty celestial hierarchy backed by the game state's allocator.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     */
     public Universe(IDGenerator identification) {
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         id = identification.nextID();
@@ -27,6 +33,11 @@ public class Universe implements Identification, Storable<Universe> {
         this.id = identification.requireIssued(id);
     }
 
+    /**
+     * Exposes the allocator used by this hierarchy and its systems.
+     *
+     * @return state-owned persistent ID allocator
+     */
     public final IDGenerator getIdentification() { return identification; }
 
     @Override
@@ -37,6 +48,9 @@ public class Universe implements Identification, Storable<Universe> {
      * positions and collider radii (geometric radius when collisions are disabled).
      * Signed surface distance favors a containing body; ties retain registration
      * order. Returns null in an empty universe. This query changes no world state.
+     *
+     * @param position query point in inertial universe coordinates, in meters
+     * @return nearest celestial body by surface distance, or {@code null} if the hierarchy is empty
      */
     public CelestialBody findNearestBody(Vec2 position) {
         java.util.Objects.requireNonNull(position, "position");

@@ -15,7 +15,16 @@ public final class OrientedBox implements Geometry {
     private final List<Point> vertices;
     private final double boundingRadius;
 
-    /** Creates a box with positive half dimensions and a finite local center and rotation in radians. */
+    /**
+     * Creates a box with positive half dimensions and a finite local center and rotation in radians.
+     *
+     * @param halfWidth positive half-width measured along the box's local x axis, in meters
+     * @param halfHeight positive half-height measured along the box's local y axis, in meters
+     * @param x x offset of the box center in the enclosing frame, in meters
+     * @param y y offset of the box center in the enclosing frame, in meters
+     * @param angle box orientation relative to the enclosing axes, in radians
+     * @throws IllegalArgumentException if a dimension is nonpositive or a dimension or pose component is nonfinite
+     */
     public OrientedBox(double halfWidth, double halfHeight, double x, double y, double angle) {
         if (!(halfWidth > 0) || !(halfHeight > 0) || !Double.isFinite(halfWidth) || !Double.isFinite(halfHeight)) {
             throw new IllegalArgumentException("Box half dimensions must be positive and finite");
@@ -36,23 +45,29 @@ public final class OrientedBox implements Geometry {
         boundingRadius = radius;
     }
 
-    /** Creates an axis-aligned box centered at the local origin. */
+    /**
+     * Creates an axis-aligned box centered at the local origin.
+     *
+     * @param halfWidth positive half-width measured along the box's local x axis, in meters
+     * @param halfHeight positive half-height measured along the box's local y axis, in meters
+     * @throws IllegalArgumentException if a dimension is nonpositive or a dimension or pose component is nonfinite
+     */
     public OrientedBox(double halfWidth, double halfHeight) {
         this(halfWidth, halfHeight, 0, 0, 0);
     }
 
-    /** Returns half the box's local width. */
+    /** {@return half the box's local width} */
     public double halfWidth() { return halfWidth; }
-    /** Returns half the box's local height. */
+    /** {@return half the box's local height} */
     public double halfHeight() { return halfHeight; }
-    /** Returns the center's X offset in the enclosing local frame. */
+    /** {@return the center's X offset in the enclosing local frame} */
     public double x() { return x; }
-    /** Returns the center's Y offset in the enclosing local frame. */
+    /** {@return the center's Y offset in the enclosing local frame} */
     public double y() { return y; }
-    /** Returns the box rotation relative to its enclosing local frame, in radians. */
+    /** {@return the box rotation relative to its enclosing local frame, in radians} */
     public double angle() { return angle; }
 
-    /** Returns the rectangle's cached counterclockwise corners in its enclosing local frame. */
+    /** {@return the rectangle's cached counterclockwise corners in its enclosing local frame} */
     public List<Point> vertices() { return vertices; }
 
     /** Transforms a box-local corner into the enclosing local frame. */

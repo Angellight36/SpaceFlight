@@ -7,7 +7,12 @@ import com.angellight.engine.input.KeyboardState;
 public final class WeaponControls {
     private boolean fireWasDown;
 
-    /** Returns true only on the transition from released to held. */
+    /**
+     * Returns true only on the transition from released to held.
+     *
+     * @param keyboard current keyboard state, sampled for the fire control
+     * @return {@code true} only on the transition to the fire key being held
+     */
     public boolean collectFireRequest(KeyboardState keyboard) {
         boolean down = keyboard.isDown(KeyboardKey.F);
         boolean pressed = down && !fireWasDown;

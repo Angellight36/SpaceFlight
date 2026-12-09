@@ -1,7 +1,17 @@
 package com.angellight.spacegame.geometry;
 
-/** An exact disk centered on its local origin. */
+/**
+ * An exact disk centered on its local origin.
+ *
+ * @param radius positive finite radius in local meters
+ */
 public record Circle(double radius) implements Geometry {
+    /**
+     * Creates a circle centered at the local origin.
+     *
+     * @param radius positive finite radius in local meters
+     * @throws IllegalArgumentException if the radius is nonpositive or nonfinite
+     */
     public Circle {
         if (!(radius > 0) || !Double.isFinite(radius)) {
             throw new IllegalArgumentException("Circle radius must be positive and finite");

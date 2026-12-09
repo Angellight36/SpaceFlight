@@ -19,12 +19,17 @@ public final class Vec2
         return CODEC;
     }
 
+    /** Mutable x component, in the frame and units selected by the caller. */
     public double x;
+    /** Mutable y component, in the same frame and units as x. */
     public double y;
 
     /**
      * Creates a vector with finite components; callers can subsequently edit its
      * fields.
+     *
+     * @param x initial x component
+     * @param y initial y component
      */
     public Vec2(double x, double y) {
         if (!Double.isFinite(x)) {
@@ -40,6 +45,8 @@ public final class Vec2
     /**
      * Creates a vector with finite components from an exsting vectors components; callers can subsequently edit its
      * fields.
+     *
+     * @param vec2 source vector whose components are copied
      */
     public Vec2(Vec2 vec2) {
         this.x = vec2.x;

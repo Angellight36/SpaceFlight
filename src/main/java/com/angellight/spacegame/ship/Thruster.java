@@ -12,7 +12,15 @@ public final class Thruster {
     private final double maximumThrust;
     private double throttle;
 
-    /** Creates a fixed local mount and normalizes its direction; maximum thrust is in newtons. */
+    /**
+     * Creates a fixed local mount and normalizes its direction; maximum thrust is in newtons.
+     *
+     * @param mount position of the thruster relative to the hull's center of mass, in local meters
+     * @param direction finite nonzero thrust direction in local ship axes, normalized during construction
+     * @param maximumThrust nonnegative finite rated thrust in newtons
+     * @throws IllegalArgumentException if direction has zero or nonfinite magnitude, or rated thrust is negative
+     *     or nonfinite
+     */
     public Thruster(Point mount, Point direction, double maximumThrust) {
         this.mount = Objects.requireNonNull(mount, "mount");
         Objects.requireNonNull(direction, "direction");
@@ -27,16 +35,21 @@ public final class Thruster {
         this.maximumThrust = maximumThrust;
     }
 
-    /** Returns the fixed local mounting offset from the center of mass, in meters. */
+    /** {@return the fixed local mounting offset from the center of mass, in meters} */
     public Point mount() { return mount; }
-    /** Returns the normalized thrust direction in local ship axes. */
+    /** {@return the normalized thrust direction in local ship axes} */
     public Point direction() { return direction; }
-    /** Returns this thruster's force limit in newtons. */
+    /** {@return this thruster's force limit in newtons} */
     public double maximumThrust() { return maximumThrust; }
-    /** Returns the current commanded fraction of maximum thrust, from zero to one. */
+    /** {@return the current commanded fraction of maximum thrust, from zero to one} */
     public double throttle() { return throttle; }
 
-    /** Selects a fraction of the rated force without changing the mount or direction. */
+    /**
+     * Selects a fraction of the rated force without changing the mount or direction.
+     *
+     * @param throttle finite commanded fraction of rated force from zero to one
+     * @throws IllegalArgumentException if throttle is outside the finite range from zero to one
+     */
     public void setThrottle(double throttle) {
         if (!Double.isFinite(throttle) || throttle < 0 || throttle > 1) {
             throw new IllegalArgumentException("Throttle must be between zero and one");

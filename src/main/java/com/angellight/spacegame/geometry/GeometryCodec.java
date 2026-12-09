@@ -9,6 +9,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** Explicit shared vocabulary for save-file and remote geometry descriptions. */
 public final class GeometryCodec implements SerializationCodec<Geometry> {
+    /** Shared codec used to encode and decode supported geometry types. */
     public static final GeometryCodec INSTANCE = new GeometryCodec();
 
     private enum Kind { CIRCLE, POLYGON, BOX, COMPOUND }

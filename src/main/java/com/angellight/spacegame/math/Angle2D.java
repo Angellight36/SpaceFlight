@@ -21,27 +21,38 @@ public final class Angle2D implements Storable<Angle2D> {
         this(0.0);
     }
 
-    /** Creates a heading from a finite angle in radians. */
+    /**
+     * Creates a heading from a finite angle in radians.
+     *
+     * @param theta finite angle in radians, positive counterclockwise
+     * @throws IllegalArgumentException if the initial angle is nonfinite
+     */
     public Angle2D(final double theta) {
         setAngle(theta);
     }
 
-    /** Creates a heading from finite, nonzero direction components, normalizing them as needed. */
+    /**
+     * Creates a heading from finite, nonzero direction components, normalizing them as needed.
+     *
+     * @param cos x component of the orientation or additional rotation
+     * @param sin y component paired with the supplied x direction component
+     * @throws IllegalArgumentException if either component is nonfinite or the direction is zero
+     */
     public Angle2D(final double cos, final double sin) {
         setHeading(cos, sin);
     }
 
-    /** Returns the X rotation coefficient. */
+    /** {@return the X rotation coefficient} */
     public double getCos() {
         return cos;
     }
 
-    /** Returns the Y rotation coefficient. */
+    /** {@return the Y rotation coefficient} */
     public double getSin() {
         return sin;
     }
 
-    /** Returns the current heading in radians, wrapped to the interval from zero inclusive to 2π exclusive. */
+    /** {@return the current heading in radians, wrapped to the interval from zero inclusive to 2\u03c0 exclusive} */
     public double getTheta() {
         if (thetaDirty) {
             theta = wrap(Math.atan2(sin, cos));
@@ -51,7 +62,12 @@ public final class Angle2D implements Storable<Angle2D> {
         return theta;
     }
 
-    /** Replaces the heading from a finite angle in radians. */
+    /**
+     * Replaces the heading from a finite angle in radians.
+     *
+     * @param theta finite angle in radians, positive counterclockwise
+     * @throws IllegalArgumentException if the angle is nonfinite
+     */
     public void setAngle(final double theta) {
         if (!Double.isFinite(theta)) {
             throw new IllegalArgumentException("Angle must be finite.");
@@ -62,7 +78,13 @@ public final class Angle2D implements Storable<Angle2D> {
         this.thetaDirty = true;
     }
 
-    /** Replaces the heading from finite, nonzero direction components. */
+    /**
+     * Replaces the heading from finite, nonzero direction components.
+     *
+     * @param cos x component of the orientation or additional rotation
+     * @param sin y component paired with the supplied x direction component
+     * @throws IllegalArgumentException if either component is nonfinite or the direction is zero
+     */
     public void setHeading(final double cos, final double sin) {
         validateHeading(cos, sin);
 
@@ -73,17 +95,32 @@ public final class Angle2D implements Storable<Angle2D> {
         thetaDirty = true;
     }
 
-    /** Copies the stored rotation coefficients without converting through radians. */
+    /**
+     * Copies the stored rotation coefficients without converting through radians.
+     *
+     * @param heading source angle whose stored rotation coefficients are read
+     */
     public void setHeading(final Angle2D heading) {
         setHeading(heading.cos, heading.sin);
     }
 
-    /** Composes the current heading with an additional angle in radians. */
+    /**
+     * Composes the current heading with an additional angle in radians.
+     *
+     * @param theta finite angle in radians, positive counterclockwise
+     * @throws IllegalArgumentException if the angle is nonfinite
+     */
     public void addAngle(final double theta) {
         addHeading(Math.cos(theta), Math.sin(theta));
     }
 
-    /** Composes the current heading with a rotation given by finite, nonzero direction components. */
+    /**
+     * Composes the current heading with a rotation given by finite, nonzero direction components.
+     *
+     * @param cos x component of the orientation or additional rotation
+     * @param sin y component paired with the supplied x direction component
+     * @throws IllegalArgumentException if either component is nonfinite or the direction is zero
+     */
     public void addHeading(final double cos, final double sin) {
         validateHeading(cos, sin);
 
@@ -97,37 +134,75 @@ public final class Angle2D implements Storable<Angle2D> {
         thetaDirty = true;
     }
 
-    /** Composes another heading using its stored coefficients without extracting its angle. */
+    /**
+     * Composes another heading using its stored coefficients without extracting its angle.
+     *
+     * @param heading source angle whose stored rotation coefficients are read
+     */
     public void addHeading(final Angle2D heading) {
         addHeading(heading.cos, heading.sin);
     }
 
-    /** Returns the X component of this rotation without allocating a vector. */
+    /**
+     * Returns the X component of this rotation without allocating a vector.
+     *
+     * @param x x component of the vector before rotation
+     * @param y y component of the vector before rotation
+     * @return the X component of this rotation without allocating a vector
+     */
     public double rotateX(final double x, final double y) {
         return Math.fma(x, cos, -y * sin);
     }
 
-    /** Returns the Y component of this rotation without allocating a vector. */
+    /**
+     * Returns the Y component of this rotation without allocating a vector.
+     *
+     * @param x x component of the vector before rotation
+     * @param y y component of the vector before rotation
+     * @return the Y component of this rotation without allocating a vector
+     */
     public double rotateY(final double x, final double y) {
         return Math.fma(x, sin, y * cos);
     }
 
-    /** Returns the X component after applying the inverse rotation without allocating a vector. */
+    /**
+     * Returns the X component after applying the inverse rotation without allocating a vector.
+     *
+     * @param x x component of the vector before rotation
+     * @param y y component of the vector before rotation
+     * @return the X component after applying the inverse rotation without allocating a vector
+     */
     public double inverseRotateX(final double x, final double y) {
         return Math.fma(x, cos, y * sin);
     }
 
-    /** Returns the Y component after applying the inverse rotation without allocating a vector. */
+    /**
+     * Returns the Y component after applying the inverse rotation without allocating a vector.
+     *
+     * @param x x component of the vector before rotation
+     * @param y y component of the vector before rotation
+     * @return the Y component after applying the inverse rotation without allocating a vector
+     */
     public double inverseRotateY(final double x, final double y) {
         return Math.fma(-x, sin, y * cos);
     }
 
-    /** Returns a new vector rotated by this heading; the supplied vector is unchanged. */
+    /**
+     * Returns a new vector rotated by this heading; the supplied vector is unchanged.
+     *
+     * @param vector input vector in the source axes, read without modifying it
+     * @return new vector expressed after rotation by this heading
+     */
     public Vec2 rotate(final Vec2 vector) {
         return new Vec2(rotateX(vector.x, vector.y), rotateY(vector.x, vector.y));
     }
 
-    /** Returns a new vector rotated by the inverse heading; the supplied vector is unchanged. */
+    /**
+     * Returns a new vector rotated by the inverse heading; the supplied vector is unchanged.
+     *
+     * @param vector input vector in the source axes, read without modifying it
+     * @return new vector expressed after rotation by the negative of this heading
+     */
     public Vec2 inverseRotate(final Vec2 vector) {
         return new Vec2(inverseRotateX(vector.x, vector.y), inverseRotateY(vector.x, vector.y));
     }

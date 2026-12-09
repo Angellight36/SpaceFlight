@@ -14,18 +14,33 @@ import com.angellight.spacegame.ship.SpaceShip;
 
 /** Server-side fixed-mount starter weapon; ammunition storage and energy are not simulated yet. */
 public final class StarterProjectileLauncher {
+    /** Inertial mass of a starter round in kilograms. */
     public static final double PROJECTILE_MASS_KILOGRAMS = 0.05;
+    /** Radius of a starter round's circular collider, in meters. */
     public static final double PROJECTILE_RADIUS_METERS = 0.03;
+    /** Launch speed in m/s relative to the moving muzzle. */
     public static final double MUZZLE_SPEED_METERS_PER_SECOND = 300;
+    /** Lateral offset of the launcher mount in the starter ship's local frame, in meters. */
     public static final double MOUNT_HEIGHT_METERS = 0.15;
+    /** Maximum active age of a starter round in simulated seconds. */
     public static final double LIFETIME_SECONDS = 30;
+    /** Maximum number of simultaneous active rounds in a game state. */
     public static final int MAX_ACTIVE_PROJECTILES = 64;
+    /** Minimum simulated seconds between shots accepted by the server for one player. */
     public static final double MINIMUM_GAME_TIME_BETWEEN_SHOTS = 0.25;
     private static final double MUZZLE_CLEARANCE_METERS = 0.01;
 
     private StarterProjectileLauncher() { }
 
-    /** Creates a projectile only if its muzzle is clear, then applies its equal-and-opposite recoil. */
+    /**
+     * Creates a projectile only if its muzzle is clear, then applies its equal-and-opposite recoil.
+     *
+     * @param state authoritative state in which to check the muzzle and register the projectile
+     * @param ship operational spacecraft supplying the muzzle pose and receiving recoil
+     * @return newly registered projectile with its initial inertial velocity
+     * @throws IllegalStateException if the ship is a wreck, the projectile limit is reached, or the muzzle is
+     *     obstructed
+     */
     public static Projectile fire(GameState state, SpaceShip ship) {
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(ship, "ship");

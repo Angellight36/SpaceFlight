@@ -13,6 +13,16 @@ public final class InterceptionCalculator {
      * Calculates the departure velocity needed to reach a linearly moving target at the requested time.
      * Rendezvous additionally reports the end impulse needed to match target velocity. Feasibility only
      * compares the summed ideal delta-v magnitude with thrust acceleration time; it ignores gravity and turn limits.
+     *
+     * @param shipPosition ship origin in the common inertial frame, in meters
+     * @param shipVelocity current ship velocity in the common inertial frame, in m/s
+     * @param targetPosition current target origin in the same inertial frame, in meters
+     * @param targetVelocity target velocity held constant for this estimate, in m/s
+     * @param seconds positive finite arrival horizon in simulated seconds
+     * @param maximumAcceleration available ship acceleration in m/s², with zero representing no propulsion
+     * @param rendezvous whether to include matching the target's velocity at arrival
+     * @return idealized intercept and thrust-time estimate, or an empty optional for invalid or unrepresentable
+     *     inputs
      */
     public static Optional<InterceptionSolution> calculate(SnapshotVector shipPosition, SnapshotVector shipVelocity, SnapshotVector targetPosition, SnapshotVector targetVelocity, double seconds, double maximumAcceleration, boolean rendezvous) {
         if (!valid(shipPosition) || !valid(shipVelocity) || !valid(targetPosition) || !valid(targetVelocity) || !Double.isFinite(seconds) || seconds <= 0 || !Double.isFinite(maximumAcceleration) || maximumAcceleration < 0) {

@@ -2,8 +2,22 @@ package com.angellight.spacegame.geometry;
 
 import java.util.Objects;
 
-/** Uniform-density planar mass properties; inertia is about the centroid in kg·m². */
+/**
+ * Uniform-density planar mass properties; inertia is about the centroid in kg·m².
+ *
+ * @param area positive finite occupied area in square meters
+ * @param centerOfMass uniform-density centroid in local meters
+ * @param momentOfInertia positive finite inertia about the centroid, in kg·m²
+ */
 public record MassProperties(double area, Point centerOfMass, double momentOfInertia) {
+    /**
+     * Creates mass properties for a shape with a defined centroid and positive area.
+     *
+     * @param area positive finite occupied area in square meters
+     * @param centerOfMass uniform-density centroid in local meters
+     * @param momentOfInertia positive finite inertia about the centroid, in kg·m²
+     * @throws IllegalArgumentException if area or moment of inertia is nonpositive or nonfinite
+     */
     public MassProperties {
         Objects.requireNonNull(centerOfMass, "centerOfMass");
         if (!(area > 0) || !Double.isFinite(area) || !(momentOfInertia > 0) || !Double.isFinite(momentOfInertia)) {

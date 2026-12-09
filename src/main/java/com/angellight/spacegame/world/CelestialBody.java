@@ -27,22 +27,34 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
 
     /** Identifies the creation preset without selecting a different physics implementation. */
     public enum Kind {
+        /** Stellar body using the star appearance and starter settings. */
         STAR,
+        /** Planetary body using the planet appearance and starter settings. */
         PLANET,
+        /** Asteroid using the small-body appearance and starter settings. */
         ASTEROID,
+        /** Moon using the satellite appearance and starter settings. */
         MOON;
     }
 
     private final Kind kind;
     private final double radius;
     private StarSystem starSystem;
+    /** Authoritative physical component owned by this celestial entity. */
     public final PhysicalBody physicalBody;
     /** Derived primary visual, centered on the owned body; not authoritative state to serialize. */
     public final BodyRenderable renderable;
     /** Owned visual components, including the primary body visual. */
     public final Registry<Renderable> renderables = new Registry<>();
 
-    /** Creates its own unregistered physical body; inertial mass is in kilograms and radius in meters. */
+    /**
+     * Creates its own unregistered physical body; inertial mass is in kilograms and radius in meters.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param kind classification used to configure the celestial body's appearance and material
+     * @param mass inertial mass in kilograms
+     * @param radius geometric radius in meters
+     */
     public CelestialBody(IDGenerator identification, Kind kind, double mass, double radius) {
         this(identification, kind, new PhysicalBody(identification, mass), radius);
     }
@@ -51,6 +63,11 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
      * Takes ownership of an unregistered physical component, allowing custom mass
      * getters. Supplies a radius-matched circle collider if none exists, retaining
      * an explicitly configured collider. The component must not be shared between entities.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param kind classification used to configure the celestial body's appearance and material
+     * @param physicalBody existing unregistered physical body to adopt as this body's owned component
+     * @param radius geometric radius in meters
      */
     public CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius) {
         this(identification, kind, physicalBody, radius, identification.nextID(), true);
@@ -73,10 +90,20 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         renderables.add(renderable);
     }
 
+    /**
+     * Identifies the configured celestial category.
+     *
+     * @return category supplying the body's appearance and starter material
+     */
     public Kind getKind() {
         return kind;
     }
 
+    /**
+     * Exposes the allocator shared by this entity and its physical component.
+     *
+     * @return state-owned persistent ID allocator
+     */
     public final IDGenerator getIdentification() { return identification; }
 
     @Override
@@ -84,7 +111,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         return id;
     }
 
-    /** Returns the owning system, or null until this body is spawned. */
+    /** {@return the owning system, or null until this body is spawned} */
     public StarSystem getStarSystem() {
         return starSystem;
     }
@@ -98,7 +125,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         this.starSystem = starSystem;
     }
 
-    /** Returns the geometric radius in meters. */
+    /** {@return the geometric radius in meters} */
     public double getRadius() {
         return radius;
     }

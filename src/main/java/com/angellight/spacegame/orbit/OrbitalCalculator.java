@@ -23,12 +23,25 @@ public final class OrbitalCalculator {
     private OrbitalCalculator() {
     }
 
-    /** Derives the pair's relative state in a frozen frame, using only captured mass contracts. */
+    /**
+     * Derives the pair's relative state in a frozen frame, using only captured mass contracts.
+     *
+     * @param body observed body physics from the same publication as the reference
+     * @param reference frozen primary state defining origin, motion and axes
+     * @return instantaneous conic and bounds-based separation for the pair
+     */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, BodyReference reference) {
         return calculate(body, Optional.empty(), reference);
     }
 
-    /** Uses collider support for current separation while keeping the orbital trajectory clearance conservative. */
+    /**
+     * Uses collider support for current separation while keeping the orbital trajectory clearance conservative.
+     *
+     * @param body observed body physics from the same publication as the reference
+     * @param collider observed body's local collider geometry, when available for the current gap
+     * @param reference frozen primary state defining origin, motion and axes
+     * @return instantaneous conic and current collider gap when the shapes support it
+     */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference) {
         PhysicsSnapshot primary = reference.physics();
         ReferenceFrame.State frame = ReferenceFrame.capture(primary);
@@ -83,6 +96,12 @@ public final class OrbitalCalculator {
      * Clearance radius includes both colliders. Zero mu gives inertial motion;
      * negative mu is explicitly unsupported. Invalid/singular/numerically
      * unrepresentable inputs yield unavailable elements, never infinite apsides.
+     *
+     * @param position inertial relative position in the chosen common axes, in meters
+     * @param velocity inertial relative velocity in those same axes, in m/s
+     * @param mu relative gravitational acceleration parameter in m³/s²
+     * @param clearanceRadius combined bounding radius in meters used to classify surface intersections
+     * @return conic and disposition, or a classified result with no orbital elements for unsupported state
      */
     public static OrbitPrediction calculate(SnapshotVector position, SnapshotVector velocity, double mu, double clearanceRadius) {
         if (!position.isFinite() || !velocity.isFinite() || !Double.isFinite(mu) || !Double.isFinite(clearanceRadius) || clearanceRadius < 0) {

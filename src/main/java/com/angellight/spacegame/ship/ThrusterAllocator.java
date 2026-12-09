@@ -18,12 +18,22 @@ public final class ThrusterAllocator {
     private final double[] allocatedForces;
     private double allocatedTorque;
 
-    /** Creates an allocator for a fixed spacecraft thruster arrangement. */
+    /**
+     * Creates an allocator for a fixed spacecraft thruster arrangement.
+     *
+     * @param thrusters ordered set of installed thrusters, defining the allocation indices
+     */
     public ThrusterAllocator(List<Thruster> thrusters) {
         this(thrusters, DEFAULT_STEERING_PRIORITY);
     }
 
-    /** Creates an allocator with an explicit preference for steering authority. */
+    /**
+     * Creates an allocator with an explicit preference for steering authority.
+     *
+     * @param thrusters ordered set of installed thrusters, defining the allocation indices
+     * @param steeringPriority positive finite weight for satisfying the requested steering torque
+     * @throws IllegalArgumentException if the steering weight is nonpositive or nonfinite
+     */
     public ThrusterAllocator(List<Thruster> thrusters, double steeringPriority) {
         this.thrusters = List.copyOf(Objects.requireNonNull(thrusters, "thrusters"));
         if (!Double.isFinite(steeringPriority) || steeringPriority <= 0) {
@@ -61,7 +71,12 @@ public final class ThrusterAllocator {
         }
     }
 
-    /** Fits a feasible set of individual thrusts without exceeding any engine rating. */
+    /**
+     * Fits a feasible set of individual thrusts without exceeding any engine rating.
+     *
+     * @param requestedForwardForce requested force in newtons along the ship's local forward axis
+     * @param requestedTorque requested signed steering torque about the center of mass, in N·m
+     */
     public void allocate(double requestedForwardForce, double requestedTorque) {
         if (!Double.isFinite(requestedForwardForce) || requestedForwardForce < 0) {
             throw new IllegalArgumentException("Requested forward force must be finite and nonnegative");
@@ -123,13 +138,19 @@ public final class ThrusterAllocator {
         for (int index = 0; index < thrusters.size(); index++) allocatedTorque += allocatedForces[index] * (thrusters.get(index).mount().x() * thrusters.get(index).direction().y() - thrusters.get(index).mount().y() * thrusters.get(index).direction().x());
     }
 
-    /** Returns the allocated force for the thruster at the supplied arrangement index. */
+    /**
+     * Returns the allocated force for the thruster at the supplied arrangement index.
+     *
+     * @param index zero-based thruster index in the configured arrangement
+     * @return force allocated to the indexed thruster in the most recent solve, in newtons
+     * @throws IndexOutOfBoundsException if the index is outside the configured thruster list
+     */
     public double getAllocatedForce(int index) { return allocatedForces[index]; }
 
-    /** Returns the achievable torque from the most recent allocation. */
+    /** {@return the achievable torque from the most recent allocation} */
     public double getAllocatedTorque() { return allocatedTorque; }
 
-    /** Returns the arrangement's maximum possible absolute torque in newton-meters. */
+    /** {@return the arrangement's maximum possible absolute torque in newton-meters} */
     public double getTorqueCapacity() { return torqueCapacity; }
 
     private static double clamp(double value, double minimum, double maximum) {

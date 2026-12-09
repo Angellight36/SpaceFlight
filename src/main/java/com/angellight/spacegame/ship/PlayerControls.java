@@ -36,22 +36,50 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
         this(DEFAULT_THRUST_DISTANCE_PIXELS, DEFAULT_DEAD_ZONE_PIXELS, null);
     }
 
-    /** Creates controls that rotate screen gestures through the supplied camera. */
+    /**
+     * Creates controls that rotate screen gestures through the supplied camera.
+     *
+     * @param camera client camera used to convert screen gestures to universe directions
+     * @throws IllegalArgumentException if the full-thrust distance or dead zone is outside its finite supported
+     *     range
+     */
     public PlayerControls(Camera camera) {
         this(DEFAULT_THRUST_DISTANCE_PIXELS, DEFAULT_DEAD_ZONE_PIXELS, camera);
     }
 
-    /** Configures the screen displacement needed to reach maximum thrust. */
+    /**
+     * Configures the screen displacement needed to reach maximum thrust.
+     *
+     * @param thrustDistancePixels positive pointer displacement in viewport pixels that requests full thrust
+     * @throws IllegalArgumentException if the full-thrust distance or dead zone is outside its finite supported
+     *     range
+     */
     public PlayerControls(double thrustDistancePixels) {
         this(thrustDistancePixels, DEFAULT_DEAD_ZONE_PIXELS, null);
     }
 
-    /** Retains the earlier constructor while using the standard dead zone. */
+    /**
+     * Retains the earlier constructor while using the standard dead zone.
+     *
+     * @param thrustDistancePixels positive pointer displacement in viewport pixels that requests full thrust
+     * @param camera client camera used to convert screen gestures to universe directions
+     * @throws IllegalArgumentException if the full-thrust distance or dead zone is outside its finite supported
+     *     range
+     */
     public PlayerControls(double thrustDistancePixels, Camera camera) {
         this(thrustDistancePixels, DEFAULT_DEAD_ZONE_PIXELS, camera);
     }
 
-    /** Configures screen-space thrust distance and the pointer dead zone. */
+    /**
+     * Configures screen-space thrust distance and the pointer dead zone.
+     *
+     * @param thrustDistancePixels positive pointer displacement in viewport pixels that requests full thrust
+     * @param deadZonePixels pointer displacement in viewport pixels ignored before commanding thrust, smaller than
+     *     the full-thrust distance
+     * @param camera client camera used to convert screen gestures to universe directions
+     * @throws IllegalArgumentException if the full-thrust distance or dead zone is outside its finite supported
+     *     range
+     */
     public PlayerControls(double thrustDistancePixels, double deadZonePixels, Camera camera) {
         if (!Double.isFinite(thrustDistancePixels) || thrustDistancePixels <= 0) {
             throw new IllegalArgumentException("Thrust distance must be positive and finite");
@@ -167,10 +195,10 @@ public final class PlayerControls implements SpaceShipControls, InteractiveUICom
         }
     }
 
-    /** Returns the configured full-thrust distance in viewport pixels. */
+    /** {@return the configured full-thrust distance in viewport pixels} */
     public double getThrustDistancePixels() { return thrustDistancePixels; }
 
-    /** Returns the configured gesture dead zone in viewport pixels. */
+    /** {@return the configured gesture dead zone in viewport pixels} */
     public double getDeadZonePixels() { return deadZonePixels; }
 
     /** {@inheritDoc} Each bracket press changes the rate by one, with no repeat while held. */

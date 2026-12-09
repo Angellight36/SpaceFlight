@@ -30,7 +30,12 @@ public class StarSystem implements Identification, Storable<StarSystem> {
     private final PhysicsRegistry physicsRegistry;
     private final RenderableRegistry renderables;
 
-    /** Uses only physical registration; a client can bind the existing visual views separately. */
+    /**
+     * Uses only physical registration; a client can bind the existing visual views separately.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry authoritative registry in which celestial bodies are registered
+     */
     public StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry) {
         this.identification = Objects.requireNonNull(identification, "identification");
         if (physicsRegistry.getIdentification() != identification) {
@@ -41,7 +46,11 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         this.renderables = null;
     }
 
-    /** Shared physical destination, used to validate a hierarchy adopted by GameState. */
+    /**
+     * Shared physical destination, used to validate a hierarchy adopted by GameState.
+     *
+     * @return authoritative physical registry shared with the containing state
+     */
     public PhysicsRegistry getPhysicsRegistry() {
         return physicsRegistry;
     }
@@ -51,7 +60,13 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         return id;
     }
 
-    /** Uses the existing shared registries for bodies spawned into this system. */
+    /**
+     * Uses the existing shared registries for bodies spawned into this system.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     * @param physicsRegistry authoritative registry in which celestial bodies are registered
+     * @param renderables client render registry for bodies created in this world
+     */
     public StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
         this.identification = Objects.requireNonNull(identification, "identification");
         if (physicsRegistry.getIdentification() != identification) {
@@ -72,13 +87,21 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         this.renderables = null;
     }
 
+    /**
+     * Exposes the allocator shared with this system's members.
+     *
+     * @return state-owned persistent ID allocator
+     */
     public final IDGenerator getIdentification() { return identification; }
 
     /**
      * Claims and registers a body and its components. Repeated spawning into this
      * system is safe; a different owner is rejected before registration changes.
      *
+     * @param body unclaimed body, or an existing member of this same system, using the shared allocator
+     * @return the registered celestial entity
      * @throws IllegalStateException if the body already belongs to another system
+     * @throws IllegalArgumentException if the body and system use different allocators
      */
     public CelestialBody spawn(CelestialBody body) {
         Objects.requireNonNull(body, "body cannot be null");

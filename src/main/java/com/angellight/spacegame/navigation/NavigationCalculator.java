@@ -15,6 +15,13 @@ public final class NavigationCalculator {
     /**
      * Calculates navigation values without reading mutable simulation objects. A null or self reference is
      * treated as unavailable. Tangential velocity is positive counterclockwise from the outward radial axis.
+     *
+     * @param observedId persistent entity ID used to detect self-reference
+     * @param observed frozen body state to report in the selected display coordinates
+     * @param ship optional spacecraft thrust and torque limits for braking estimates
+     * @param target optional reference entity from the same publication
+     * @param representation coordinate and velocity representation requested by the inspector
+     * @return navigation measurements and any defined relative-motion or braking estimates
      */
     public static NavigationReadout calculate(long observedId, PhysicsSnapshot observed, Optional<ShipSnapshot> ship, Optional<BodyReference> target, VelocityRepresentation representation) {
         PhysicsSnapshot reference = target.isPresent() && target.orElseThrow().identity().id() != observedId ? target.orElseThrow().physics() : null;

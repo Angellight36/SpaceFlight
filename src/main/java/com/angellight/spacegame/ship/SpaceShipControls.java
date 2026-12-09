@@ -7,17 +7,17 @@ public interface SpaceShipControls {
     /**
      * Combines keyboard input and any previously routed mouse interaction into one intent.
      *
-     * @param keyboard live held-key state for this step
-     * @param currentShip view of the ship being controlled
-     * @return requested intent for this step, possibly {@link SpaceShipIntent#NONE}
+     * @param keyboard held-key state sampled for the current client update
+     * @param currentShip read-only position and orientation of the assigned ship
+     * @return requested forward power and steering, or {@link SpaceShipIntent#NONE} for idle controls
      */
     SpaceShipIntent collectIntent(KeyboardState keyboard, SpaceShipView currentShip);
 
     /**
      * Lets the controls choose a simulation-time multiplier. The default keeps normal time.
      *
-     * @param keyboard live held-key state for this step
-     * @return a finite, nonnegative multiplier, where zero pauses and one runs at normal time
+     * @param keyboard held-key state sampled for time-rate controls
+     * @return finite, nonnegative ratio of simulation time to wall-clock time, with zero requesting a pause
      */
     default float collectTimeAcceleration(KeyboardState keyboard) {
         return 1;

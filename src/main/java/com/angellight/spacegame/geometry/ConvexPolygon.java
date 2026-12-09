@@ -2,8 +2,19 @@ package com.angellight.spacegame.geometry;
 
 import java.util.List;
 
-/** A convex region bounded by an immutable counterclockwise list of vertices. */
+/**
+ * A convex region bounded by an immutable counterclockwise list of vertices.
+ *
+ * @param vertices distinct vertices in counterclockwise order on a finite convex boundary of positive area
+ */
 public record ConvexPolygon(List<Point> vertices) implements Geometry {
+    /**
+     * Copies and validates the ordered local boundary of a convex polygon.
+     *
+     * @param vertices distinct vertices in counterclockwise order on a finite convex boundary of positive area
+     * @throws IllegalArgumentException if there are fewer than three distinct vertices, a repeated vertex, or the
+     *     boundary is invalid
+     */
     public ConvexPolygon {
         vertices = List.copyOf(vertices);
         if (vertices.size() < 3) {

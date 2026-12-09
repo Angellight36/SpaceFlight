@@ -97,7 +97,7 @@ faces outward, and inherits the planet's translation and tangential surface velo
 its first snapshot. See [transport and single-player](docs/TRANSPORT.md) and
 [state and simulation ownership](docs/STATE_AND_SIMULATION.md).
 
-Connections must answer the server's random challenge with protocol version 3
+Connections must answer the server's random challenge with protocol version 4
 before a player or spacecraft is created. The default deadline is 10 seconds;
 change it for desktop and dedicated servers with
 `-Dspaceflight.handshakeTimeoutMillis=15000`. This is protocol verification,

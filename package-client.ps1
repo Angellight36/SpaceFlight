@@ -6,6 +6,7 @@ $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $archiveDirectory = Join-Path $projectRoot 'build/distributions'
 $archive = Join-Path $archiveDirectory 'SpaceFlight-Client.zip'
 $publishTemp = Join-Path $archiveDirectory 'SpaceFlight-Client.publish.zip'
+$publishBackup = Join-Path $archiveDirectory 'SpaceFlight-Client.previous.zip'
 $destination = Join-Path $projectRoot 'dist/SpaceFlight-Client.zip'
 $gradle = Join-Path $projectRoot 'gradlew.bat'
 $failed = $false
@@ -15,7 +16,7 @@ try {
     $null = [IO.Directory]::CreateDirectory($archiveDirectory)
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
     $null = [IO.Directory]::CreateDirectory((Join-Path $projectRoot 'build/diagnostics'))
-    foreach ($generatedFile in @($archive, $publishTemp, $destination)) {
+    foreach ($generatedFile in @($archive, $publishTemp, $publishBackup)) {
         if ([IO.File]::Exists($generatedFile)) { [IO.File]::Delete($generatedFile) }
     }
 
@@ -47,7 +48,12 @@ try {
     $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
     $publishHash = (Get-FileHash -LiteralPath $publishTemp -Algorithm SHA256).Hash
     if ($archiveHash -ne $publishHash) { throw 'The client archive changed while it was being published.' }
-    [IO.File]::Move($publishTemp, $destination)
+    if ([IO.File]::Exists($destination)) {
+        [IO.File]::Replace($publishTemp, $destination, $publishBackup)
+        [IO.File]::Delete($publishBackup)
+    } else {
+        [IO.File]::Move($publishTemp, $destination)
+    }
     Write-Host "Created $destination"
     Write-Host "SHA-256: $archiveHash"
 } catch {
@@ -56,6 +62,7 @@ try {
 } finally {
     if ($pushedLocation) { Pop-Location }
     if ([IO.File]::Exists($publishTemp)) { [IO.File]::Delete($publishTemp) }
+    if ([IO.File]::Exists($publishBackup)) { [IO.File]::Delete($publishBackup) }
 }
 
 if ($failed) { exit 1 }

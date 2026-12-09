@@ -1,6 +1,8 @@
 package com.angellight.spacegame.network;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,10 +16,12 @@ import com.angellight.spacegame.combat.StarterProjectileLauncher;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
+import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.StarSystem;
@@ -171,5 +175,82 @@ class ProjectileIntegrationTest {
             assertEquals(1, state.projectileCount());
             assertEquals(StarterProjectileLauncher.MUZZLE_SPEED_METERS_PER_SECOND, state.projectiles.iterator().next().getPhysicalBody().getVelocity().x, 1e-9);
         }
+    }
+
+    @Test
+    void assignedProjectileRecoilsShooterDestroysRegisteredTargetAndWreckStaysInert() throws InterruptedException {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+        try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport shooterClient = listener.connect();
+                Transport targetClient = listener.connect()) {
+            long shooterClientConnection = HandshakeTestSupport.connected(shooterClient);
+            long targetClientConnection = HandshakeTestSupport.connected(targetClient);
+            ServerLoop server = new ServerLoop(state, listener, 8);
+            server.update(0.001);
+            HandshakeTestSupport.respond(shooterClient, shooterClientConnection, HandshakeTestSupport.challenge(shooterClient));
+            HandshakeTestSupport.respond(targetClient, targetClientConnection, HandshakeTestSupport.challenge(targetClient));
+            server.update(0.001);
+
+            PlayerAssignmentPacket shooterAssignment = HandshakeTestSupport.assignment(shooterClient);
+            PlayerAssignmentPacket targetAssignment = HandshakeTestSupport.assignment(targetClient);
+            assertNotEquals(shooterAssignment.playerId(), targetAssignment.playerId());
+            assertNotEquals(shooterAssignment.spacecraftId(), targetAssignment.spacecraftId());
+            GameState.Player shooterPlayer = playerForSpacecraft(state, shooterAssignment.spacecraftId());
+            GameState.Player targetPlayer = playerForSpacecraft(state, targetAssignment.spacecraftId());
+            var shooter = shooterPlayer.spacecraft();
+            var target = targetPlayer.spacecraft();
+            shooter.physicalBody.setPosition(0, 0);
+            shooter.physicalBody.setHeading(new Angle2D(0));
+            shooter.physicalBody.setVelocity(0, 0);
+            shooter.physicalBody.setAngularVelocity(0);
+            target.physicalBody.setPosition(10, 0);
+            target.physicalBody.setHeading(new Angle2D(0));
+            target.physicalBody.setVelocity(0, 0);
+            target.physicalBody.setAngularVelocity(0);
+            double targetIntegrity = target.physicalBody.getStructuralIntegrity().integrity();
+            Vec2 shooterVelocity = shooter.physicalBody.getVelocity();
+
+            assertTrue(shooterClient.send(shooterClientConnection, PacketSerializer.serialize(new FireProjectilePacket(shooterAssignment.spacecraftId(), 1))));
+            server.update(0.005);
+
+            assertTrue(shooter.physicalBody.getVelocity().x < shooterVelocity.x - 10, "The accepted server shot must apply physical recoil to its assigned shooter");
+            assertEquals(1, state.projectileCount(), "The server must register the shot while it is in flight");
+            Projectile projectile = state.projectiles.iterator().next();
+            assertTrue(containsBody(state, projectile.getPhysicalBody()), "The active projectile must remain registered in the physical world");
+
+            int impactTicks = 0;
+            while (!target.isWreck() && impactTicks < 12) {
+                server.update(0.005);
+                impactTicks++;
+            }
+            assertTrue(target.physicalBody.getStructuralIntegrity().integrity() < targetIntegrity, "Projectile impact did not reduce target integrity from " + targetIntegrity + " to " + target.physicalBody.getStructuralIntegrity().integrity() + " by age " + projectile.getAgeSeconds());
+            assertTrue(target.isWreck(), "A production projectile impact must destroy the registered target spacecraft");
+            int projectilesBeforeWreckRequests = state.projectileCount();
+
+            assertTrue(targetClient.send(targetClientConnection, PacketSerializer.serialize(new FireProjectilePacket(targetAssignment.spacecraftId(), 1))));
+            assertTrue(targetClient.send(targetClientConnection, PacketSerializer.serialize(new SpaceShipIntentPacket(new SpaceShipIntent(1, 0), 1, targetAssignment.spacecraftId()))));
+            server.update(0.005);
+
+            assertEquals(projectilesBeforeWreckRequests, state.projectileCount(), "A wrecked assigned ship must not create another projectile");
+            assertEquals(0, target.getThrust().x, 0, "A wreck must have no prepared X thrust");
+            assertEquals(0, target.getThrust().y, 0, "A wreck must have no prepared Y thrust");
+
+            assertTrue(targetClient.send(targetClientConnection, PacketSerializer.serialize(new RespawnRequestPacket(targetAssignment.spacecraftId()))));
+            server.update(0.005);
+            PlayerAssignmentPacket replacement = HandshakeTestSupport.assignment(targetClient);
+            assertEquals(targetAssignment.playerId(), replacement.playerId());
+            assertNotEquals(targetAssignment.spacecraftId(), replacement.spacecraftId());
+            assertEquals(replacement.spacecraftId(), targetPlayer.spacecraft().getID());
+            assertFalse(targetPlayer.spacecraft().isWreck());
+        }
+    }
+
+    private static GameState.Player playerForSpacecraft(GameState state, long spacecraftId) {
+        for (GameState.Player player : state.players) {
+            if (player.spacecraft().getID() == spacecraftId) {
+                return player;
+            }
+        }
+        throw new AssertionError("Missing player for spacecraft " + spacecraftId);
     }
 }

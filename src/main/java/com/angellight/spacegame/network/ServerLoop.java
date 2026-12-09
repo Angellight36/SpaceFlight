@@ -279,14 +279,11 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         while ((event = transport.pollEvent()) != null) {
             if (event instanceof TransportEvent.Connected connected) {
                 connections.beginHandshake(connected.connectionId());
-            }
-            else if (event instanceof TransportEvent.Disconnected disconnected) {
+            } else if (event instanceof TransportEvent.Disconnected disconnected) {
                 forgetConnection(disconnected.connectionId(), disconnected.reason());
-            }
-            else if (event instanceof TransportEvent.Message message && messages != null) {
+            } else if (event instanceof TransportEvent.Message message && messages != null) {
                 messages.add(message);
-            }
-            else if (event instanceof TransportEvent.ListenerFailure failure) {
+            } else if (event instanceof TransportEvent.ListenerFailure failure) {
                 LOGGER.log(System.Logger.Level.WARNING, failure.reason());
             }
         }
@@ -302,11 +299,9 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         var completion = new CompletableFuture<Void>();
         if (!(transport instanceof InProcessTransport)) {
             completion.completeExceptionally(new IllegalStateException("Save operations require an in-process server"));
-        }
-        else if (localCommandsClosed) {
+        } else if (localCommandsClosed) {
             completion.completeExceptionally(new IllegalStateException("Local server is stopped"));
-        }
-        else {
+        } else {
             localCommands.addLast(new LocalCommand(storage, filename, operation, completion));
         }
         return completion;
@@ -353,8 +348,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         }
         if (command.operation() == LocalOperation.OVERWRITE) {
             command.storage().save(command.filename(), getState());
-        }
-        else {
+        } else {
             command.storage().saveNew(command.filename(), getState());
         }
         command.completion().complete(null);
@@ -474,8 +468,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         if (!sendAssignment(message.connectionId(), player)) {
             forgetConnection(message.connectionId());
             transport.disconnect(message.connectionId());
-        }
-        else {
+        } else {
             publishForNewPeer = true;
         }
     }

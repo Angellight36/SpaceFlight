@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.network.transport.InProcessTransport;
+import com.angellight.spacegame.network.transport.TcpTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 import com.angellight.spacegame.network.transport.TransportOptions;
@@ -194,6 +197,73 @@ class ServerLoopTest {
     }
 
     @Test
+    void loopbackTcpReconnectGetsFreshAssignmentAndRejectsStaleShipTarget() throws Exception {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+        var address = new InetSocketAddress(InetAddress.getLoopbackAddress(), 0);
+        try (TcpTransport listener = TcpTransport.listen(address, TransportOptions.DEFAULT);
+                Transport first = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT)) {
+            ServerLoop loop = new ServerLoop(state, listener, 2);
+            long firstPeer = connected(first);
+            PlayerAssignmentPacket originalAssignment = authenticateTcp(loop, first, firstPeer);
+            GameState.Player original = loop.playerForConnection(1).orElseThrow();
+            assertEquals(originalAssignment.playerId(), original.getID());
+            assertEquals(originalAssignment.spacecraftId(), original.spacecraft().getID());
+
+            SpaceShipIntent intent = new SpaceShipIntent(0.4, 0);
+            assertTrue(first.send(firstPeer, PacketSerializer.serialize(new SpaceShipIntentPacket(intent, 1, originalAssignment.spacecraftId()))));
+            long intentDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (original.spacecraft().physicalBody.getVelocity().x == 0 && System.nanoTime() < intentDeadline) {
+                loop.update(0.01);
+                Thread.sleep(2);
+            }
+            assertTrue(original.spacecraft().physicalBody.getVelocity().x > 0, "The first TCP client should control its assigned craft");
+            assertTrue(first.send(firstPeer, PacketSerializer.serialize(new SpaceShipIntentPacket(SpaceShipIntent.NONE, 2, originalAssignment.spacecraftId()))));
+            for (int tick = 0; tick < 10; tick++) {
+                loop.update(0.01);
+                Thread.sleep(2);
+            }
+            double retainedVelocity = original.spacecraft().physicalBody.getVelocity().x;
+
+            first.close();
+            long disconnectDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (loop.playerForConnection(1).isPresent() && System.nanoTime() < disconnectDeadline) {
+                loop.update(0.001);
+                Thread.sleep(2);
+            }
+            assertTrue(loop.playerForConnection(1).isEmpty(), "The server should clear the disconnected TCP association");
+            assertSame(original, state.getPlayer(original.id()), "Disconnect should retain the world player");
+
+            try (Transport rejoined = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT)) {
+                long rejoinedPeer = connected(rejoined);
+                PlayerAssignmentPacket replacementAssignment = authenticateTcp(loop, rejoined, rejoinedPeer);
+                GameState.Player replacement = loop.playerForConnection(2).orElseThrow();
+                assertNotEquals(originalAssignment.playerId(), replacementAssignment.playerId());
+                assertNotEquals(originalAssignment.spacecraftId(), replacementAssignment.spacecraftId());
+                assertEquals(replacementAssignment.playerId(), replacement.getID());
+
+                assertTrue(rejoined.send(rejoinedPeer, PacketSerializer.serialize(new SpaceShipIntentPacket(intent, 99, originalAssignment.spacecraftId()))));
+                assertTrue(rejoined.send(rejoinedPeer, PacketSerializer.serialize(new SpaceShipIntentPacket(intent, 1, replacementAssignment.spacecraftId()))));
+                WorldSnapshotPacket acknowledged = null;
+                long replacementDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                while (acknowledged == null && System.nanoTime() < replacementDeadline) {
+                    loop.update(0.01);
+                    TransportEvent event = rejoined.pollEvent(20, TimeUnit.MILLISECONDS);
+                    if (event instanceof TransportEvent.Message message) {
+                        Packet<?> packet = PacketSerializer.deserialize(message.payload());
+                        if (packet instanceof WorldSnapshotPacket snapshot && snapshot.appliedIntents().containsKey(replacementAssignment.spacecraftId())) {
+                            acknowledged = snapshot;
+                        }
+                    }
+                }
+                assertEquals(retainedVelocity, original.spacecraft().physicalBody.getVelocity().x, 1e-9, "A stale target from the first assignment must not affect the retained craft");
+                assertNotNull(acknowledged, "The replacement craft should publish a control acknowledgment");
+                assertEquals(1L, acknowledged.appliedIntents().get(replacementAssignment.spacecraftId()), "The stale target must not consume the replacement's fresh sequence");
+                assertTrue(replacement.spacecraft().physicalBody.getVelocity().x > 0.01, "A fresh low command sequence should control the reconnected client's new craft");
+            }
+        }
+    }
+
+    @Test
     void appliesTheLowestRequestAndPublishesOneSnapshotEvenWhenPaused() throws InterruptedException {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
@@ -316,6 +386,38 @@ class ServerLoopTest {
 
     private static long connected(Transport client) {
         return assertInstanceOf(TransportEvent.Connected.class, client.pollEvent()).connectionId();
+    }
+
+    private static PlayerAssignmentPacket authenticateTcp(ServerLoop server, Transport client, long peer) throws Exception {
+        HandshakeChallengePacket challenge = null;
+        long challengeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (challenge == null && System.nanoTime() < challengeDeadline) {
+            server.update(0.001);
+            TransportEvent event = client.pollEvent(20, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message) {
+                Packet<?> packet = PacketSerializer.deserialize(message.payload());
+                if (packet instanceof HandshakeChallengePacket received) {
+                    challenge = received;
+                }
+            }
+        }
+        assertNotNull(challenge, "TCP client should receive the server handshake challenge");
+        HandshakeTestSupport.respond(client, peer, challenge);
+
+        PlayerAssignmentPacket assignment = null;
+        long assignmentDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (assignment == null && System.nanoTime() < assignmentDeadline) {
+            server.update(0.001);
+            TransportEvent event = client.pollEvent(20, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message) {
+                Packet<?> packet = PacketSerializer.deserialize(message.payload());
+                if (packet instanceof PlayerAssignmentPacket received) {
+                    assignment = received;
+                }
+            }
+        }
+        assertNotNull(assignment, "Verified TCP client should receive its assignment");
+        return assignment;
     }
 
     private static WorldSnapshotPacket world(Transport client) throws InterruptedException {

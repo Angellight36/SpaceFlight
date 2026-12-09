@@ -33,7 +33,12 @@ public final class Camera {
     private double freeOrientation;
     private double orientationOffset;
 
-    /** Starts by following the registry's marked target, or its first visual if none is marked. */
+    /**
+     * Starts by following the registry's marked target, or its first visual if none is marked.
+     *
+     * @param renderables live registry of client visuals eligible for tracking
+     * @param worldScale immutable scale defining viewport pixels per world unit
+     */
     public Camera(RenderableRegistry renderables, WorldScale worldScale) {
         this.renderables = Objects.requireNonNull(renderables, "renderables");
         setWorldScale(worldScale);
@@ -42,12 +47,16 @@ public final class Camera {
         updateTracking();
     }
 
-    /** Returns the current immutable pixels-per-world-unit scale, including zoom. */
+    /** {@return the current immutable pixels-per-world-unit scale, including zoom} */
     public WorldScale getWorldScale() {
         return worldScale;
     }
 
-    /** Sets the current immutable scale without replacing the camera or its live bounds. */
+    /**
+     * Sets the current immutable scale without replacing the camera or its live bounds.
+     *
+     * @param worldScale immutable scale defining viewport pixels per world unit
+     */
     public void setWorldScale(WorldScale worldScale) {
         double scale = Objects.requireNonNull(worldScale, "worldScale").getPixelsPerWorldUnit();
         if (scale < MIN_SCALE || scale > MAX_SCALE) {
@@ -56,47 +65,57 @@ public final class Camera {
         this.worldScale = worldScale;
     }
 
-    /** Supplies one live bounds object, including while the camera is free. */
+    /**
+     * Supplies one live bounds object, including while the camera is free.
+     *
+     * @return live read-only bounds for the camera center and followed visual size
+     */
     public Bounds getFollowBounds() {
         return followBounds;
     }
 
-    /** Returns the current camera center's universe X coordinate in world units. */
+    /** {@return the current camera center's universe X coordinate in world units} */
     public double getX() {
         updateTracking();
         return x;
     }
 
-    /** Returns the current camera center's universe Y coordinate in world units. */
+    /** {@return the current camera center's universe Y coordinate in world units} */
     public double getY() {
         updateTracking();
         return y;
     }
 
-    /** Returns the tracked visual, or null in free mode or after the target is removed. */
+    /** {@return the tracked visual, or null in free mode or after the target is removed} */
     public Renderable getFollowTarget() {
         updateTracking();
         return following ? selectedTarget : null;
     }
 
-    /** Returns whether a currently registered visual is being followed. */
+    /** {@return whether a currently registered visual is being followed} */
     public boolean isFollowing() {
         return getFollowTarget() != null;
     }
 
-    /** Returns the independent orientation target, or null when the camera is freely rotated. */
+    /** {@return the independent orientation target, or null when the camera is freely rotated} */
     public Renderable getOrientationTarget() {
         updateOrientationTarget();
         return orientationTarget;
     }
 
-    /** Returns the current inertial camera orientation in radians. */
+    /** {@return the current inertial camera orientation in radians} */
     public double getOrientationRadians() {
         updateOrientationTarget();
         return orientationTarget == null ? freeOrientation : ((CameraOrientationTarget) orientationTarget).getCameraOrientationRadians() + orientationOffset;
     }
 
-    /** Locks camera orientation to a registered oriented renderable without changing its position target. */
+    /**
+     * Locks camera orientation to a registered oriented renderable without changing its position target.
+     *
+     * @param target registered renderable that implements {@link CameraOrientationTarget}
+     * @throws IllegalArgumentException if the visual is unregistered or does not supply orientation
+     * @see #unlockOrientation()
+     */
     public void lockOrientationTo(Renderable target) {
         Objects.requireNonNull(target, "target");
         if (!renderables.contains(target)) {
@@ -137,7 +156,12 @@ public final class Camera {
     /** Selects the previous registered oriented visual without changing position tracking. */
     public void previousOrientationTarget() { cycleOrientationTarget(-1); }
 
-    /** Sets a free camera orientation and releases any orientation target. */
+    /**
+     * Sets a free camera orientation and releases any orientation target.
+     *
+     * @param orientation finite angle in radians relative to universe axes
+     * @throws IllegalArgumentException if the angle is nonfinite
+     */
     public void setOrientationRadians(double orientation) {
         if (!Double.isFinite(orientation)) {
             throw new IllegalArgumentException("Camera orientation must be finite");
@@ -147,7 +171,12 @@ public final class Camera {
         orientationOffset = 0;
     }
 
-    /** Sets the visible orientation while retaining the current orientation target when locked. */
+    /**
+     * Sets the visible orientation while retaining the current orientation target when locked.
+     *
+     * @param orientation finite angle in radians relative to universe axes
+     * @throws IllegalArgumentException if the angle is nonfinite
+     */
     public void setDisplayedOrientationRadians(double orientation) {
         if (!Double.isFinite(orientation)) {
             throw new IllegalArgumentException("Camera orientation must be finite");
@@ -161,14 +190,26 @@ public final class Camera {
         }
     }
 
-    /** Rotates a screen displacement into world axes using the current camera orientation and scale. */
+    /**
+     * Rotates a screen displacement into world axes using the current camera orientation and scale.
+     *
+     * @param screenDx horizontal displacement in pixels, positive to the right
+     * @param screenDy vertical displacement in pixels, positive down the screen
+     * @return displacement in world units, rotated into universe axes
+     */
     public Vec2 screenVectorToWorld(double screenDx, double screenDy) {
         double scale = worldScale.getPixelsPerWorldUnit();
         Vec2 direction = screenDirectionToWorld(screenDx, -screenDy);
         return new Vec2(direction.x / scale, direction.y / scale);
     }
 
-    /** Rotates a right/up screen-space direction into universe axes without applying zoom. */
+    /**
+     * Rotates a right/up screen-space direction into universe axes without applying zoom.
+     *
+     * @param screenDx horizontal displacement, positive to the right
+     * @param screenDyUp vertical component of the input direction, positive up the screen
+     * @return vector rotated into universe axes with its input magnitude preserved
+     */
     public Vec2 screenDirectionToWorld(double screenDx, double screenDyUp) {
         double angle = getOrientationRadians();
         double cosine = Math.cos(angle);
@@ -176,7 +217,16 @@ public final class Camera {
         return new Vec2(Math.fma(screenDx, cosine, -screenDyUp * sine), Math.fma(screenDx, sine, screenDyUp * cosine));
     }
 
-    /** Converts viewport pixels to a world position using the rotated camera view. */
+    /**
+     * Converts viewport pixels to a world position using the rotated camera view.
+     *
+     * @param screenX horizontal pixel coordinate measured from the viewport's left edge
+     * @param screenY vertical pixel coordinate measured from the viewport's top edge
+     * @param width width of the viewport in pixels
+     * @param height height of the viewport in pixels
+     * @return point in inertial world coordinates at the supplied viewport pixel
+     * @throws IllegalArgumentException if a coordinate or viewport dimension is nonfinite
+     */
     public Vec2 screenToWorld(double screenX, double screenY, double width, double height) {
         if (!Double.isFinite(screenX) || !Double.isFinite(screenY) || !Double.isFinite(width) || !Double.isFinite(height)) {
             throw new IllegalArgumentException("Screen coordinates and dimensions must be finite");
@@ -185,7 +235,13 @@ public final class Camera {
         return new Vec2(getX() + offset.x, getY() + offset.y);
     }
 
-    /** Moves in world units, entering free mode at the current tracking position. */
+    /**
+     * Moves in world units, entering free mode at the current tracking position.
+     *
+     * @param dx displacement along the universe x axis in world units
+     * @param dy displacement along the universe y axis in world units
+     * @throws IllegalArgumentException if the new camera position is nonfinite
+     */
     public void pan(double dx, double dy) {
         updateTracking();
         double nextX = x + dx;
@@ -198,7 +254,12 @@ public final class Camera {
         following = false;
     }
 
-    /** Follows a registered visual immediately without moving its physical body. */
+    /**
+     * Follows a registered visual immediately without moving its physical body.
+     *
+     * @param target registered visual whose position the camera should track
+     * @throws IllegalArgumentException if the visual is unregistered
+     */
     public void follow(Renderable target) {
         Objects.requireNonNull(target, "target");
         if (!renderables.contains(target)) {
@@ -237,6 +298,9 @@ public final class Camera {
      * Zooms around the viewport center by 1.2 per wheel notch. Negative rotation
      * zooms in; positive zooms out. Fractional rotation is preserved. Limits keep
      * scale between 1e-12 and 1000 pixels per world unit.
+     *
+     * @param wheelRotation signed finite wheel rotation, negative for zoom in and positive for zoom out
+     * @throws IllegalArgumentException if the wheel rotation is nonfinite
      */
     public void zoom(double wheelRotation) {
         if (!Double.isFinite(wheelRotation)) {

@@ -33,12 +33,16 @@ public final class OrbitOverlay implements UIComponent {
     private boolean visible = true;
     private boolean detailLimited;
 
-    /** Creates an overlay that reads the current immutable inspection observation. */
+    /**
+     * Creates an overlay that reads the current immutable inspection observation.
+     *
+     * @param source supplier of the current frozen inspection observation, which may be absent
+     */
     public OrbitOverlay(Supplier<EntitySnapshot> source) {
         this.source = Objects.requireNonNull(source, "source");
     }
 
-    /** Returns whether orbit rendering is enabled. */
+    /** {@return whether orbit rendering is enabled} */
     public boolean isVisible() {
         return visible;
     }

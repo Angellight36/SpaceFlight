@@ -48,7 +48,12 @@ public final class InspectionPanel extends Panel {
     private int viewportWidth = 800;
     private int viewportHeight = 600;
 
-    /** Registers the panel and its controls in paint and hit order. */
+    /**
+     * Registers the panel and its controls in paint and hit order.
+     *
+     * @param registry client UI registry that will own the inspection widgets
+     * @param inspection client-side selection and diagnostics model bound to the active publication
+     */
     public InspectionPanel(UIRegistry registry, EntityInspection inspection) {
         this.inspection = Objects.requireNonNull(inspection, "inspection");
         observed = new Dropdown<>(this::selectObserved, this::closeReference);

@@ -37,7 +37,12 @@ public final class CameraControls implements InteractiveUIComponent {
         this.camera = Objects.requireNonNull(camera, "camera");
     }
 
-    /** Enables Ctrl-drag capture for the upcoming pointer routing pass. */
+    /**
+     * Enables Ctrl-drag capture for the upcoming pointer routing pass.
+     *
+     * @param controlHeld whether Control is held and a camera rotation gesture may start
+     * @param shiftHeld whether Shift is held to snap the rotation gesture
+     */
     public void preparePointerRouting(boolean controlHeld, boolean shiftHeld) {
         rotationModifier = controlHeld;
         snapModifier = shiftHeld;
@@ -79,9 +84,9 @@ public final class CameraControls implements InteractiveUIComponent {
     /**
      * Applies keyboard controls and any wheel rotation left by pointer routing.
      *
-     * @param secondsPerStep engine step duration before simulation time scaling
-     * @param keyboard live held-key state for this step
-     * @param wheelRotation unclaimed wheel delta, with negative values zooming in
+     * @param secondsPerStep unscaled engine step duration in seconds, used for keyboard pan distance
+     * @param keyboard current key state sampled for camera movement and mode changes
+     * @param wheelRotation scroll rotation left unconsumed by screen-space input routing
      */
     public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation) {
         camera.zoom(wheelRotation);

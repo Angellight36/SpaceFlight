@@ -9,11 +9,20 @@ public final class OrbitControls {
     private final OrbitOverlay overlay;
     private boolean wasDown;
 
+    /**
+     * Binds the orbit toggle to a specific orbit overlay.
+     *
+     * @param overlay orbit overlay whose visibility is controlled
+     */
     public OrbitControls(OrbitOverlay overlay) {
         this.overlay = Objects.requireNonNull(overlay, "overlay");
     }
 
-    /** Applies the orbit visibility key without modifying the input state. */
+    /**
+     * Applies the orbit visibility key without modifying the input state.
+     *
+     * @param keyboard current keyboard state sampled for the display toggle
+     */
     public void update(KeyboardState keyboard) {
         boolean down = keyboard.isDown(KeyboardKey.O);
         if (down && !wasDown) {

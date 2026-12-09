@@ -33,7 +33,12 @@ public final class SaveLoadPanel extends Panel {
     private String confirmedFilename;
     private PendingOperation pending;
 
-    /** Registers the panel as a screen target ahead of the thrust fallback. */
+    /**
+     * Registers the panel as a screen target ahead of the thrust fallback.
+     *
+     * @param registry client UI registry that owns this panel and its child controls
+     * @param saves local save service that queues operations on the in-process server
+     */
     public SaveLoadPanel(UIRegistry registry, LocalSaves saves) {
         this.saves = Objects.requireNonNull(saves, "saves");
         directory.setText(saves.getDirectory().toString());

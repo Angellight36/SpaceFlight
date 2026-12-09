@@ -19,7 +19,11 @@ public final class ScrollableText extends Panel {
     private double scroll;
     private boolean dragging;
 
-    /** Replaces content while keeping the current scroll offset if it still fits. */
+    /**
+     * Replaces content while keeping the current scroll offset if it still fits.
+     *
+     * @param text replacement content displayed in the scrollable area
+     */
     public void setText(String text) {
         if (this.text.equals(text)) {
             return;
@@ -28,10 +32,10 @@ public final class ScrollableText extends Panel {
         columns = 0;
     }
 
-    /** Returns the complete text, including lines outside the viewport. */
+    /** {@return the complete text, including lines outside the viewport} */
     public String getText() { return text; }
 
-    /** Returns the current vertical scroll offset in pixels. */
+    /** {@return the current vertical scroll offset in pixels} */
     public double getScrollOffset() { return scroll; }
 
     /** Computes the largest pixel offset that keeps the end of the wrapped text visible. */

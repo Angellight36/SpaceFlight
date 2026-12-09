@@ -15,6 +15,14 @@ public final class NumericSelector extends Panel {
     private double value;
     private double delta;
 
+    /**
+     * Creates a bounded numeric control, with its initial value synchronized before input is accepted.
+     *
+     * @param min lower bound for the displayed value
+     * @param max upper bound for the displayed value
+     * @param value value to display, clamped to the configured bounds
+     * @param changed callback invoked after a user adjustment changes the bounded value
+     */
     public NumericSelector(double min, double max, double value, DoubleConsumer changed) {
         this.min = min;
         this.max = max;
@@ -22,7 +30,11 @@ public final class NumericSelector extends Panel {
         setValue(value);
     }
 
-    /** Synchronizes the displayed value without notifying the listener. */
+    /**
+     * Synchronizes the displayed value without notifying the listener.
+     *
+     * @param value value to display, clamped to the configured bounds
+     */
     public void setValue(double value) { this.value = Math.max(min, Math.min(max, value)); }
 
     @Override

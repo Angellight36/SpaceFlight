@@ -28,6 +28,10 @@ public final class ForceDiagnostics {
      * Uses matching final-preparation inputs when available, otherwise the published
      * state with no inferred recorded-force residual. Summation and pair ordering
      * match GravitySolver. There are at most 2(N-1) pair checks, not a system-wide solve.
+     *
+     * @param publication complete frozen entity publication containing the forces and possible reference bodies
+     * @param inspected observation that supplies the selected entity and reference frame
+     * @return reconstructed and recorded force contributions, with available acceleration projections
      */
     public static ForceBreakdownSnapshot calculate(List<EntitySnapshot> publication, EntitySnapshot inspected) {
         int observedIndex = find(publication, inspected.identity().id());

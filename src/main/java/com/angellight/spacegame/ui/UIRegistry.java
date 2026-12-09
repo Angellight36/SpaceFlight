@@ -28,7 +28,7 @@ public final class UIRegistry {
     /**
      * Appends a component to the draw order. Registering the same instance again keeps its place.
      *
-     * @param component component to register
+     * @param component UI instance to add once by identity
      */
     public void register(UIComponent component) {
         Objects.requireNonNull(component, "component");
@@ -37,7 +37,12 @@ public final class UIRegistry {
         }
     }
 
-    /** Draws a component above regular screen components and gives its screen hits priority. */
+    /**
+     * Draws a component above regular screen components and gives its screen hits priority.
+     *
+     * @param component component painted over normal screen UI and prioritized for eligible screen pointer hits
+     * @see #routeMouse(MouseInput)
+     */
     public void registerScreenOverlay(UIComponent component) {
         register(component);
         if (overlayIndexOf(component) < 0) {
@@ -49,7 +54,7 @@ public final class UIRegistry {
      * Removes a component and ends its hover and captures. A captured button stays
      * unowned until its next press, even if the component is registered again.
      *
-     * @param component instance to remove
+     * @param component UI instance to remove, including its pending hover and pointer captures
      */
     public void unregister(UIComponent component) {
         int index = indexOf(component);
@@ -103,7 +108,11 @@ public final class UIRegistry {
         }
     }
 
-    /** Cancels captures and queued actions, suppressing buttons held at cancellation until release. */
+    /**
+     * Cancels captures and queued actions, suppressing buttons held at cancellation until release.
+     *
+     * @param mouse live pointer input from which held-button press state is read
+     */
     public void cancelPointerInteractions(MouseInput mouse) {
         cancelledButtons.clear();
         cancelledButtons.addAll(mouse.getHeldButtons());

@@ -12,7 +12,11 @@ public final class SpacecraftDestroyedOverlay implements UIComponent {
     private static final Color BORDER = new Color(255, 105, 105);
     private boolean visible;
 
-    /** Controls whether the destruction notice is drawn in the screen overlay pass. */
+    /**
+     * Controls whether the destruction notice is drawn in the screen overlay pass.
+     *
+     * @param visible whether the destruction message should be painted
+     */
     public void setVisible(boolean visible) {
         this.visible = visible;
     }

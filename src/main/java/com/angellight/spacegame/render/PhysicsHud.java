@@ -30,11 +30,21 @@ public final class PhysicsHud implements UIComponent {
     private final Supplier<EntitySnapshot> source;
     private final DoubleSupplier requestedAcceleration;
 
+    /**
+     * Creates the physics display using published observation and time data.
+     *
+     * @param source supplier of the current frozen inspection observation, which may be absent
+     */
     public PhysicsHud(Supplier<EntitySnapshot> source) {
         this(source, null);
     }
 
-    /** Displays the client's time request alongside the server rate from the observation. */
+    /**
+     * Displays the client's time request alongside the server rate from the observation.
+     *
+     * @param source supplier of the current frozen inspection observation, which may be absent
+     * @param requestedAcceleration supplier of the client's requested simulation rate multiplier
+     */
     public PhysicsHud(Supplier<EntitySnapshot> source, DoubleSupplier requestedAcceleration) {
         this.source = Objects.requireNonNull(source, "source");
         this.requestedAcceleration = requestedAcceleration;

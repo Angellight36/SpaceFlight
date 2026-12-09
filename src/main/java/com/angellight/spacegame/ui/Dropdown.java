@@ -7,7 +7,11 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import com.angellight.engine.input.MouseButton;
 
-/** A screen-space choice list with a bounded, wheel-scrollable popup. */
+/**
+ * A screen-space choice list with a bounded, wheel-scrollable popup.
+ *
+ * @param <T> value type accepted by the selector and delivered to its selection listener
+ */
 public final class Dropdown<T> extends Panel {
     private static final int ROW_HEIGHT = 22;
     private final Consumer<T> changed;
@@ -22,13 +26,23 @@ public final class Dropdown<T> extends Panel {
     private int visibleRows;
     private double scroll;
 
-    /** Creates a dropdown whose callbacks run when a choice is committed or its popup opens. */
+    /**
+     * Creates a dropdown whose callbacks run when a choice is committed or its popup opens.
+     *
+     * @param changed callback notified when the user commits a choice
+     * @param opened callback notified when the popup opens
+     */
     public Dropdown(Consumer<T> changed, Runnable opened) {
         this.changed = Objects.requireNonNull(changed, "changed");
         this.opened = Objects.requireNonNull(opened, "opened");
     }
 
-    /** Refreshes available choices and selection without emitting an input event. */
+    /**
+     * Refreshes available choices and selection without emitting an input event.
+     *
+     * @param choices ordered source choices copied by the dropdown
+     * @param selected current choice, or {@code null} for the empty caption
+     */
     public void setChoices(List<T> choices, T selected) {
         this.choices = List.copyOf(choices);
         this.selected = selected;
@@ -38,12 +52,21 @@ public final class Dropdown<T> extends Panel {
         clampScroll();
     }
 
-    /** Sets the label shown when there is no selected item. */
+    /**
+     * Sets the label shown when there is no selected item.
+     *
+     * @param caption text displayed on the control
+     */
     public void setEmptyCaption(String caption) {
         emptyCaption = Objects.requireNonNull(caption, "caption");
     }
 
-    /** Fits the popup below the panel's controls within the viewport. */
+    /**
+     * Fits the popup below the panel's controls within the viewport.
+     *
+     * @param top proposed popup top edge in viewport pixels
+     * @param viewportHeight viewport height in pixels used to cap visible rows
+     */
     public void layoutPopup(double top, int viewportHeight) {
         popupY = top;
         visibleRows = Math.max(0, Math.min(10, (int) ((viewportHeight - top - 8) / ROW_HEIGHT)));

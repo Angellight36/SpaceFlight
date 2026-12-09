@@ -20,7 +20,15 @@ public class Button implements InteractiveUIComponent {
 
     private Color activeColor = Color.DARK_GRAY;
 
-    /** Creates a rectangular target in screen pixels or world coordinates according to screenSpace. */
+    /**
+     * Creates a rectangular target in screen pixels or world coordinates according to screenSpace.
+     *
+     * @param x left edge of the element in its configured coordinate space
+     * @param y top edge of the element in screen coordinates, or y origin in world coordinates
+     * @param width horizontal size in the element's coordinate units
+     * @param height vertical size in the element's coordinate units
+     * @param screenSpace whether bounds use viewport pixels and screen hit testing instead of world coordinates
+     */
     public Button(double x, double y, double width, double height, boolean screenSpace) {
         this.x = x;
         this.y = y;
@@ -40,12 +48,12 @@ public class Button implements InteractiveUIComponent {
     public void beginInputTick() {
         previouslyActive = active;
     }
-    /** Returns the current pressed state. */
+    /** {@return the current pressed state} */
     public boolean buttonIsActive() {
         return active;
     }
 
-    /** Returns the state captured at the start of the current input tick. */
+    /** {@return the state captured at the start of the current input tick} */
     public boolean buttonWasActive() {
         return previouslyActive;
     }
@@ -74,19 +82,34 @@ public class Button implements InteractiveUIComponent {
         active = false;
     }
 
-    /** Sets the colors used for inactive and pressed states. */
+    /**
+     * Sets the colors used for inactive and pressed states.
+     *
+     * @param inactiveColor fill color while the button is not pressed
+     * @param activeColor fill color while a pointer press is active
+     */
     public void setColors(Color inactiveColor, Color activeColor) {
         this.inactiveColor = inactiveColor;
         this.activeColor = activeColor;
     }
 
-    /** Moves the button in its configured screen or world coordinate space. */
+    /**
+     * Moves the button in its configured screen or world coordinate space.
+     *
+     * @param x left edge of the element in its configured coordinate space
+     * @param y top edge of the element in screen coordinates, or y origin in world coordinates
+     */
     public void setPosition(double x, double y) {
         this.x = x;
         this.y = y;
     }
 
-    /** Sets the rectangle dimensions in the button's configured coordinate space. */
+    /**
+     * Sets the rectangle dimensions in the button's configured coordinate space.
+     *
+     * @param width horizontal size in the element's coordinate units
+     * @param height vertical size in the element's coordinate units
+     */
     public void setSize(double width, double height) {
         this.width = width;
         this.height = height;

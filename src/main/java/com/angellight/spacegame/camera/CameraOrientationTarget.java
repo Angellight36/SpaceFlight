@@ -2,7 +2,7 @@ package com.angellight.spacegame.camera;
 
 /** Supplies a live inertial orientation that the client camera may independently track. */
 public interface CameraOrientationTarget {
-    /** Returns the target's universe-aligned orientation in radians. */
+    /** {@return the target's universe-aligned orientation in radians} */
     double getCameraOrientationRadians();
 
 }

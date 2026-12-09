@@ -24,6 +24,13 @@ public final class GeometryRenderable implements Renderable, CameraOrientationTa
     private Color color;
     private double radius;
 
+    /**
+     * Creates a movable visual backed by a read-only position, current heading and frozen shape data.
+     *
+     * @param position live read-only world position used by the visual bounds
+     * @param heading live orientation the visual reads in universe axes
+     * @param visual immutable shape, paint parameters and thruster effects for the visual
+     */
     public GeometryRenderable(PositionView position, Angle2D heading, VisualSnapshot visual) {
         bounds = new RenderBounds(Objects.requireNonNull(position, "position"), 0, 0, 0, 0);
         this.heading = Objects.requireNonNull(heading, "heading");
@@ -33,7 +40,11 @@ public final class GeometryRenderable implements Renderable, CameraOrientationTa
     @Override
     public double getCameraOrientationRadians() { return heading.getTheta(); }
 
-    /** Replaces the visual observation while keeping the existing camera target and position. */
+    /**
+     * Replaces the visual observation while keeping the existing camera target and position.
+     *
+     * @param replacement updated render data to use for the same presented entity
+     */
     public void update(VisualSnapshot replacement) {
         Objects.requireNonNull(replacement, "visual");
         if (visual == null || !visual.geometry().equals(replacement.geometry()) || !visual.centerOfMass().equals(replacement.centerOfMass())) {
@@ -50,11 +61,23 @@ public final class GeometryRenderable implements Renderable, CameraOrientationTa
         visual = replacement;
     }
 
+    /**
+     * Indicates which draw pass should paint the visual.
+     *
+     * @return {@code true} if the visual belongs in the foreground pass
+     */
     public boolean isForeground() { return visual.foreground(); }
 
     @Override public Bounds getRenderBounds() { return bounds; }
 
-    /** Draws using double camera-relative coordinates and screen-sized distant markers. */
+    /**
+     * Draws using double camera-relative coordinates and screen-sized distant markers.
+     *
+     * @param graphics graphics context already transformed into camera-relative world coordinates
+     * @param cameraX x position of the camera center in world coordinates
+     * @param cameraY y position of the camera center in world coordinates
+     * @param scale zoom scale used to size the minimum-pixel marker and local effects
+     */
     public void draw(Graphics2D graphics, double cameraX, double cameraY, WorldScale scale) {
         double x = bounds.getPositionView().getXDouble() - cameraX;
         double y = bounds.getPositionView().getYDouble() - cameraY;

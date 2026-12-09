@@ -19,7 +19,14 @@ import com.angellight.spacegame.navigation.VelocityRepresentation;
 /** Selects observations from immutable publications, independently of player input, live bodies and the camera. Use on the EDT. */
 public final class EntityInspection implements Supplier<EntitySnapshot> {
     /** Automatic chooses the observed body's nearest other celestial surface; universe follows no body. */
-    public enum ReferenceMode { AUTOMATIC, UNIVERSE, BODY }
+    public enum ReferenceMode {
+        /** Resolves the nearest celestial reference as the publication changes. */
+        AUTOMATIC,
+        /** Uses the stationary universe frame. */
+        UNIVERSE,
+        /** Uses one explicitly selected entity as the reference. */
+        BODY
+    }
 
     private final Supplier<List<EntitySnapshot>> source;
     private long defaultObserved;
@@ -32,7 +39,12 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
     private EntitySnapshot current;
     private boolean dirty = true;
 
-    /** Creates an inspection view backed by publications, initially selecting the supplied entity ID. */
+    /**
+     * Creates an inspection view backed by publications, initially selecting the supplied entity ID.
+     *
+     * @param source supplier of the latest immutable publication consumed by the client
+     * @param defaultObserved initial identity to observe when it appears in the publication
+     */
     public EntityInspection(Supplier<List<EntitySnapshot>> source, EntityIdentity defaultObserved) {
         this(source, defaultObserved, new ForceDiagnosticsCache());
     }
@@ -49,7 +61,11 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         refresh();
     }
 
-    /** Selects the new world's local ship and drops observations from the previous world. */
+    /**
+     * Selects the new world's local ship and drops observations from the previous world.
+     *
+     * @param localShip replacement default identity to observe after a state or assignment change
+     */
     public void resetSelection(EntityIdentity localShip) {
         defaultObserved = localShip.id();
         observed = defaultObserved;
@@ -108,58 +124,85 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         return current;
     }
 
-    /** Returns the immutable entity list from the most recently refreshed publication. */
+    /** {@return the immutable entity list from the most recently refreshed publication} */
     public List<EntitySnapshot> getEntities() {
         refresh();
         return entities;
     }
 
-    /** Detailed force data has its own update stamp and may be older than the current HUD due to its independent refresh rate. */
+    /**
+     * Detailed force data has its own update stamp and may be older than the current HUD due to its independent refresh rate.
+     *
+     * @return cached force breakdown, or an empty optional when disabled or no body is selected
+     */
     public Optional<ForceBreakdownSnapshot> getForceBreakdown() {
         refresh();
         return diagnostics.get(entities, current);
     }
 
-    /** Enables or disables on-demand detailed force reconstruction. */
+    /**
+     * Enables or disables on-demand detailed force reconstruction.
+     *
+     * @param enabled whether to reconstruct detailed forces for the observed body
+     */
     public void setDetailedForcesEnabled(boolean enabled) { diagnostics.setEnabled(enabled); }
-    /** Returns whether detailed force reconstruction is enabled. */
+    /** {@return whether detailed force reconstruction is enabled} */
     public boolean isDetailedForcesEnabled() { return diagnostics.isEnabled(); }
-    /** Sets the maximum force-diagnostic refresh frequency in hertz. */
+    /**
+     * Sets the maximum force-diagnostic refresh frequency in hertz.
+     *
+     * @param hz wall-clock refresh frequency from 0.1 to 60 Hz, inclusive
+     * @throws IllegalArgumentException if the frequency is outside the finite range from 0.1 to 60 Hz
+     */
     public void setDiagnosticRefreshHz(double hz) { diagnostics.setRefreshHz(hz); }
-    /** Returns the configured force-diagnostic refresh frequency in hertz. */
+    /** {@return the configured force-diagnostic refresh frequency in hertz} */
     public double getDiagnosticRefreshHz() { return diagnostics.getRefreshHz(); }
-    /** Returns the number of detailed force calculations completed by the cache. */
+    /** {@return the number of detailed force calculations completed by the cache} */
     public long getDiagnosticCalculationCount() { return diagnostics.getCalculations(); }
-    /** Returns the duration of the last detailed force calculation in nanoseconds. */
+    /** {@return the duration of the last detailed force calculation in nanoseconds} */
     public long getLastDiagnosticNanos() { return diagnostics.getLastCalculationNanos(); }
 
-    /** Returns the persistent identity selected for observation. */
+    /** {@return the persistent identity selected for observation} */
     public long getObservedId() {
         refresh();
         return observed;
     }
 
-    /** Returns how the reference body is selected for inspection. */
+    /** {@return how the reference body is selected for inspection} */
     public ReferenceMode getReferenceMode() {
         refresh();
         return mode;
     }
 
-    /** The explicit body choice, distinct from the automatically resolved reference in InspectionSnapshot. */
+    /**
+     * The explicit body choice, distinct from the automatically resolved reference in InspectionSnapshot.
+     *
+     * @return selected explicit reference identity, or an empty optional in automatic or universe mode
+     */
     public Optional<EntityIdentity> getReferenceBody() {
         refresh();
         EntitySnapshot body = mode == ReferenceMode.BODY ? find(reference) : null;
         return body == null ? Optional.empty() : Optional.of(body.identity());
     }
 
-    /** Selects an entity from the current publication; rejects identities that are absent. */
+    /**
+     * Selects an entity from the current publication; rejects identities that are absent.
+     *
+     * @param identity persistent ID of the entity to observe in the current publication
+     * @throws IllegalArgumentException if the entity is absent from the current publication
+     */
     public void observe(long identity) {
         requireBody(identity);
         observed = identity;
         dirty = true;
     }
 
-    /** Selects a specific current entity as the reference for subsequent observations. */
+    /**
+     * Selects a specific current entity as the reference for subsequent observations.
+     *
+     * @param identity persistent ID of the entity to use as the reference in the current publication
+     * @throws IllegalArgumentException if the entity is absent from the current publication
+     */
     public void relativeTo(long identity) {
         requireBody(identity);
         reference = identity;
@@ -179,15 +222,23 @@ public final class EntityInspection implements Supplier<EntitySnapshot> {
         dirty = true;
     }
 
-    /** Selects display axes only; this does not change a body's authoritative reference frame. */
+    /**
+     * Selects display axes only; this does not change a body's authoritative reference frame.
+     *
+     * @param representation display coordinate convention for velocity and navigation measurements
+     */
     public void setVelocityRepresentation(VelocityRepresentation representation) {
         velocityRepresentation = Objects.requireNonNull(representation, "representation");
     }
 
-    /** Returns the coordinate axes chosen for velocity display. */
+    /** {@return the coordinate axes chosen for velocity display} */
     public VelocityRepresentation getVelocityRepresentation() { return velocityRepresentation; }
 
-    /** Calculates navigation instrumentation from the current immutable publication. */
+    /**
+     * Calculates navigation instrumentation from the current immutable publication.
+     *
+     * @return measurements for the current observation, or an empty optional if there is none
+     */
     public Optional<NavigationReadout> getNavigationReadout() {
         refresh();
         if (current == null) {

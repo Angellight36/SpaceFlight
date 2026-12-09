@@ -22,11 +22,20 @@ public final class SnapshotPresentation {
     private final RenderableRegistry registry;
     private final Map<Long, Visual> visuals = new HashMap<>();
 
+    /**
+     * Creates a presentation that will register snapshot-owned visuals in the supplied registry.
+     *
+     * @param registry client render registry receiving the presented visuals
+     */
     public SnapshotPresentation(RenderableRegistry registry) {
         this.registry = Objects.requireNonNull(registry, "registry");
     }
 
-    /** Reconciles a publication while keeping each existing compatible visual and its position view. */
+    /**
+     * Reconciles a publication while keeping each existing compatible visual and its position view.
+     *
+     * @param snapshots complete immutable publication to present, keyed internally by persistent entity identity
+     */
     public void apply(List<EntitySnapshot> snapshots) {
         Set<Long> present = new HashSet<>();
         for (EntitySnapshot entity : snapshots) {
@@ -57,7 +66,12 @@ public final class SnapshotPresentation {
         }
     }
 
-    /** Returns the current visual for a persistent entity ID, or null when absent. */
+    /**
+     * Returns the current visual for a persistent entity ID, or null when absent.
+     *
+     * @param entityId persistent entity identity from the latest publication
+     * @return the current visual for a persistent entity ID, or null when absent
+     */
     public Renderable find(long entityId) {
         Visual visual = visuals.get(entityId);
         return visual == null ? null : visual.renderable();

@@ -18,17 +18,33 @@ public final class RenderableRegistry implements Iterable<Renderable> {
     private boolean followTargetDirty = true;
     private Renderable cachedFollowTarget;
 
-    /** Checks membership by identity without changing follow selection. */
+    /**
+     * Checks membership by identity without changing follow selection.
+     *
+     * @param renderable client visual identified by its object instance
+     * @return {@code true} if that visual instance is registered
+     */
     public boolean contains(Renderable renderable) {
         return followFlags.containsKey(renderable);
     }
 
-    /** Registers a visual without selecting it for camera following. */
+    /**
+     * Registers a visual without selecting it for camera following.
+     *
+     * @param renderable client visual identified by its object instance
+     * @return {@code true} if this call registered a new instance
+     */
     public boolean add(Renderable renderable) {
         return add(renderable, false);
     }
 
-    /** Registers a visual and its initial follow flag; duplicate registration leaves it unchanged. */
+    /**
+     * Registers a visual and its initial follow flag; duplicate registration leaves it unchanged.
+     *
+     * @param renderable client visual identified by its object instance
+     * @param followTarget whether to mark the visual as eligible for the registry's default follow selection
+     * @return {@code true} if this call registered a new instance
+     */
     public boolean add(Renderable renderable, boolean followTarget) {
         if (!renderables.add(renderable)) {
             return false;
@@ -38,7 +54,12 @@ public final class RenderableRegistry implements Iterable<Renderable> {
         return true;
     }
 
-    /** Removes a visual and its follow flag, invalidating any cached selection. */
+    /**
+     * Removes a visual and its follow flag, invalidating any cached selection.
+     *
+     * @param renderable client visual identified by its object instance
+     * @return {@code true} if a registered instance was removed
+     */
     public boolean remove(Renderable renderable) {
         if (!renderables.remove(renderable)) {
             return false;
@@ -48,7 +69,12 @@ public final class RenderableRegistry implements Iterable<Renderable> {
         return true;
     }
 
-    /** Changes a registered visual's follow flag; registration order breaks ties. */
+    /**
+     * Changes a registered visual's follow flag; registration order breaks ties.
+     *
+     * @param renderable client visual identified by its object instance
+     * @param followTarget whether to mark the visual as eligible for the registry's default follow selection
+     */
     public void setFollowTarget(Renderable renderable, boolean followTarget) {
         Boolean previous = followFlags.get(renderable);
         if (previous == null) {
@@ -61,7 +87,7 @@ public final class RenderableRegistry implements Iterable<Renderable> {
         followTargetDirty = true;
     }
 
-    /** Returns the first marked visual, or null; rescans only after membership or flags change. */
+    /** {@return the first marked visual, or null; rescans only after membership or flags change} */
     public Renderable getFollowTarget() {
         if (followTargetDirty) {
             cachedFollowTarget = null;

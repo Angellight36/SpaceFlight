@@ -21,6 +21,11 @@ public final class PlanetTextureRenderer {
     /**
      * Draws stable local-coordinate patches clipped to the true circular visual.
      * A finite viewport clip determines which procedural cells are visited.
+     *
+     * @param graphics graphics context already transformed into camera-relative world coordinates
+     * @param body celestial visual providing the surface radius, orientation and deterministic appearance
+     * @param centerX x coordinate of the disk center in camera-relative world coordinates
+     * @param centerY y coordinate of the disk center in camera-relative world coordinates
      */
     public static void draw(Graphics2D graphics, BodyRenderable body, double centerX, double centerY) {
         AffineTransform transform = graphics.getTransform();

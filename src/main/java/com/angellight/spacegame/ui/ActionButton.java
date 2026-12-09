@@ -17,7 +17,17 @@ public class ActionButton extends Button {
     private boolean visible = true;
     private boolean pendingPress;
 
-    /** Creates a captioned action in screen pixels or world units according to {@code screenSpace}. */
+    /**
+     * Creates a captioned action in screen pixels or world units according to {@code screenSpace}.
+     *
+     * @param x left edge of the element in its configured coordinate space
+     * @param y top edge of the element in screen coordinates, or y origin in world coordinates
+     * @param width horizontal size in the element's coordinate units
+     * @param height vertical size in the element's coordinate units
+     * @param screenSpace whether bounds use viewport pixels and screen hit testing instead of world coordinates
+     * @param caption text displayed on the control
+     * @param action callback invoked after input routing for an active button press
+     */
     public ActionButton(double x, double y, double width, double height, boolean screenSpace, String caption, Runnable action) {
         super(x, y, width, height, screenSpace);
         this.screenSpace = screenSpace;
@@ -27,12 +37,20 @@ public class ActionButton extends Button {
         setSize(width, height);
     }
 
-    /** Changes the caption without changing the hit area. */
+    /**
+     * Changes the caption without changing the hit area.
+     *
+     * @param caption text displayed on the control
+     */
     public void setCaption(String caption) {
         this.caption = Objects.requireNonNull(caption, "caption");
     }
 
-    /** Hidden buttons are omitted from rendering and hit testing. */
+    /**
+     * Hidden buttons are omitted from rendering and hit testing.
+     *
+     * @param visible whether the button is painted and available for pointer input
+     */
     public void setVisible(boolean visible) {
         this.visible = visible;
     }

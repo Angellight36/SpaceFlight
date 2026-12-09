@@ -25,6 +25,13 @@ public final class Frame implements RenderFrameSupplier, RenderFrame {
     private final RenderDispatch renderDispatch = new RenderDispatch();
     private final UIRegistry uiElements;
 
+    /**
+     * Composes the world renderer, camera and UI into the Engine's frame supplier.
+     *
+     * @param renderables live registry of world visuals to draw
+     * @param uiElements client UI registry supplying world and screen overlay components
+     * @param camera camera supplying the current center, scale and orientation
+     */
     public Frame(RenderableRegistry renderables, UIRegistry uiElements, Camera camera) {
         this.renderables = renderables;
         this.camera = camera;

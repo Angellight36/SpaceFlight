@@ -26,6 +26,11 @@ public final class ContactOverlay implements UIComponent {
     private final Supplier<EntitySnapshot> source;
     private boolean visible;
 
+    /**
+     * Draws contact diagnostics for whichever immutable observation the supplier provides.
+     *
+     * @param source supplier of the current frozen inspection observation, which may be absent
+     */
     public ContactOverlay(Supplier<EntitySnapshot> source) {
         this.source = Objects.requireNonNull(source, "source");
     }

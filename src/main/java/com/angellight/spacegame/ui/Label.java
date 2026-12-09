@@ -11,7 +11,16 @@ public final class Label {
 
     private Label() { }
 
-    /** Draws one line with padding and vertical alignment inside the given rectangle. */
+    /**
+     * Draws one line with padding and vertical alignment inside the given rectangle.
+     *
+     * @param graphics screen graphics context for painting the label
+     * @param text label text to fit and draw in the rectangle
+     * @param x left edge of the text rectangle in viewport pixels
+     * @param y top edge of the text rectangle in viewport pixels
+     * @param width horizontal clipping extent in viewport pixels
+     * @param height vertical clipping extent in viewport pixels
+     */
     public static void drawIn(Graphics2D graphics, String text, double x, double y, double width, double height) {
         if (width <= 0 || height <= 0) {
             return;

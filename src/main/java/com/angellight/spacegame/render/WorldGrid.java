@@ -17,12 +17,16 @@ public final class WorldGrid implements UIComponent {
     private static final Color MAJOR_COLOR = new Color(210, 220, 235, 90);
     private boolean visible = true;
 
-    /** Returns whether the world-anchored grid is currently displayed. */
+    /** {@return whether the world-anchored grid is currently displayed} */
     public boolean isVisible() {
         return visible;
     }
 
-    /** Enables or disables grid rendering. */
+    /**
+     * Enables or disables grid rendering.
+     *
+     * @param visible whether the grid should be drawn in the next world pass
+     */
     public void setVisible(boolean visible) {
         this.visible = visible;
     }

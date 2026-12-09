@@ -11,7 +11,9 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
 
 /** Clips exact focus-form conics before adaptive tessellation, producing bounded double geometry in the supplied axes. */
 public final class OrbitGeometry {
+    /** Target screen-space error in pixels for adaptive orbit tessellation. */
     public static final double MAX_ERROR_PIXELS = 0.25;
+    /** Maximum number of emitted line segments in one geometry build. */
     public static final int MAX_SEGMENTS = 4096;
     private static final double TURN = 2 * Math.PI;
     private static final int MAX_DEPTH = 48;
@@ -19,18 +21,42 @@ public final class OrbitGeometry {
     private OrbitGeometry() {
     }
 
-    /** A line segment in the supplied coordinate system, never a live simulation vector. */
+    /**
+     * A line segment in the supplied coordinate system, never a live simulation vector.
+     *
+     * @param start segment's first point in the view bounds' coordinate system
+     * @param end segment's second point in the same coordinate system
+     */
     public record Segment(SnapshotVector start, SnapshotVector end) {
     }
 
-    /** Limited means the finite work/precision budget prevented a complete, error-bounded representation. */
+    /**
+     * Limited means the finite work/precision budget prevented a complete, error-bounded representation.
+     *
+     * @param segments immutable sequence of clipped trajectory segments
+     * @param limited whether the geometry builder reached its tessellation budget
+     */
     public record Geometry(List<Segment> segments, boolean limited) {
+        /**
+         * Freezes the generated segment list for rendering.
+         *
+         * @param segments immutable sequence of clipped trajectory segments
+         * @param limited whether the geometry builder reached its tessellation budget
+         */
         public Geometry {
             segments = List.copyOf(segments);
         }
     }
 
-    /** Bounds, focus and prediction vectors must share axes; scale is pixels per unit after the final rendering transform. */
+    /**
+     * Bounds, focus and prediction vectors must share axes; scale is pixels per unit after the final rendering transform.
+     *
+     * @param orbit immutable instantaneous prediction supplying the conic or inertial trajectory
+     * @param focus position of the reference focus in the same axes as the view bounds
+     * @param bounds visible rectangle in the coordinate system used to generate segments
+     * @param pixelsPerUnit positive scale from prediction coordinates to viewport pixels
+     * @return visible line segments and whether the geometry budget limited the result
+     */
     public static Geometry build(OrbitPrediction orbit, SnapshotVector focus, Rectangle2D bounds, double pixelsPerUnit) {
         Builder builder = new Builder(orbit, focus, bounds, pixelsPerUnit);
         if (!focus.isFinite() || bounds.isEmpty() || !Double.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0) {

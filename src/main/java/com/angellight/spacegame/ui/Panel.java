@@ -8,18 +8,25 @@ import java.awt.geom.Rectangle2D;
 public class Panel implements InteractiveUIComponent {
     private final Rectangle2D.Double bounds = new Rectangle2D.Double();
 
-    /** Sets the visible and interactive rectangle in viewport pixels. */
+    /**
+     * Sets the visible and interactive rectangle in viewport pixels.
+     *
+     * @param x left edge of the element in its configured coordinate space
+     * @param y top edge of the element in screen coordinates, or y origin in world coordinates
+     * @param width horizontal size in the element's coordinate units
+     * @param height vertical size in the element's coordinate units
+     */
     public final void setBounds(double x, double y, double width, double height) {
         bounds.setRect(x, y, Math.max(0, width), Math.max(0, height));
     }
 
-    /** Returns the panel's left edge in viewport pixels. */
+    /** {@return the panel's left edge in viewport pixels} */
     protected final double x() { return bounds.x; }
-    /** Returns the panel's top edge in viewport pixels. */
+    /** {@return the panel's top edge in viewport pixels} */
     protected final double y() { return bounds.y; }
-    /** Returns the panel's width in viewport pixels. */
+    /** {@return the panel's width in viewport pixels} */
     protected final double width() { return bounds.width; }
-    /** Returns the panel's height in viewport pixels. */
+    /** {@return the panel's height in viewport pixels} */
     protected final double height() { return bounds.height; }
 
     /** Tests whether a screen position is inside the panel's interactive background. */
@@ -34,7 +41,16 @@ public class Panel implements InteractiveUIComponent {
         paintBox(graphics, x(), y(), width(), height(), new Color(14, 18, 27));
     }
 
-    /** Paints the standard panel background and border. */
+    /**
+     * Paints the standard panel background and border.
+     *
+     * @param graphics screen graphics context where the filled box will be painted
+     * @param x box left edge in viewport pixels
+     * @param y box top edge in viewport pixels
+     * @param width box width in viewport pixels
+     * @param height box height in viewport pixels
+     * @param color box fill color
+     */
     protected static void paintBox(Graphics2D graphics, double x, double y, double width, double height, Color color) {
         if (width <= 0 || height <= 0) {
             return;

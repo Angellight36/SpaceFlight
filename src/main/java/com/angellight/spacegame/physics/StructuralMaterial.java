@@ -19,6 +19,28 @@ package com.angellight.spacegame.physics;
  * @param effectiveContactAreaSquareMeters effective impact area in m²
  */
 public record StructuralMaterial(double densityKilogramsPerCubicMeter, double yieldStrengthPascals, double ultimateStrengthPascals, double instantaneousDamageResistance, double sustainedDamageResistance, double minStressToCountTowardsAccumulation, double accumulatedStressCapacityPascals, double accumulatedStressDamageResistance, double stressAccumulationWindowSeconds, double estimatedImpactDurationSeconds, double effectiveContactAreaSquareMeters) {
+    /**
+     * Creates a material with SI strengths, damage resistances and contact estimates.
+     *
+     * @param densityKilogramsPerCubicMeter material density in kg/m³, independent of the current body's mass
+     * @param yieldStrengthPascals full-integrity stress threshold for overload damage in pascals
+     * @param ultimateStrengthPascals full-integrity stress causing catastrophic failure, at least the yield
+     *     strength
+     * @param instantaneousDamageResistance stress in pascals above yield required to remove one raw point on an
+     *     impact
+     * @param sustainedDamageResistance amount of overload exposure in Pa·s required to remove one raw point
+     * @param minStressToCountTowardsAccumulation minimum impact stress or continuous excursion amplitude added to
+     *     fatigue exposure, in pascals
+     * @param accumulatedStressCapacityPascals rolling stress exposure in pascals permitted before fatigue causes
+     *     damage
+     * @param accumulatedStressDamageResistance excess rolling exposure in pascals required to remove one raw point
+     * @param stressAccumulationWindowSeconds time in simulated seconds for which stress contributes to fatigue
+     * @param estimatedImpactDurationSeconds hypothetical deformation time in seconds used to estimate average
+     *     impact force
+     * @param effectiveContactAreaSquareMeters assumed impact patch in m² used to estimate stress
+     * @throws IllegalArgumentException if a value is nonfinite, violates its sign constraint, or places ultimate
+     *     strength below yield
+     */
     public StructuralMaterial {
         requirePositiveFinite(densityKilogramsPerCubicMeter, "Density");
         requirePositiveFinite(yieldStrengthPascals, "Yield strength");

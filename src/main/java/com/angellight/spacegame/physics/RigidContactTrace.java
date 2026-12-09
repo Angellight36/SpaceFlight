@@ -28,12 +28,25 @@ public final class RigidContactTrace implements AutoCloseable {
         writer.flush();
     }
 
-    /** Opens a new CSV file and refuses to overwrite an earlier diagnostic trace. */
+    /**
+     * Opens a new CSV file and refuses to overwrite an earlier diagnostic trace.
+     *
+     * @param path path for the new CSV diagnostic trace
+     * @return open diagnostic writer owned by the caller
+     * @throws IOException if the output file already exists or the trace cannot be created or initialized
+     */
     public static RigidContactTrace open(Path path) throws IOException {
         return open(path, false);
     }
 
-    /** Opens a new CSV file and optionally samples contact and integration state at every physics subdivision. */
+    /**
+     * Opens a new CSV file and optionally samples contact and integration state at every physics subdivision.
+     *
+     * @param path path for the new CSV diagnostic trace
+     * @param sampleEverySubdivision whether to include subdivision samples in addition to diagnostic events
+     * @return open diagnostic writer owned by the caller
+     * @throws IOException if the output file already exists or the trace cannot be created or initialized
+     */
     public static RigidContactTrace open(Path path, boolean sampleEverySubdivision) throws IOException {
         if (path == null) {
             throw new NullPointerException("path");
@@ -43,7 +56,7 @@ public final class RigidContactTrace implements AutoCloseable {
 
     boolean sampleEverySubdivision() { return sampleEverySubdivision; }
 
-    /** Returns an I/O failure that disabled collection, or {@code null} if the trace is healthy. */
+    /** {@return an I/O failure that disabled collection, or {@code null} if the trace is healthy} */
     public String failureMessage() {
         return failure == null ? null : failure.getMessage();
     }

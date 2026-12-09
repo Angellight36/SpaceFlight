@@ -13,7 +13,18 @@ public final class RigidCollisionResponse {
     private static final double FRICTION_CAPTURE_SPEED = 0.05;
     private static final double IMPACT_SOLVE_TOLERANCE = 1e-10;
 
-    /** Result of checking a contact; impulse magnitude is measured in newton seconds. */
+    /**
+     * Result of checking a contact; impulse magnitude is measured in newton seconds.
+     *
+     * @param applied whether the response applied a positive normal impulse
+     * @param impulseMagnitude resolved normal impulse magnitude in N·s
+     * @param tangentialImpulseMagnitude resolved friction impulse magnitude in N·s
+     * @param normalSpeedBefore signed relative speed along the normal before the response, in m/s
+     * @param tangentialSpeedBefore signed relative speed along the tangent before the response, in m/s
+     * @param normalSpeedAfter signed relative speed along the normal after applying the batch, in m/s
+     * @param normalEffectiveMassKilograms effective contact mass along the normal in kg, including rotational
+     *     inertia
+     */
     public record Result(boolean applied, double impulseMagnitude, double tangentialImpulseMagnitude, double normalSpeedBefore, double tangentialSpeedBefore, double normalSpeedAfter, double normalEffectiveMassKilograms) { }
 
     /**
@@ -25,6 +36,9 @@ public final class RigidCollisionResponse {
      * parent-frame impulse. This prevents a parent's instantaneous frame change from becoming
      * an unintended velocity impulse on its children.</p>
      *
+     * @param registry physics registry containing the bodies taking part in the response
+     * @param contact contact whose impulse should be solved and applied
+     * @return result containing the contact speeds and both resolved impulse magnitudes
      * @throws IllegalArgumentException if either contact body is not registered or the contact
      *         data is non-finite
      */
@@ -37,6 +51,13 @@ public final class RigidCollisionResponse {
      * Resolves contacts with coincident impact times as one restitution batch. Coupled normal
      * constraints use projected Gauss-Seidel so one pair's impulse does not cause restitution to
      * be repeatedly applied to an adjacent contact at the same instant.
+     *
+     * @param registry physics registry containing the bodies taking part in the response
+     * @param contacts contacts at the same event time, in the result order expected by the caller
+     * @return one result per input contact in the same order, including contacts with zero applied impulse
+     * @throws IllegalArgumentException if a pair is invalid, its body or collider is absent, or its contact
+     *     geometry is invalid
+     * @throws IllegalStateException if the coupled impact friction constraints do not converge
      */
     public List<Result> resolveBatch(PhysicsRegistry registry, List<RigidCollisionDetector.Contact> contacts) {
         Objects.requireNonNull(registry, "registry");

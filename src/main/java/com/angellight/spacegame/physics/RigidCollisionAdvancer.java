@@ -24,35 +24,80 @@ public final class RigidCollisionAdvancer {
     private RigidContactTrace trace;
     private RigidContactTrace.Context diagnosticContext;
 
-    /** Impact events applied while one prepared interval was fully advanced. */
+    /**
+     * Impact events applied while one prepared interval was fully advanced.
+     *
+     * @param impactsApplied number of contact responses that applied an impact impulse in the interval
+     */
     public record AdvanceResult(int impactsApplied) { }
 
     /** Receives safe event boundaries after temporary contact forces have been restored. */
     public interface StructuralEventHandler {
-        /** Limits one proposed solver segment to the earliest predicted continuous structural failure. */
+        /**
+         * Limits one proposed solver segment to the earliest predicted continuous structural failure.
+         *
+         * @param elapsedOffsetSeconds simulated seconds already advanced within this caller-sized interval
+         * @param proposedSeconds duration of the proposed segment in simulated seconds
+         * @param contactLoads solved persistent-contact load magnitudes for the segment
+         * @return permitted duration in seconds, at most the proposed duration
+         */
         double limitSegmentSeconds(double elapsedOffsetSeconds, double proposedSeconds, List<StructuralLoad> contactLoads);
-        /** Applies damage and consequences after a completed segment and any impact at its end. */
+        /**
+         * Applies damage and consequences after a completed segment and any impact at its end.
+         *
+         * @param startOffsetSeconds completed segment start in simulated seconds from the caller interval start
+         * @param endOffsetSeconds completed segment end in simulated seconds from the caller interval start
+         * @param contactLoads solved persistent-contact load magnitudes for the segment
+         * @param impacts resolved impulses at the boundary, empty when no impact occurred there
+         */
         void completeEvent(double startOffsetSeconds, double endOffsetSeconds, List<StructuralLoad> contactLoads, List<MechanicalImpact> impacts);
     }
 
-    /** Work performed by the active rigid solver during one outer simulation update. */
+    /**
+     * Work performed by the active rigid solver during one outer simulation update.
+     *
+     * @param trajectoryChecks swept pair trajectories examined for contact
+     * @param sweepIterations iterations spent searching for swept contacts
+     * @param impactEvents contact responses that applied an impact impulse
+     * @param constraintIterations iterations in the contact constraint solves
+     * @param frictionIterations iterations spent settling friction constraints
+     * @param overlapCorrections overlap corrections applied to body positions
+     * @param convergenceFailures detected failures of the solver to converge
+     * @param searchLimitHits swept searches that exhausted their iteration budget
+     * @param integrationSegments pieces of simulated time advanced between solver events
+     */
     public record Work(long trajectoryChecks, long sweepIterations, long impactEvents, long constraintIterations, long frictionIterations, long overlapCorrections, long convergenceFailures, long searchLimitHits, long integrationSegments) { }
 
-    /** Creates an event advancer for one authoritative physical registry. */
+    /**
+     * Creates an event advancer for one authoritative physical registry.
+     *
+     * @param physics authoritative body registry the operation reads or advances
+     */
     public RigidCollisionAdvancer(PhysicsRegistry physics) {
         this.physics = Objects.requireNonNull(physics, "physics");
         detector = new RigidCollisionDetector(work);
         contactSolver = new RigidContactSolver(work);
     }
 
-    /** Enables or disables diagnostic CSV output without changing collision queries or solver decisions. */
+    /**
+     * Enables or disables diagnostic CSV output without changing collision queries or solver decisions.
+     *
+     * @param trace open diagnostic trace to receive events, or {@code null} to disable tracing
+     */
     public void setDiagnosticTrace(RigidContactTrace trace) {
         this.trace = trace;
         traceDetector = trace == null ? null : new RigidCollisionDetector();
         contactSolver.setDiagnosticTrace(trace);
     }
 
-    /** Supplies the outer tick and subdivision context used by opt-in contact observations. */
+    /**
+     * Supplies the outer tick and subdivision context used by opt-in contact observations.
+     *
+     * @param tick outer simulation tick number recorded in the trace
+     * @param subdivision zero-based physics subdivision index within the tick
+     * @param subdivisionCount number of subdivisions in the outer simulation tick
+     * @param simulationSeconds simulated seconds at the start of this subdivision
+     */
     public void beginDiagnosticStep(long tick, int subdivision, int subdivisionCount, double simulationSeconds) {
         if (trace == null) {
             diagnosticContext = null;
@@ -68,21 +113,25 @@ public final class RigidCollisionAdvancer {
         work.reset();
     }
 
-    /** Returns active rigid-collision cost and resolution counts for the current telemetry window. */
+    /** {@return active rigid-collision cost and resolution counts for the current telemetry window} */
     public Work work() {
         RigidCollisionWork.Snapshot snapshot = work.snapshot();
         return new Work(snapshot.trajectoryChecks(), snapshot.sweepIterations(), snapshot.impactEvents(), snapshot.constraintIterations(), snapshot.frictionIterations(), snapshot.overlapCorrections(), snapshot.convergenceFailures(), snapshot.searchLimitHits(), snapshot.integrationSegments());
     }
 
-    /** Captures active rigid contacts and the last solved support forces for authoritative snapshots. */
+    /**
+     * Captures active rigid contacts and the last solved support forces for authoritative snapshots.
+     *
+     * @return collision snapshots indexed by physical-body ID
+     */
     public Map<Long, CollisionSnapshot> captureDiagnostics() {
         return contactSolver.captureDiagnostics(physics);
     }
 
-    /** Returns the damageable bodies' most recently solved persistent-contact load magnitudes. */
+    /** {@return the damageable bodies' most recently solved persistent-contact load magnitudes} */
     public List<StructuralLoad> structuralLoads() { return List.copyOf(structuralLoads); }
 
-    /** Returns and clears each resolved, damage-relevant impact from the latest interval. */
+    /** {@return and clears each resolved, damage-relevant impact from the latest interval} */
     public List<MechanicalImpact> drainMechanicalImpacts() {
         List<MechanicalImpact> result = List.copyOf(mechanicalImpacts);
         mechanicalImpacts.clear();
@@ -100,6 +149,7 @@ public final class RigidCollisionAdvancer {
      * nonnegative normal support forces, static friction while sticking, and kinetic friction while
      * sliding. Kinetic slip transitions split the trajectory at the predicted zero-slip instant.</p>
      *
+     * @param duration positive finite amount of simulated time to advance, in seconds
      * @return applied impacts for a completely advanced interval
      * @throws IllegalArgumentException if the duration is not positive and finite
      * @throws EventLimitException if the event budget is reached before the remaining duration is processed
@@ -110,7 +160,17 @@ public final class RigidCollisionAdvancer {
         return advance(duration, null);
     }
 
-    /** Advances while delivering structural work at solver-safe segment and impact boundaries. */
+    /**
+     * Advances while delivering structural work at solver-safe segment and impact boundaries.
+     *
+     * @param duration positive finite amount of simulated time to advance, in seconds
+     * @param structuralEvents optional callbacks for structural load limits and completed events, or {@code null}
+     *     to omit them
+     * @return number of contact impulses applied while completing the requested interval
+     * @throws IllegalArgumentException if the interval is nonpositive or nonfinite
+     * @throws CollisionResolutionException if a contact constraint cannot converge
+     * @see #advance(double)
+     */
     public AdvanceResult advance(double duration, StructuralEventHandler structuralEvents) {
         if (!Double.isFinite(duration) || duration <= 0) {
             throw new IllegalArgumentException("Rigid collision interval must be positive and finite");
@@ -286,6 +346,7 @@ public final class RigidCollisionAdvancer {
     /** Carries unresolved event time without advancing past a collision candidate. */
     public static final class EventLimitException extends IllegalStateException {
         private static final long serialVersionUID = 1L;
+        /** @serial Unadvanced duration in simulated seconds when the event budget was exhausted. */
         private final double remainingSeconds;
 
         private EventLimitException(double remainingSeconds, String message) {
@@ -293,7 +354,11 @@ public final class RigidCollisionAdvancer {
             this.remainingSeconds = remainingSeconds;
         }
 
-        /** Returns the interval duration that was not advanced. */
+        /**
+         * Returns the interval duration that was not advanced.
+         *
+         * @return unadvanced portion of the caller-sized interval, in seconds
+         */
         public double remainingSeconds() { return remainingSeconds; }
     }
 

@@ -43,7 +43,11 @@ public final class SnapshotCodecs {
 
     private SnapshotCodecs() { }
 
-    /** Registers the nested value codecs used to reconstruct a snapshot. */
+    /**
+     * Registers the nested value codecs used to reconstruct a snapshot.
+     *
+     * @param registry serialization registry to populate with snapshot codecs
+     */
     public static void register(SerializationRegistry registry) {
         registry.register(Geometry.class, GeometryCodec.INSTANCE);
         registry.register(SnapshotVector.class, VECTOR);
@@ -64,7 +68,12 @@ public final class SnapshotCodecs {
         registry.register(InspectionSnapshot.class, INSPECTION);
     }
 
-    /** Serializes one entity within a publication whose shared context is stored by the caller. */
+    /**
+     * Serializes one entity within a publication whose shared context is stored by the caller.
+     *
+     * @param entity frozen publication entry supplying identity and observable components
+     * @return entity data that can be encoded separately from its shared context
+     */
     public static SerializationBuffer serializeEntity(EntitySnapshot entity) {
         SerializationBuffer data = new SerializationBuffer();
         data.put("Identity", IDENTITY.serialize(entity.identity()));
@@ -93,7 +102,13 @@ public final class SnapshotCodecs {
         return data;
     }
 
-    /** Reconstructs one entity and attaches the publication context shared by its peers. */
+    /**
+     * Reconstructs one entity and attaches the publication context shared by its peers.
+     *
+     * @param data encoded entity identity, components and orbit observations
+     * @param context shared simulation time, environment and update metadata for the publication
+     * @return immutable decoded entity associated with the supplied publication context
+     */
     public static EntitySnapshot deserializeEntity(DataNode data, SnapshotContext context) {
         Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>();
         for (var entry : data.get("Components").children().entrySet()) {

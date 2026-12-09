@@ -20,8 +20,14 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
     private static final Codec CODEC = new Codec();
     private final long id;
     private final IDGenerator identification;
+    /** Live registry of bodies participating in physics for this state. */
     public final Registry<PhysicalBody> bodies = new Registry<>();
 
+    /**
+     * Creates an empty physics registry backed by the supplied state allocator.
+     *
+     * @param identification state-owned allocator for persistent IDs
+     */
     public PhysicsRegistry(IDGenerator identification) {
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         id = identification.nextID();
@@ -32,6 +38,11 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
         this.id = identification.requireIssued(id);
     }
 
+    /**
+     * Exposes the allocator shared by the physical bodies in this game state.
+     *
+     * @return state-owned allocator for persistent physical-body IDs
+     */
     public final IDGenerator getIdentification() { return identification; }
 
     @Override
@@ -49,7 +60,16 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
             return serialize(registry, definitions);
         }
 
-        /** Includes additional entity-owned bodies even if they are not currently registered. */
+        /**
+         * Includes additional entity-owned bodies even if they are not currently registered.
+         *
+         * @param registry physics registry whose state supplies body definitions
+         * @param definitions iterable of physical definitions, including any inactive entity-owned bodies the save
+         *     must retain
+         * @return serialized definitions indexed by persistent body identity
+         * @throws IllegalArgumentException if the registry or a physical definition uses an unsupported
+         *     implementation, or a body uses another ID allocator
+         */
         public SerializationBuffer serialize(PhysicsRegistry registry, Iterable<PhysicalBody> definitions) {
             if (registry.getClass() != PhysicsRegistry.class) {
                 throw new IllegalArgumentException("Unsupported PhysicsRegistry subtype: " + registry.getClass().getName());
@@ -96,6 +116,7 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      * position, velocity and rotation in universe axes. All predictions are captured
      * before committing parents before children. This performs no collision solving.
      *
+     * @param secondsPerStep simulated duration of the integration step, in seconds
      * @throws IllegalArgumentException if secondsPerStep is not positive and
      *                                  finite;
      *                                  no registered state changes when validation
@@ -143,6 +164,8 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      * Integrates prepared forces into velocities and clears them, leaving positions
      * available for contact solving. This legacy split-phase operation does not
      * itself integrate position; use {@link #update(double)} for constant-acceleration motion.
+     *
+     * @param secondsPerStep simulated duration of the integration step, in seconds
      */
     public void updateVelocities(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);
@@ -171,6 +194,8 @@ public class PhysicsRegistry implements Identification, Storable<PhysicsRegistry
      * Advances positions using the current, optionally collision-corrected
      * velocities held constant; does not consume forces. This legacy split phase does not
      * reconstruct the acceleration history; use {@link #update(double)} for complete motion.
+     *
+     * @param secondsPerStep simulated duration of the integration step, in seconds
      */
     public void updatePositions(double secondsPerStep) {
         requireValidTimestep(secondsPerStep);

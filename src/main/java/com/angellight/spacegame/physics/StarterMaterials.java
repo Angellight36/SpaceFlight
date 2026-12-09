@@ -6,11 +6,16 @@ import com.angellight.spacegame.world.CelestialBody;
 public final class StarterMaterials {
     private static final double SPACECRAFT_RESTITUTION = 0.2;
     private static final double CELESTIAL_RESTITUTION = 0.2;
+    /** Default planet rotation period in simulated seconds. */
     public static final double PLANET_ROTATION_PERIOD_SECONDS = 86_400;
 
     private StarterMaterials() { }
 
-    /** Applies the appropriate starter material to a newly generated celestial surface. */
+    /**
+     * Applies the appropriate starter material to a newly generated celestial surface.
+     *
+     * @param body physical body whose current state is read
+     */
     public static void configure(CelestialBody body) {
         StructuralMaterials.configureCelestial(body);
         Collider collider = body.physicalBody.getCollider();
@@ -26,7 +31,11 @@ public final class StarterMaterials {
         }
     }
 
-    /** Gives celestial bodies disk inertia and starts planets and moons with one-day angular momentum. */
+    /**
+     * Gives celestial bodies disk inertia and starts planets and moons with one-day angular momentum.
+     *
+     * @param body physical body whose current state is read
+     */
     public static void configureRotation(CelestialBody body) {
         double radius = body.getRadius();
         body.physicalBody.setMomentOfInertia(0.5 * body.physicalBody.getMass() * radius * radius);
@@ -35,7 +44,11 @@ public final class StarterMaterials {
         }
     }
 
-    /** Applies the starter material to a newly created spacecraft surface. */
+    /**
+     * Applies the starter material to a newly created spacecraft surface.
+     *
+     * @param collider starter spacecraft collision proxy to configure
+     */
     public static void configureSpacecraft(Collider collider) {
         collider.setFriction(0.6, 0.4);
         collider.setRestitution(SPACECRAFT_RESTITUTION);

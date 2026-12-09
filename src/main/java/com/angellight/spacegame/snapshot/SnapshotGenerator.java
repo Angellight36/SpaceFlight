@@ -36,17 +36,34 @@ public final class SnapshotGenerator {
     private final IdentityHashMap<PhysicalBody, ForceSampleSnapshot> prepared = new IdentityHashMap<>();
     private volatile Publication latest = new Publication(Map.of(), List.of());
 
-    /** Samples matching prepared state without an identified ship or clock; callers needing attribution/timestamps use the overload. No full entity snapshots are generated here. */
+    /**
+     * Samples matching prepared state without an identified ship or clock; callers needing attribution/timestamps use the overload. No full entity snapshots are generated here.
+     *
+     * @param registry physical registry sampled for this publication
+     */
     public void capturePreparedForces(PhysicsRegistry registry) {
         capturePreparedForces(registry, null, SnapshotVector.ZERO, 0);
     }
 
-    /** Retains matching mass/position inputs so on-demand gravity can be compared with recorded force totals without mixing phases. */
+    /**
+     * Retains matching mass/position inputs so on-demand gravity can be compared with recorded force totals without mixing phases.
+     *
+     * @param registry physical registry sampled for this publication
+     * @param player locally assigned ship, or {@code null} for an unassigned observer
+     * @param thrust force vector showing thrust on the assigned ship in newtons
+     * @param simulationSeconds elapsed simulated seconds at the sampled phase
+     */
     public void capturePreparedForces(PhysicsRegistry registry, SpaceShip player, SnapshotVector thrust, double simulationSeconds) {
         capturePreparedForces(registry, singleShip(player, thrust), simulationSeconds);
     }
 
-    /** Captures all registered spacecraft identities/known inputs without assigning a simulation-wide primary player. */
+    /**
+     * Captures all registered spacecraft identities/known inputs without assigning a simulation-wide primary player.
+     *
+     * @param state authoritative game state on the simulation thread
+     * @param intents ship control intents keyed by persistent player ID
+     * @param simulationSeconds elapsed simulated seconds at the sampled phase
+     */
     public void capturePreparedForces(GameState state, Map<Long, SpaceShipIntent> intents, double simulationSeconds) {
         capturePreparedForces(state.physics, spacecraft(state), simulationSeconds);
     }
@@ -64,16 +81,38 @@ public final class SnapshotGenerator {
         }
     }
 
-    /** Publishes the completed outer update; component state and all reference-body states share the same stamp. */
+    /**
+     * Publishes the completed outer update; component state and all reference-body states share the same stamp.
+     *
+     * @param registry physical registry sampled for this publication
+     * @param universe celestial hierarchy used to identify and describe reference bodies
+     * @param player locally assigned ship, or {@code null} for an unassigned observer
+     * @param thrust force vector showing thrust on the assigned ship in newtons
+     * @param context shared simulation time, environment and update metadata for the publication
+     */
     public void publish(PhysicsRegistry registry, Universe universe, SpaceShip player, SnapshotVector thrust, SnapshotContext context) {
         publish(registry, universe, singleShip(player, thrust), Map.of(), context, Map.of());
     }
 
+    /**
+     * Publishes observable entities and their ownership from one authoritative state.
+     *
+     * @param state authoritative game state on the simulation thread
+     * @param intents ship control intents keyed by persistent player ID
+     * @param context shared simulation time, environment and update metadata for the publication
+     */
     public void publish(GameState state, Map<Long, SpaceShipIntent> intents, SnapshotContext context) {
         publish(state, intents, context, Map.of());
     }
 
-    /** Attaches optional authoritative contact measurements to the same entity publication as physics. */
+    /**
+     * Attaches optional authoritative contact measurements to the same entity publication as physics.
+     *
+     * @param state authoritative game state on the simulation thread
+     * @param intents ship control intents keyed by persistent player ID
+     * @param context shared simulation time, environment and update metadata for the publication
+     * @param contacts rigid contact snapshots keyed by persistent physical-body ID
+     */
     public void publish(GameState state, Map<Long, SpaceShipIntent> intents, SnapshotContext context, Map<Long, CollisionSnapshot> contacts) {
         publish(state.physics, state.universe, spacecraft(state), projectiles(state), context, contacts);
     }
@@ -226,15 +265,32 @@ public final class SnapshotGenerator {
         boolean wreck() { return ship.isWreck(); }
     }
 
+    /**
+     * Looks up a body in the most recent immutable publication.
+     *
+     * @param body physical body whose snapshot is requested by object identity
+     * @return frozen entity snapshot, or an empty optional if that body was not published
+     */
     public Optional<EntitySnapshot> snapshotOf(PhysicalBody body) {
         return Optional.ofNullable(latest.byBody().get(body));
     }
 
+    /**
+     * Exposes the most recent immutable entity publication.
+     *
+     * @return snapshot list from the latest publication, empty before the first
+     */
     public List<EntitySnapshot> snapshots() {
         return latest.entities();
     }
 
-    /** Copies an observation into a selected frozen frame; reference must belong to the same publication, or be null for the universe. */
+    /**
+     * Copies an observation into a selected frozen frame; reference must belong to the same publication, or be null for the universe.
+     *
+     * @param entity frozen publication entry supplying identity and observable components
+     * @param reference reference from the same publication, or {@code null} for universe coordinates
+     * @return observed entity with a new inspection component in the selected coordinate frame
+     */
     public static EntitySnapshot inspect(EntitySnapshot entity, BodyReference reference) {
         ReferenceFrame.State frame = reference == null ? ReferenceFrame.universe().capture() : ReferenceFrame.capture(reference.physics());
         Optional<OrbitSnapshot> orbit = Optional.empty();

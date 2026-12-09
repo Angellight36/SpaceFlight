@@ -25,6 +25,9 @@ public final class MotionTrajectory {
     /**
      * Captures world position and velocity plus acceleration from the current accumulated loads.
      * This does not consume forces or retain mutable vectors from the body.
+     *
+     * @param body physical body whose current state is read
+     * @return frozen world-space trajectory driven by the captured force and torque
      */
     public static MotionTrajectory capture(PhysicalBody body) {
         Objects.requireNonNull(body, "body");
@@ -37,6 +40,10 @@ public final class MotionTrajectory {
     /**
      * Samples the captured motion at a finite nonnegative elapsed time in seconds. The returned
      * heading is an unwrapped angle in radians; all positions and velocities are in universe axes.
+     *
+     * @param seconds finite nonnegative time in seconds after capture
+     * @return extrapolated inertial position, velocity, acceleration, and angular state at that time
+     * @throws IllegalArgumentException if the elapsed time is negative or nonfinite
      */
     public State at(double seconds) {
         if (!Double.isFinite(seconds) || seconds < 0) {
@@ -46,6 +53,18 @@ public final class MotionTrajectory {
         return new State(x + vx * seconds + ax * halfTimeSquared, y + vy * seconds + ay * halfTimeSquared, vx + ax * seconds, vy + ay * seconds, ax, ay, heading + angularVelocity * seconds + angularAcceleration * halfTimeSquared, angularVelocity + angularAcceleration * seconds, angularAcceleration);
     }
 
-    /** Inertial position, velocity, acceleration, heading, angular velocity and angular acceleration. */
+    /**
+     * Inertial position, velocity, acceleration, heading, angular velocity and angular acceleration.
+     *
+     * @param x inertial x position in meters
+     * @param y inertial y position in meters
+     * @param velocityX inertial x velocity in m/s
+     * @param velocityY inertial y velocity in m/s
+     * @param accelerationX inertial x acceleration in m/s²
+     * @param accelerationY inertial y acceleration in m/s²
+     * @param heading orientation relative to universe axes, in radians
+     * @param angularVelocity inertial angular velocity in rad/s
+     * @param angularAcceleration inertial angular acceleration in rad/s²
+     */
     public record State(double x, double y, double velocityX, double velocityY, double accelerationX, double accelerationY, double heading, double angularVelocity, double angularAcceleration) { }
 }

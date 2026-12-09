@@ -21,6 +21,8 @@ public final class OrbitalSystem implements OrbitalBody {
      * Groups at least one body. Members must represent disjoint bodies; repeated
      * references, including overlap through nested OrbitalSystems, are rejected.
      * Membership is copied so callers cannot rewire the hierarchy afterward.
+     *
+     * @param members bodies that contribute their inertial and gravitational masses to this subsystem
      */
     public OrbitalSystem(OrbitalBody... members) {
         if (members.length == 0) {

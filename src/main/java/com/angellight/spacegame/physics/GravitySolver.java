@@ -9,7 +9,11 @@ public final class GravitySolver {
     private final PhysicsRegistry physicsRegistry;
     private final Vec2 pairForce = new Vec2(0, 0);
 
-    /** Observes the existing registry; no bodies are copied or registered by this solver. */
+    /**
+     * Observes the existing registry; no bodies are copied or registered by this solver.
+     *
+     * @param physicsRegistry registry of physical bodies in the current simulation
+     */
     public GravitySolver(PhysicsRegistry physicsRegistry) {
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry cannot be null");
     }
@@ -43,6 +47,14 @@ public final class GravitySolver {
      * displacement in SI units. Shared by integration and snapshot diagnostics.
      * Returns false and writes zero for zero-mass or coincident pairs. There is
      * no distance cutoff or softening. The caller owns the output vector.
+     *
+     * @param massA gravitational mass of the receiving body in kg
+     * @param massB gravitational mass of the attracting body in kg
+     * @param dx x displacement from A to B in meters
+     * @param dy y displacement from A to B in meters
+     * @param output caller-owned vector overwritten with the force on A in newtons
+     * @return {@code true} when the pair is evaluated, or {@code false} for zero-mass or coincident pairs
+     * @throws IllegalStateException if a nonzero-mass pair contains a nonfinite gravitational mass
      */
     public static boolean calculateForce(double massA, double massB, double dx, double dy, Vec2 output) {
         output.x = 0;

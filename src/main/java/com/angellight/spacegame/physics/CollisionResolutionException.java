@@ -4,12 +4,21 @@ package com.angellight.spacegame.physics;
 public final class CollisionResolutionException extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
-    /** Creates a collision failure with actionable state diagnostics. */
+    /**
+     * Creates a collision failure with actionable state diagnostics.
+     *
+     * @param message description of the solver failure and its context
+     */
     public CollisionResolutionException(String message) {
         super(message);
     }
 
-    /** Preserves the numerical cause alongside the diagnostic state. */
+    /**
+     * Preserves the numerical cause alongside the diagnostic state.
+     *
+     * @param message description of the solver failure and its context
+     * @param cause underlying solver exception
+     */
     public CollisionResolutionException(String message, Throwable cause) {
         super(message, cause);
     }

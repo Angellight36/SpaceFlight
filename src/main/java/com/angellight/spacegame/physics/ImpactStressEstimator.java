@@ -15,6 +15,17 @@ public final class ImpactStressEstimator {
      * longer configured material duration is used; the smaller configured effective contact area
      * is shared by both bodies so the estimated contact patch is conservative. A null material
      * represents a body that does not participate in structural damage.
+     *
+     * @param materialA structural material of the first body, or {@code null} if it does not participate in damage
+     * @param materialB structural material of the second body, or {@code null} if it does not participate in
+     *     damage
+     * @param normalImpulseNewtonSeconds nonnegative magnitude of the impulse along the contact normal, in N·s
+     * @param tangentialImpulseNewtonSeconds nonnegative magnitude of the friction impulse along the contact
+     *     tangent, in N·s
+     * @return average normal and tangential forces, contact duration and area, and resultant stress
+     * @throws IllegalArgumentException if both materials are absent, an impulse is negative or nonfinite, or the
+     *     result is nonfinite
+     * @see StructuralMaterial
      */
     public static Estimate estimate(StructuralMaterial materialA, StructuralMaterial materialB, double normalImpulseNewtonSeconds, double tangentialImpulseNewtonSeconds) {
         if (materialA == null && materialB == null) {
@@ -41,6 +52,14 @@ public final class ImpactStressEstimator {
         }
     }
 
-    /** Average impact force and stress in SI units; this is not a peak-force calculation. */
+    /**
+     * Average impact force and stress over an assumed deformation time and contact area.
+     *
+     * @param durationSeconds longer of the participating materials' hypothetical impact durations, in seconds
+     * @param effectiveContactAreaSquareMeters smaller configured contact area, in m²
+     * @param normalForceNewtons magnitude of the average force along the contact normal, in newtons
+     * @param tangentialForceNewtons magnitude of the average friction force along the contact tangent, in newtons
+     * @param stressPascals nonnegative average structural stress in pascals
+     */
     public record Estimate(double durationSeconds, double effectiveContactAreaSquareMeters, double normalForceNewtons, double tangentialForceNewtons, double stressPascals) { }
 }

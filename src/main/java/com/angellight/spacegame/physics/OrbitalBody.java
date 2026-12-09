@@ -9,26 +9,30 @@ import com.angellight.spacegame.math.Vec2;
  * independent of physical state and do not register simulation objects.
  */
 public interface OrbitalBody {
-    /** Returns inertial mass in kilograms, including all members of a subsystem. */
+    /** {@return inertial mass in kilograms, including all members of a subsystem} */
     double getMass();
 
     /**
      * Returns gravitational mass in kilograms. Implementations may determine it
      * independently; ordinary bodies use their current inertial mass by default.
+     *
+     * @return gravitational mass in kilograms used in attraction calculations
      */
     default double getGravitationalMass() {
         return getMass();
     }
 
-    /** Returns the position, or inertial center of mass of a subsystem, in meters. */
+    /** {@return the position, or inertial center of mass of a subsystem, in meters} */
     Vec2 getPosition();
 
-    /** Returns velocity, or inertial-mass-weighted subsystem velocity, in meters per second. */
+    /** {@return velocity, or inertial-mass-weighted subsystem velocity, in meters per second} */
     Vec2 getVelocity();
 
     /**
      * Sets velocity without changing position. A subsystem applies one common
      * velocity change to its members, preserving their relative motion.
+     *
+     * @param velocity replacement inertial velocity in m/s
      */
     void setVelocity(Vec2 velocity);
 }

@@ -26,9 +26,22 @@ public final class RigidCollisionDetector {
     }
 
     /** Describes the contact at the beginning of the query or at the first predicted impact. */
-    public enum Kind { OVERLAPPING, APPROACHING, TOUCHING, SEPARATING }
+    public enum Kind { /** Shapes penetrate beyond the spatial tolerance at the reported time. */ OVERLAPPING, /** Shapes are within contact tolerance and their contact points are closing. */ APPROACHING, /** Shapes are within contact tolerance and normal speed is effectively zero. */ TOUCHING, /** Shapes are within contact tolerance and their contact points are moving apart. */ SEPARATING }
 
-    /** The contact point and A-to-B unit normal use universe axes; time is in seconds. */
+    /**
+     * The contact point and A-to-B unit normal use universe axes; time is in seconds.
+     *
+     * @param a first physical body in the contact pair
+     * @param b second physical body in the contact pair, distinct from the first
+     * @param time elapsed seconds from the start of the swept query to contact
+     * @param normalX x component of the A-to-B unit normal in universe axes
+     * @param normalY y component of the A-to-B unit normal in universe axes
+     * @param pointX contact point x coordinate in universe axes, in meters
+     * @param pointY contact point y coordinate in universe axes, in meters
+     * @param separation signed gap in meters, negative for overlap
+     * @param normalSpeed relative contact-point speed along the normal in m/s, negative when closing
+     * @param kind classification based on penetration and relative normal speed
+     */
     public record Contact(PhysicalBody a, PhysicalBody b, double time, double normalX, double normalY, double pointX, double pointY, double separation, double normalSpeed, Kind kind) { }
 
     /** Signals that a conservative swept query could not progress within its finite search budget. */
@@ -44,6 +57,10 @@ public final class RigidCollisionDetector {
      * Finds the earliest reported contact among distinct registered bodies. Equal-time contacts
      * retain registry order. Bodies without colliders are skipped. Each body's trajectory is
      * captured once from its current prepared forces; neither bodies nor the registry are changed.
+     *
+     * @param registry registry whose distinct bodies are candidates for collision
+     * @param duration simulated time horizon in seconds, finite and nonnegative
+     * @return earliest reported contact, or an empty optional if no candidate pair touches
      */
     public Optional<Contact> earliest(PhysicsRegistry registry, double duration) {
         return findEarliest(registry, duration, false, Set.of());
@@ -53,6 +70,10 @@ public final class RigidCollisionDetector {
      * Finds the earliest closing impact suitable for one-shot normal response. Initial
      * overlaps, touching or separating contacts are excluded so they cannot hide a later
      * actionable pair in the registry.
+     *
+     * @param registry registry whose distinct bodies are candidates for collision
+     * @param duration simulated time horizon in seconds, finite and nonnegative
+     * @return earliest closing contact eligible for an impulse, or an empty optional if none occurs
      */
     public Optional<Contact> earliestImpact(PhysicsRegistry registry, double duration) {
         return earliestImpact(registry, duration, Set.of());
@@ -218,6 +239,15 @@ public final class RigidCollisionDetector {
      * Queries one pair over a finite nonnegative duration. A present initial overlap or touch is
      * reported at time zero, including separating contacts. Trajectories hold prepared forces
      * constant; callers must recapture after any change to motion or loads.
+     *
+     * @param a first physical body in the contact pair
+     * @param trajectoryA captured inertial trajectory of the first body
+     * @param b second physical body in the contact pair, distinct from the first
+     * @param trajectoryB captured inertial trajectory of the second body
+     * @param duration simulated time horizon in seconds, finite and nonnegative
+     * @return earliest reported contact including any initial touch or overlap, or an empty optional
+     * @throws IllegalArgumentException if both arguments identify the same body or the duration is negative or
+     *     nonfinite
      */
     public Optional<Contact> query(PhysicalBody a, MotionTrajectory trajectoryA, PhysicalBody b, MotionTrajectory trajectoryB, double duration) {
         Objects.requireNonNull(a, "a");

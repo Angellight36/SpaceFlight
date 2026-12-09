@@ -43,6 +43,13 @@ public final class StructuralIntegrity {
     private long failureOtherBodyId = -1;
     private double failureSimulationSeconds = -1;
 
+    /**
+     * Creates an undamaged component with an empty stress history.
+     *
+     * @param material immutable strength thresholds, damage resistances and impact estimates for this component
+     * @param maxIntegrity positive finite number of raw integrity points at full strength
+     * @throws IllegalArgumentException if maximum integrity is nonpositive or nonfinite
+     */
     public StructuralIntegrity(StructuralMaterial material, double maxIntegrity) {
         this(material, maxIntegrity, maxIntegrity);
     }
@@ -59,46 +66,176 @@ public final class StructuralIntegrity {
         }
     }
 
+    /**
+     * Exposes the material and damage tuning used by this component.
+     *
+     * @return immutable structural material
+     */
     public StructuralMaterial material() { return material; }
+    /**
+     * Reads remaining health in raw integrity points.
+     *
+     * @return current integrity between zero and the configured maximum
+     */
     public double integrity() { return integrity; }
+    /**
+     * Reads the health of an undamaged component.
+     *
+     * @return maximum raw integrity points
+     */
     public double maxIntegrity() { return maxIntegrity; }
+    /**
+     * Expresses current integrity as a fraction of full health.
+     *
+     * @return ratio of current to maximum integrity, between zero and one
+     */
     public double normalizedIntegrity() { return integrity / maxIntegrity; }
+    /**
+     * Reads the unexpired exposure remaining after any applied fatigue damage.
+     *
+     * @return retained stress exposure in pascals
+     */
     public double accumulatedStressPascals() { return accumulatedStressPascals; }
+    /**
+     * Reads the material threshold above which retained exposure causes fatigue damage.
+     *
+     * @return rolling stress capacity in pascals
+     */
     public double stressCapacityPascals() { return material.accumulatedStressCapacityPascals(); }
+    /**
+     * Reads the most recent persistent load sample used by excursion tracking.
+     *
+     * @return last continuous stress in pascals
+     */
     public double previousContinuousStressPascals() { return previousContinuousStressPascals; }
+    /**
+     * Reads the damage applied by the most recent event that removed integrity.
+     *
+     * @return raw integrity points removed, or zero before any damage
+     */
     public double recentDamage() { return recentDamage; }
+    /**
+     * Identifies the load that most recently reduced integrity.
+     *
+     * @return diagnostic source, or {@code "none"} before damage
+     */
     public String recentDamageSource() { return recentDamageSource; }
+    /**
+     * Reads the timestamp of the most recent event that reduced integrity.
+     *
+     * @return simulated seconds, or {@code -1} before damage
+     */
     public double recentDamageSimulationSeconds() { return recentDamageSimulationSeconds; }
+    /**
+     * Identifies a collision partner that most recently caused damage.
+     *
+     * @return physical-body ID, or {@code -1} when the source has no associated body or damage is absent
+     */
     public long recentDamageOtherBodyId() { return recentDamageOtherBodyId; }
+    /**
+     * Reads the resultant force estimate from the latest impact, even if that impact caused no damage.
+     *
+     * @return average impact force in newtons, or zero before any impact
+     */
     public double estimatedImpactForceNewtons() { return estimatedImpactForceNewtons; }
+    /**
+     * Reads the contact stress estimate from the latest impact.
+     *
+     * @return average impact stress in pascals, or zero before any impact
+     */
     public double estimatedImpactStressPascals() { return estimatedImpactStressPascals; }
+    /**
+     * Reads the timestamp of the latest resolved impact.
+     *
+     * @return simulated seconds, or {@code -1} before any impact
+     */
     public double lastImpactSimulationSeconds() { return lastImpactSimulationSeconds; }
+    /**
+     * Identifies the most recent resolved impact.
+     *
+     * @return diagnostic source of the impact, or {@code "none"} before any impact
+     */
     public String lastImpactSource() { return lastImpactSource; }
+    /**
+     * Identifies the other participant in the latest resolved impact.
+     *
+     * @return physical-body ID, or {@code -1} if it is unavailable
+     */
     public long lastImpactOtherBodyId() { return lastImpactOtherBodyId; }
+    /**
+     * Reports the latched structural failure state.
+     *
+     * @return {@code true} once the component has lost all integrity or reached its effective ultimate strength
+     */
     public boolean failed() { return failed; }
+    /**
+     * Reports whether the first failure was caused by reaching effective ultimate strength.
+     *
+     * @return {@code true} if the original failure was catastrophic
+     */
     public boolean catastrophicFailure() { return catastrophicFailure; }
+    /**
+     * Reads the failing load's source, retained separately from later impact diagnostics.
+     *
+     * @return original failure source, or {@code "none"} while intact
+     */
     public String failureSource() { return failureSource; }
+    /**
+     * Identifies any other physical body involved in the initial failure.
+     *
+     * @return persistent physical-body ID, or {@code -1} if no applicable body is recorded
+     */
     public long failureOtherBodyId() { return failureOtherBodyId; }
+    /**
+     * Reads the time when the component first failed.
+     *
+     * @return simulated seconds, or {@code -1} while intact
+     */
     public double failureSimulationSeconds() { return failureSimulationSeconds; }
 
-    /** Returns the remaining-strength multiplier defined by quadratic integrity weakening. */
+    /** {@return the remaining-strength multiplier defined by quadratic integrity weakening} */
     public double strengthMultiplier() {
         double integrityRatio = integrity / maxIntegrity;
         return integrityRatio * (2.0 - integrityRatio);
     }
 
+    /**
+     * Computes the instantaneous damage threshold at current integrity.
+     *
+     * @return yield strength after quadratic weakening, in pascals
+     */
     public double effectiveYieldStrengthPascals() { return material.yieldStrengthPascals() * strengthMultiplier(); }
+    /**
+     * Computes the catastrophic failure threshold at current integrity.
+     *
+     * @return ultimate strength after quadratic weakening, in pascals
+     */
     public double effectiveUltimateStrengthPascals() { return material.ultimateStrengthPascals() * strengthMultiplier(); }
 
     /**
      * Applies one resolved impact. Qualifying impact stress is added once to the FIFO history;
      * instantaneous and accumulated damage are calculated against the same pre-impact strength.
+     *
+     * @param estimate average contact load derived from the resolved normal and tangential impulses
+     * @param source diagnostic description to retain if this event applies damage
+     * @param otherBodyId persistent physical-body ID of the collision partner, or {@code -1} if unavailable
+     * @param simulationSeconds absolute simulated time of the event, in seconds
+     * @return points removed and whether this impact caused a new structural failure
+     * @throws IllegalArgumentException if the estimate, event time or other body ID is invalid
+     * @see #applyImpactBatch(List)
      */
     public DamageResult applyImpact(ImpactStressEstimator.Estimate estimate, String source, long otherBodyId, double simulationSeconds) {
         return applyImpactBatch(List.of(new ImpactInput(estimate, source, otherBodyId, simulationSeconds)));
     }
 
-    /** Evaluates coincident impacts against one pre-batch strength state, then applies damage once. */
+    /**
+     * Evaluates coincident impacts against one pre-batch strength state, then applies damage once.
+     *
+     * @param impacts coincident contact estimates sharing an identical simulated event time
+     * @return total raw points removed and any new failure, or {@link DamageResult#NONE} if there is no damage
+     * @throws IllegalArgumentException if impact inputs are invalid, times disagree, or derived damage is
+     *     nonfinite
+     */
     public DamageResult applyImpactBatch(List<ImpactInput> impacts) {
         Objects.requireNonNull(impacts, "impacts");
         if (impacts.isEmpty()) {
@@ -224,7 +361,16 @@ public final class StructuralIntegrity {
         return sum;
     }
 
-    /** Applies a continuous load and records each threshold-qualified rising excursion once. */
+    /**
+     * Applies a continuous load and records each threshold-qualified rising excursion once.
+     *
+     * @param stressPascals nonnegative average structural stress in pascals
+     * @param elapsedSeconds finite nonnegative time the stress was active, in seconds
+     * @param source diagnostic description to retain if this event applies damage
+     * @param simulationSeconds end time of the load interval in simulated seconds
+     * @return points removed by sustained overload or fatigue and any new failure
+     * @throws IllegalArgumentException if stress or time is negative or nonfinite, or derived damage is nonfinite
+     */
     public DamageResult applyContinuousStress(double stressPascals, double elapsedSeconds, String source, double simulationSeconds) {
         requireStress(stressPascals);
         requireElapsedTime(elapsedSeconds);
@@ -263,7 +409,14 @@ public final class StructuralIntegrity {
         return applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
     }
 
-    /** Predicts the earliest failure offset for a constant load without changing integrity or history; infinity means no failure within the interval. */
+    /**
+     * Predicts the earliest failure offset for a constant load without changing integrity or history; infinity means no failure within the interval.
+     *
+     * @param stressPascals nonnegative average structural stress in pascals
+     * @param elapsedSeconds duration to process in simulated seconds
+     * @return seconds until predicted failure, or positive infinity when no failure occurs in the requested window
+     * @throws IllegalArgumentException if stress or elapsed time is negative or nonfinite
+     */
     public double predictContinuousFailureOffsetSeconds(double stressPascals, double elapsedSeconds) {
         requireStress(stressPascals);
         requireElapsedTime(elapsedSeconds);
@@ -315,7 +468,12 @@ public final class StructuralIntegrity {
         return new ContinuousExcursion(exposure, nextBaseline, nextQualified);
     }
 
-    /** Advances the FIFO by simulated time, expiring each old bucket once from the cached sum. */
+    /**
+     * Advances the FIFO by simulated time, expiring each old bucket once from the cached sum.
+     *
+     * @param elapsedSeconds duration to process in simulated seconds
+     * @throws IllegalArgumentException if the elapsed time is negative or nonfinite
+     */
     public void advanceAccumulationTime(double elapsedSeconds) {
         requireElapsedTime(elapsedSeconds);
         double bucketSeconds = material.stressAccumulationWindowSeconds() / STRESS_BUCKET_COUNT;
@@ -349,7 +507,11 @@ public final class StructuralIntegrity {
         accumulatedStressPascals = sumStressBuckets();
     }
 
-    /** Stores component state and the complete stress history inside its physical-body save. */
+    /**
+     * Stores component state and the complete stress history inside its physical-body save.
+     *
+     * @return save data containing material, integrity, failure diagnostics, and rolling time buckets
+     */
     public SerializationBuffer serialize() {
         SerializationBuffer data = new SerializationBuffer();
         data.put("DensityKilogramsPerCubicMeter", material.densityKilogramsPerCubicMeter());
@@ -393,7 +555,13 @@ public final class StructuralIntegrity {
         return data;
     }
 
-    /** Restores saved strength, failure state, rolling exposure and previous-load tracking. */
+    /**
+     * Restores saved strength, failure state, rolling exposure and previous-load tracking.
+     *
+     * @param data serialized structural state, including strength and accumulated exposure
+     * @return reconstructed component, including the stress history and failure information
+     * @throws IllegalArgumentException if the saved values or stress-history layout are invalid
+     */
     public static StructuralIntegrity deserialize(DataNode data) {
         StructuralMaterial material = new StructuralMaterial(data.get("DensityKilogramsPerCubicMeter").asDouble(), data.get("YieldStrengthPascals").asDouble(), data.get("UltimateStrengthPascals").asDouble(), data.get("InstantaneousDamageResistance").asDouble(), data.get("SustainedDamageResistance").asDouble(), data.get("MinStressToCountTowardsAccumulation").asDouble(), data.get("AccumulatedStressCapacityPascals").asDouble(), data.get("AccumulatedStressDamageResistance").asDouble(), data.get("StressAccumulationWindowSeconds").asDouble(), data.get("EstimatedImpactDurationSeconds").asDouble(), data.get("EffectiveContactAreaSquareMeters").asDouble());
         if (data.get("StressBucketCount").asDouble() != STRESS_BUCKET_COUNT) {
@@ -668,11 +836,24 @@ public final class StructuralIntegrity {
         }
     }
 
-    /** Result of one evaluation; newlyFailed is true only for the first authoritative failure. */
+    /**
+     * Result of one evaluation; newlyFailed is true only for the first authoritative failure.
+     *
+     * @param damageApplied actual integrity points removed, capped at the remaining integrity
+     * @param newlyFailed whether this evaluation caused the first transition to structural failure
+     * @param catastrophic whether the load reached effective ultimate strength
+     */
     public record DamageResult(double damageApplied, boolean newlyFailed, boolean catastrophic) {
         public static final DamageResult NONE = new DamageResult(0, false, false);
     }
 
-    /** One impact evaluated as part of a shared event-time batch. */
+    /**
+     * One impact evaluated as part of a shared event-time batch.
+     *
+     * @param estimate average contact load derived from the resolved normal and tangential impulses
+     * @param source diagnostic description of this impact
+     * @param otherBodyId persistent physical-body ID of the collision partner, or {@code -1} if unavailable
+     * @param simulationSeconds absolute simulated time of the coincident event, in seconds
+     */
     public record ImpactInput(ImpactStressEstimator.Estimate estimate, String source, long otherBodyId, double simulationSeconds) { }
 }

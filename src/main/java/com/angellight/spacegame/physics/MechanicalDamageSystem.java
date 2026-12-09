@@ -11,6 +11,11 @@ import java.util.TreeSet;
 public final class MechanicalDamageSystem {
     private final PhysicsRegistry physics;
 
+    /**
+     * Binds structural damage evaluation to the registry that owns the affected bodies.
+     *
+     * @param physics authoritative body registry the operation reads or advances
+     */
     public MechanicalDamageSystem(PhysicsRegistry physics) {
         this.physics = Objects.requireNonNull(physics, "physics");
     }
@@ -19,6 +24,14 @@ public final class MechanicalDamageSystem {
      * Evaluates each continuous-load segment and impact at its event time. Independent load
      * magnitudes are summed so opposing forces cannot cancel as a net resultant. Damage changes
      * integrity only and never applies physical momentum.
+     *
+     * @param simulationStartSeconds simulated time at the start of the interval, in seconds
+     * @param elapsedSeconds positive finite duration in simulated seconds
+     * @param impacts resolved impulses with time offsets measured from the start of this interval
+     * @param loads independent load magnitudes and their active spans within the interval
+     * @return immutable list of first-time structural failures in event order
+     * @throws IllegalArgumentException if the start or duration is invalid or an impact is beyond the end of the
+     *     interval
      */
     public List<StructuralFailure> applyInterval(double simulationStartSeconds, double elapsedSeconds, List<MechanicalImpact> impacts, List<StructuralLoad> loads) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0 || !Double.isFinite(elapsedSeconds) || elapsedSeconds <= 0) {
@@ -56,7 +69,14 @@ public final class MechanicalDamageSystem {
         return List.copyOf(failures);
     }
 
-    /** Predicts the earliest constant-load failure within this solver segment without mutation; infinity means none. */
+    /**
+     * Predicts the earliest constant-load failure within this solver segment without mutation; infinity means none.
+     *
+     * @param maximumSeconds positive finite duration of the proposed constant-load segment, in seconds
+     * @param loads structural loads active in the proposed segment
+     * @return earliest offset in seconds, or positive infinity if no body would fail
+     * @throws IllegalArgumentException if the proposed duration is not positive and finite
+     */
     public double earliestContinuousFailureSeconds(double maximumSeconds, List<StructuralLoad> loads) {
         if (!Double.isFinite(maximumSeconds) || maximumSeconds <= 0) {
             throw new IllegalArgumentException("Failure preview duration must be positive and finite");
@@ -77,7 +97,16 @@ public final class MechanicalDamageSystem {
         return earliest;
     }
 
-    /** Applies continuous damage and history for one completed constant-load solver segment. */
+    /**
+     * Applies continuous damage and history for one completed constant-load solver segment.
+     *
+     * @param simulationStartSeconds simulated time at the start of the interval, in seconds
+     * @param elapsedSeconds positive finite duration of the completed segment, in seconds
+     * @param loads independent load magnitudes and their active spans within the segment
+     * @return immutable list of bodies that failed during the segment
+     * @throws IllegalArgumentException if the start is negative or nonfinite, or the duration is not positive and
+     *     finite
+     */
     public List<StructuralFailure> applyContinuousLoads(double simulationStartSeconds, double elapsedSeconds, List<StructuralLoad> loads) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0 || !Double.isFinite(elapsedSeconds) || elapsedSeconds <= 0) {
             throw new IllegalArgumentException("Structural segment must have a finite nonnegative start and positive duration");
@@ -88,7 +117,14 @@ public final class MechanicalDamageSystem {
         return List.copyOf(failures);
     }
 
-    /** Applies every resolved impulse at its shared event time as one per-body batch. */
+    /**
+     * Applies resolved impulses in timestamp order, evaluating coincident impacts against the same pre-impact strength.
+     *
+     * @param simulationStartSeconds simulated time at the start of the interval, in seconds
+     * @param impacts resolved contact impulses with offsets from {@code simulationStartSeconds}
+     * @return immutable list of first-time failures caused by the impact events
+     * @throws IllegalArgumentException if the start or an impact offset is negative or nonfinite
+     */
     public List<StructuralFailure> applyImpactBatch(double simulationStartSeconds, List<MechanicalImpact> impacts) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0) {
             throw new IllegalArgumentException("Structural impact start time must be finite and nonnegative");
@@ -124,7 +160,17 @@ public final class MechanicalDamageSystem {
         }
     }
 
-    /** Converts non-cancelling force and moment magnitudes into an effective average stress. */
+    /**
+     * Converts non-cancelling force and moment magnitudes into an effective average stress.
+     *
+     * @param forceMagnitudeNewtons nonnegative magnitude of the applied force in newtons
+     * @param torqueMagnitudeNewtonMeters nonnegative magnitude of torque about the center of mass, in N·m
+     * @param characteristicLengthMeters positive length in meters used to convert torque into equivalent force
+     * @param effectiveAreaSquareMeters positive effective load-bearing area in m²
+     * @return sum of the force and equivalent force from torque, divided by the area, in pascals
+     * @throws IllegalArgumentException if a magnitude is negative, a length or area is nonpositive, or an input or
+     *     result is nonfinite
+     */
     public static double continuousStressPascals(double forceMagnitudeNewtons, double torqueMagnitudeNewtonMeters, double characteristicLengthMeters, double effectiveAreaSquareMeters) {
         if (!Double.isFinite(forceMagnitudeNewtons) || forceMagnitudeNewtons < 0 || !Double.isFinite(torqueMagnitudeNewtonMeters) || torqueMagnitudeNewtonMeters < 0 || !Double.isFinite(characteristicLengthMeters) || characteristicLengthMeters <= 0 || !Double.isFinite(effectiveAreaSquareMeters) || effectiveAreaSquareMeters <= 0) {
             throw new IllegalArgumentException("Continuous structural load inputs must be finite and nonnegative, with positive length and area");

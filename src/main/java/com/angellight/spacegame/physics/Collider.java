@@ -21,21 +21,36 @@ public class Collider implements Storable<Collider> {
     private double restitution;
     private PhysicalBody owner;
 
-    /** Uses 0.6 static and 0.4 kinetic friction. Compound shapes currently use a box proxy. */
+    /**
+     * Uses 0.6 static and 0.4 kinetic friction. Compound shapes currently use a box proxy.
+     *
+     * @param geometry initial convex proxy in collider-local coordinates
+     */
     public Collider(Geometry geometry) {
         this(geometry, 0.6, 0.4);
     }
 
-    /** Creates a collider with the supplied local shape and dimensionless friction coefficients. */
+    /**
+     * Creates a collider with the supplied local shape and dimensionless friction coefficients.
+     *
+     * @param geometry initial convex proxy in collider-local coordinates
+     * @param staticFriction dimensionless coefficient limiting friction before sliding
+     * @param kineticFriction dimensionless coefficient for sliding, at most the static coefficient
+     */
     public Collider(Geometry geometry, double staticFriction, double kineticFriction) {
         setGeometry(geometry);
         setFriction(staticFriction, kineticFriction);
     }
 
-    /** Returns the convex proxy in collider-local coordinates. */
+    /** {@return the convex proxy in collider-local coordinates} */
     public final Geometry getGeometry() { return geometry; }
 
-    /** Replaces the immutable shape and updates its conservative bounding radius. */
+    /**
+     * Replaces the immutable shape and updates its conservative bounding radius.
+     *
+     * @param shape replacement convex proxy whose bounding radius must be positive and finite
+     * @throws IllegalArgumentException if the bounding radius is not positive and finite
+     */
     public final void setGeometry(Geometry shape) {
         Objects.requireNonNull(shape, "geometry");
         Geometry proxy = shape instanceof CompoundGeometry compound ? compound.boundingBox() : shape;
@@ -47,10 +62,15 @@ public class Collider implements Storable<Collider> {
         radius = bound;
     }
 
-    /** Returns the exact circle radius or a conservative enclosing radius for another shape. */
+    /** {@return the exact circle radius or a conservative enclosing radius for another shape} */
     public final double getRadius() { return radius; }
 
-    /** Replaces a circular collider's geometry; other shapes use setGeometry. */
+    /**
+     * Replaces a circular collider's geometry; other shapes use setGeometry.
+     *
+     * @param radius positive finite radius in meters
+     * @throws IllegalStateException if the collider is not a circle
+     */
     public final void setRadius(double radius) {
         if (!(geometry instanceof Circle)) {
             throw new IllegalStateException("Only a circle has a configurable radius");
@@ -58,10 +78,16 @@ public class Collider implements Storable<Collider> {
         setGeometry(new Circle(radius));
     }
 
-    /** Returns the dimensionless coefficient of normal impact speed retained after contact. */
+    /** {@return the dimensionless coefficient of normal impact speed retained after contact} */
     public final double getRestitution() { return restitution; }
 
-    /** Sets restitution to a finite value between zero and one. */
+    /**
+     * Sets restitution to a finite value between zero and one.
+     *
+     * @param restitution fraction of approaching normal speed retained in a rebound, between zero and one
+     *     inclusive
+     * @throws IllegalArgumentException if the coefficient is outside the finite range from zero to one
+     */
     public final void setRestitution(double restitution) {
         if (!Double.isFinite(restitution) || restitution < 0 || restitution > 1) {
             throw new IllegalArgumentException("Restitution must be between zero and one");
@@ -82,13 +108,20 @@ public class Collider implements Storable<Collider> {
         owner = null;
     }
 
-    /** Returns the dimensionless static friction coefficient. */
+    /** {@return the dimensionless static friction coefficient} */
     public final double getStaticFriction() { return staticFriction; }
 
-    /** Returns the dimensionless kinetic friction coefficient. */
+    /** {@return the dimensionless kinetic friction coefficient} */
     public final double getKineticFriction() { return kineticFriction; }
 
-    /** Sets dimensionless coefficients atomically; both are finite and 0 <= kinetic <= static. */
+    /**
+     * Sets both dimensionless friction coefficients together so their ordering is validated before either changes.
+     *
+     * @param staticFriction dimensionless coefficient limiting friction before sliding
+     * @param kineticFriction dimensionless coefficient for sliding, at most the static coefficient
+     * @throws IllegalArgumentException if either coefficient is nonfinite or {@code 0 <= kineticFriction <=
+     *     staticFriction} does not hold
+     */
     public final void setFriction(double staticFriction, double kineticFriction) {
         if (!Double.isFinite(staticFriction) || !Double.isFinite(kineticFriction) || kineticFriction < 0 || staticFriction < kineticFriction) {
             throw new IllegalArgumentException("Friction must be finite with 0 <= kinetic <= static");

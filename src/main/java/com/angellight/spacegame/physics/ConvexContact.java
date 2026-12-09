@@ -12,7 +12,19 @@ import com.angellight.spacegame.geometry.Point;
 public final class ConvexContact {
     private ConvexContact() { }
 
-    /** Returns the signed gap along the separating axis, from shapes placed in a common frame. */
+    /**
+     * Returns the signed gap along the separating axis, from shapes placed in a common frame.
+     *
+     * @param first first convex proxy in its local coordinates
+     * @param angleA first proxy's orientation in the common frame, in radians
+     * @param xA x coordinate of the first proxy's origin in meters
+     * @param yA y coordinate of the first proxy's origin in meters
+     * @param second second convex proxy in its local coordinates
+     * @param angleB second proxy's orientation in the common frame, in radians
+     * @param xB x coordinate of the second proxy's origin in meters
+     * @param yB y coordinate of the second proxy's origin in meters
+     * @return signed gap in meters, negative for overlap and positive for separation
+     */
     public static double separation(Geometry first, double angleA, double xA, double yA, Geometry second, double angleB, double xB, double yB) {
         return -find(first, angleA, xA, yA, second, angleB, xB, yB).depth();
     }

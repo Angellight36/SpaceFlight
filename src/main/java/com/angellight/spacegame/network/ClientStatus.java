@@ -24,7 +24,7 @@ final class ClientStatus implements UIComponent {
     void published() { message = ""; publicationNanos = clock.getAsLong(); }
     /** Displays a disconnection or handshake failure and stops publication-age reporting. */
     void disconnected(String reason, boolean assigned) {
-        message = (assigned ? "Disconnected: " : "Connection failed during protocol verification: ") + reason;
+        message = (assigned ? "Disconnected: " + reason + ". Restart the client to reconnect." : "Connection failed during protocol verification: " + reason);
         publicationNanos = null;
     }
 

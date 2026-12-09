@@ -178,6 +178,7 @@ class ClientLoopTest {
             assertFalse(registry.iterator().hasNext());
             assertNull(camera.getFollowTarget());
             assertEquals(5, camera.getX());
+            assertTrue(loop.getConnectionStatus().contains("Restart the client to reconnect"));
         }
     }
 

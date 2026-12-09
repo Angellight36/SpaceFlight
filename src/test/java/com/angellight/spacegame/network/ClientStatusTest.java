@@ -22,5 +22,7 @@ class ClientStatusTest {
         status.disconnected("peer closed", false);
         assertTrue(status.message().contains("protocol verification"));
         assertTrue(status.message().contains("peer closed"));
+        status.disconnected("peer closed", true);
+        assertTrue(status.message().contains("Restart the client to reconnect"));
     }
 }

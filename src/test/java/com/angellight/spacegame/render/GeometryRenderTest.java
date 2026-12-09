@@ -3,6 +3,7 @@ package com.angellight.spacegame.render;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
@@ -73,15 +74,15 @@ class GeometryRenderTest {
     }
 
     @Test
-    void polygonOverlayDrawsTrueSilhouetteAndClipsAtPublishedContactPlane() {
+    void polygonOverlayDrawsRigidColliderAndContactNormal() {
         SnapshotContext context = new SnapshotContext(3, 3, 1, "empty-space");
         EntitySnapshot host = entity(context, 0, Math.PI / 2, 0);
         var empty = OptionalDouble.empty();
         var offset = new SnapshotVector(0, 0.6);
         var normal = new SnapshotVector(0, 1);
         var zero = SnapshotVector.ZERO;
-        var contact = new CollisionSnapshot.Contact(10, true, offset, normal, 0.4, 0, zero, zero, empty, empty, empty);
-        var collision = new CollisionSnapshot(1.04, 0.5, false, empty, empty, List.of(contact), Optional.empty(), Optional.empty());
+        var contact = new CollisionSnapshot.Contact(10, offset, normal, zero);
+        var collision = new CollisionSnapshot(1.04, empty, List.of(contact));
         var geometry = new ColliderGeometrySnapshot(new OrientedBox(1, 0.25), Point.ORIGIN);
         var inspected = new EntitySnapshot(host.identity(), context, Map.of(PhysicsSnapshot.class, host.physics(), CollisionSnapshot.class, collision, ColliderGeometrySnapshot.class, geometry), List.of());
         ContactOverlay overlay = new ContactOverlay(new InspectionSource(inspected));
@@ -98,10 +99,8 @@ class GeometryRenderTest {
             graphics.dispose();
         }
 
-        Color cut = new Color(image.getRGB(63, 43));
-        Color effective = new Color(image.getRGB(63, 57));
-        assertTrue(cut.getRed() > cut.getBlue());
-        assertTrue(effective.getBlue() > cut.getBlue());
+        assertNotEquals(Color.BLACK.getRGB(), image.getRGB(60, 48));
+        assertNotEquals(Color.BLACK.getRGB(), image.getRGB(63, 43));
         assertEquals(Color.BLACK.getRGB(), image.getRGB(70, 43));
     }
 

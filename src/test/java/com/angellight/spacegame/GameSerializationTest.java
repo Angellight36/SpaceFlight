@@ -241,12 +241,13 @@ class GameSerializationTest {
         // Reserve a no-longer-live ID to make the saved watermark exceed all state IDs.
         new PhysicalBody(state.identification, 1);
         String text = save(state);
-        String encoded = Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classpath = String.join(File.pathSeparator, location(GameState.class), location(SerializationReloadProbe.class), location(Registry.class));
         Path output = Path.of("build", "reports", "serialization-reload-probe.log");
+        Path input = Path.of("build", "reports", "serialization-reload-input.txt");
         Files.createDirectories(output.getParent());
-        Process process = new ProcessBuilder(java, "-Djava.awt.headless=true", "-cp", classpath, SerializationReloadProbe.class.getName(), encoded).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        Files.writeString(input, Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
+        Process process = new ProcessBuilder(java, "-Djava.awt.headless=true", "-cp", classpath, SerializationReloadProbe.class.getName(), input.toAbsolutePath().toString()).redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {
             assertTrue(process.waitFor(20, TimeUnit.SECONDS), "Reload probe timed out");
             String log = Files.readString(output);

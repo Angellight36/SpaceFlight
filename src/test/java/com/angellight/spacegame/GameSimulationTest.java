@@ -9,7 +9,6 @@ import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.physics.Collider;
-import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.StructuralIntegrity;
 import com.angellight.spacegame.physics.StructuralMaterial;
@@ -30,12 +29,12 @@ class GameSimulationTest {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         PhysicalBody projectile = new PhysicalBody(state.identification, 1);
         projectile.setCollider(new Collider(new Circle(0.5)));
-        projectile.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        projectile.getCollider().setRestitution(1);
         projectile.setPosition(-4, 0);
         projectile.setVelocity(100, 0);
         PhysicalBody target = new PhysicalBody(state.identification, 10);
         target.setCollider(new Collider(new Circle(1)));
-        target.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        target.getCollider().setRestitution(1);
         state.physics.bodies.add(projectile);
         state.physics.bodies.add(target);
 

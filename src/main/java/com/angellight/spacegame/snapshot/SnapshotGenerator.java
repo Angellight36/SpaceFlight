@@ -272,7 +272,7 @@ public final class SnapshotGenerator {
             heading += Math.PI * 2;
         }
         Point center = body.getCenterOfMass();
-        OptionalDouble radius = body.getCollider() == null || body.getCollider().isFailed() ? OptionalDouble.empty() : OptionalDouble.of(body.getCollider().getRadius() + Math.hypot(center.x(), center.y()));
+        OptionalDouble radius = body.getCollider() == null ? OptionalDouble.empty() : OptionalDouble.of(body.getCollider().getRadius() + Math.hypot(center.x(), center.y()));
         return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(body.getAcceleration()), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, body.getAngularVelocity(), body.getAngularAcceleration(), torque, body.getMomentOfInertia() * body.getAngularVelocity(), body.getMomentOfInertia(), radius);
     }
 

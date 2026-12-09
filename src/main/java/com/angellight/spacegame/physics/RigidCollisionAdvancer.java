@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.Map;
 
 import com.angellight.spacegame.snapshot.CollisionSnapshot;
-/** Advances prepared motion through swept impacts without using the legacy compliant solver. */
+    /** Advances prepared motion through swept rigid impacts and persistent contact forces. */
 public final class RigidCollisionAdvancer {
     private static final int MAX_CONTACT_EVENTS_PER_INTERVAL = 4096;
 
@@ -24,11 +24,8 @@ public final class RigidCollisionAdvancer {
     private RigidContactTrace trace;
     private RigidContactTrace.Context diagnosticContext;
 
-    /** Legacy completion metadata; this advancer either completes or throws before skipping a candidate. */
-    public enum LimitReason { NONE, IMPACT_COUNT, NEAR_ZERO_TIME_EVENTS, DETECTOR_SEARCH, MULTIPLE }
-
-    /** Outcome for one fully advanced interval; completed intervals report no unchecked collision time. */
-    public record AdvanceResult(int impactsApplied, LimitReason limitReason, double uncheckedCollisionSeconds) { }
+    /** Impact events applied while one prepared interval was fully advanced. */
+    public record AdvanceResult(int impactsApplied) { }
 
     /** Receives safe event boundaries after temporary contact forces have been restored. */
     public interface StructuralEventHandler {
@@ -107,7 +104,7 @@ public final class RigidCollisionAdvancer {
      * @throws IllegalArgumentException if the duration is not positive and finite
      * @throws EventLimitException if the event budget is reached before the remaining duration is processed
      * @throws RigidCollisionDetector.SearchLimitException if a swept query cannot converge
-     * @throws RigidContactSolver.ContactResolutionException if a contact constraint cannot converge
+     * @throws CollisionResolutionException if a contact constraint cannot converge
      */
     public AdvanceResult advance(double duration) {
         return advance(duration, null);
@@ -237,7 +234,7 @@ public final class RigidCollisionAdvancer {
             }
         }
         physics.clearPreparedForces();
-        return new AdvanceResult(impacts, LimitReason.NONE, 0);
+        return new AdvanceResult(impacts);
     }
 
     private void recordStructuralLoads(List<StructuralLoad> loads, double startOffsetSeconds, double endOffsetSeconds) {

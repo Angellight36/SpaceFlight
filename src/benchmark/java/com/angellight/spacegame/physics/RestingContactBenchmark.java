@@ -23,7 +23,7 @@ public final class RestingContactBenchmark {
         if (ticks < 1 || steps[0] < 1) {
             throw new IllegalArgumentException("Ticks and subdivisions must be positive");
         }
-        System.out.println("scene ships substeps ticks mean_ms p95_ms max_ms physics_capacity_tps cpu_ms_per_sim_s checks events accepted rejected max_relative_speed max_spin_error momentum_error force_evaluations sweep_caps constraint_iterations static_trials kinetic_trials trial_mode_changes contact_begins separations final_relative_speed final_spin_error");
+        System.out.println("scene ships substeps ticks mean_ms p95_ms max_ms physics_capacity_tps cpu_ms_per_sim_s trajectory_checks impact_events integration_segments constraint_iterations friction_iterations overlap_corrections convergence_failures search_limit_hits max_relative_speed max_spin_error momentum_error final_relative_speed final_spin_error");
         for (String scene : new String[] {"sparse", "static-no-friction", "static-friction", "rotating-no-friction", "rotating-friction", "wreck-flight"}) {
             if (args.length > 2 && !scene.equals(args[2])) {
                 continue;
@@ -42,8 +42,7 @@ public final class RestingContactBenchmark {
         GameSimulation simulation = new GameSimulation(state);
         for (int tick = 0; tick < 2; tick++) simulation.advance(DT, substeps, Map.of());
         double[] times = new double[ticks];
-        long checks = 0, events = 0, accepted = 0, rejected = 0;
-        long evaluations = 0, caps = 0, iterations = 0, sticking = 0, sliding = 0, transitions = 0, begins = 0, separations = 0;
+        long checks = 0, events = 0, segments = 0, constraints = 0, friction = 0, overlaps = 0, failures = 0, searchLimits = 0;
         double maximumSpeed = 0, maximumSpin = 0;
         double finalSpeed = 0, finalSpin = 0;
         double[] initialMomentum = momentum(state);
@@ -52,19 +51,15 @@ public final class RestingContactBenchmark {
             long start = System.nanoTime();
             simulation.advance(DT, substeps, Map.of());
             times[tick] = (System.nanoTime() - start) / 1e6;
-            var work = simulation.collisionWork();
+            var work = simulation.rigidCollisionWork();
             checks += work.trajectoryChecks();
-            events += work.events();
-            accepted += work.numericalSegments();
-            rejected += work.rejectedSegments();
-            evaluations += work.forceEvaluations();
-            caps += work.sweepLimitHits();
-            iterations += work.constraintIterations();
-            sticking += work.staticFrictionTrials();
-            sliding += work.kineticFrictionTrials();
-            transitions += work.frictionTransitions();
-            begins += work.contactBegins();
-            separations += work.separations();
+            events += work.impactEvents();
+            segments += work.integrationSegments();
+            constraints += work.constraintIterations();
+            friction += work.frictionIterations();
+            overlaps += work.overlapCorrections();
+            failures += work.convergenceFailures();
+            searchLimits += work.searchLimitHits();
             finalSpeed = finalSpin = 0;
             if (!scene.equals("sparse")) {
                 PhysicalBody planet = state.physics.bodies.get(0);
@@ -89,7 +84,7 @@ public final class RestingContactBenchmark {
         double momentumError = Math.hypot(finalMomentum[0] - initialMomentum[0], finalMomentum[1] - initialMomentum[1]);
         double average = Arrays.stream(times).average().orElseThrow();
         Arrays.sort(times);
-        System.out.printf(Locale.ROOT, "%s %d %d %d %.6f %.6f %.6f %.2f %.3f %d %d %d %d %.9g %.9g %.9g %d %d %d %d %d %d %d %d %.9g %.9g%n", scene, count, substeps, ticks, average, times[(int) Math.floor((ticks - 1) * 0.95)], times[ticks - 1], 1000 / average, cpu / 1e6 / (ticks * DT), checks, events, accepted, rejected, maximumSpeed, maximumSpin, momentumError, evaluations, caps, iterations, sticking, sliding, transitions, begins, separations, finalSpeed, finalSpin);
+        System.out.printf(Locale.ROOT, "%s %d %d %d %.6f %.6f %.6f %.2f %.3f %d %d %d %d %d %d %d %d %.9g %.9g %.9g %.9g %.9g%n", scene, count, substeps, ticks, average, times[(int) Math.floor((ticks - 1) * 0.95)], times[ticks - 1], 1000 / average, cpu / 1e6 / (ticks * DT), checks, events, segments, constraints, friction, overlaps, failures, searchLimits, maximumSpeed, maximumSpin, momentumError, finalSpeed, finalSpin);
     }
 
     static GameState create(String scene, int count) {
@@ -116,7 +111,6 @@ public final class RestingContactBenchmark {
             double angle = index++ * 2 * Math.PI / count;
             double radius = planet.getCollider().getRadius() + body.getCollider().getGeometry().support(-1, 0) + body.getCenterOfMass().x();
             if (scene.equals("wreck-flight")) {
-                body.getCollider().fail();
                 ship.becomeWreck();
             }
             body.setHeading(new Angle2D(angle));

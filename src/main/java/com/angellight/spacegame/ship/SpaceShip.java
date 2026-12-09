@@ -190,13 +190,10 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** A failed ship remains a physical object but cannot produce thrust. */
     public boolean isWreck() { return wreck; }
 
-    /** Stops prepared propulsion and keeps a failed collision surface as an unbreakable physical wreck. */
+    /** Stops prepared propulsion while leaving the structurally failed ship collidable as a wreck. */
     public void becomeWreck() {
         if (wreck) {
             return;
-        }
-        if (physicalBody.getCollider() != null && physicalBody.getCollider().isFailed()) {
-            physicalBody.getCollider().restoreAsWreck();
         }
         wreck = true;
         physicalBody.addForce(-preparedPropulsionForce.x, -preparedPropulsionForce.y);
@@ -251,11 +248,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
             SpaceShip ship = new SpaceShip(identification, registry, null, identification.requireIssued(id), body, false, configuration);
             boolean savedWreck = data.children().containsKey("Wreck") && data.get("Wreck").asBoolean();
             boolean structuralFailure = body.getStructuralIntegrity() != null && body.getStructuralIntegrity().failed();
-            boolean legacyFailure = body.getCollider() != null && body.getCollider().isFailed();
-            if (legacyFailure) {
-                body.getCollider().restoreAsWreck();
-            }
-            if (savedWreck || structuralFailure || legacyFailure) {
+            if (savedWreck || structuralFailure) {
                 ship.becomeWreck();
             }
             return data.context().define(id, ship);

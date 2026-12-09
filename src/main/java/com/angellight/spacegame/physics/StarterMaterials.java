@@ -4,11 +4,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Editable prototype contact settings for newly generated bodies, in SI units. */
 public final class StarterMaterials {
-    public static final CollisionMaterial SPACECRAFT = new CollisionMaterial(10_000, 50, 0.1, true, 0.2);
-    public static final double CELESTIAL_STIFFNESS = 100_000_000;
-    public static final double CELESTIAL_DAMPING = 10_000;
-    public static final double MAX_RADIUS_FRACTION = 0.01;
-    public static final double MAX_CELESTIAL_COMPRESSION = 0.002;
+    private static final double SPACECRAFT_RESTITUTION = 0.2;
+    private static final double CELESTIAL_RESTITUTION = 0.2;
     public static final double PLANET_ROTATION_PERIOD_SECONDS = 86_400;
 
     private StarterMaterials() { }
@@ -22,10 +19,10 @@ public final class StarterMaterials {
         }
         collider.setFriction(0.6, 0.4);
         if (body.getKind() == CelestialBody.Kind.STAR) {
-            collider.setMaterial(CollisionMaterial.RIGID);
+            collider.setRestitution(0);
         }
         else {
-            collider.setMaterial(new CollisionMaterial(CELESTIAL_STIFFNESS, CELESTIAL_DAMPING, Math.min(collider.getRadius() * MAX_RADIUS_FRACTION, MAX_CELESTIAL_COMPRESSION), false, 0.2));
+            collider.setRestitution(CELESTIAL_RESTITUTION);
         }
     }
 
@@ -41,6 +38,6 @@ public final class StarterMaterials {
     /** Applies the starter material to a newly created spacecraft surface. */
     public static void configureSpacecraft(Collider collider) {
         collider.setFriction(0.6, 0.4);
-        collider.setMaterial(SPACECRAFT);
+        collider.setRestitution(SPACECRAFT_RESTITUTION);
     }
 }

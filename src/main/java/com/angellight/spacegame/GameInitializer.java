@@ -178,7 +178,7 @@ public final class GameInitializer {
 
     /** Tests collider-radius overlap plus the configured spawn gap in world meters. */
     private static boolean overlaps(PhysicalBody body, double x, double y, double shipRadius) {
-        if (body.getCollider() == null || body.getCollider().isFailed()) {
+        if (body.getCollider() == null) {
             return false;
         }
         Vec2 position = body.getPosition();

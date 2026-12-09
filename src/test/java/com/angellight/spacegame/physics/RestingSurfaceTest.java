@@ -16,8 +16,11 @@ class RestingSurfaceTest {
     void surfaceWreckRemainsCollidableWhileAnotherShipRespondsToItsOwnIntent() {
         GameState state = resting(true);
         var wreck = state.getFirstPlayer().spacecraft();
-        wreck.physicalBody.getCollider().fail();
         wreck.becomeWreck();
+        PhysicalBody probe = new PhysicalBody(state.identification, 1);
+        probe.setCollider(new Collider(new com.angellight.spacegame.geometry.Circle(0.1)));
+        probe.setPosition(wreck.physicalBody.getPosition());
+        assertTrue(new RigidCollisionDetector().query(wreck.physicalBody, MotionTrajectory.capture(wreck.physicalBody), probe, MotionTrajectory.capture(probe), 0).isPresent(), "A structural wreck remains an active rigid collider");
         var flying = new com.angellight.spacegame.ship.SpaceShip(state.identification, state.physics);
         state.addPlayer(2, flying);
         flying.physicalBody.setPosition(0, 510000);
@@ -27,7 +30,6 @@ class RestingSurfaceTest {
         for (int tick = 0; tick < 120; tick++) simulation.step(1d / 240, Map.of(2L, new com.angellight.spacegame.ship.SpaceShipIntent(1, 0)));
         assertTrue(flying.physicalBody.getVelocity().x > 2);
         assertFalse(flying.isWreck());
-        assertTrue(wreck.physicalBody.getCollider().containsEffective(0, 0));
         assertEquals(0, wreck.getThrust().x);
         assertEquals(0.5, state.getSimulationSeconds(), 1e-12);
     }
@@ -41,7 +43,7 @@ class RestingSurfaceTest {
         long checks = 0;
         for (int tick = 0; tick < 2400; tick++) {
             simulation.step(1d / 240, Map.of());
-            checks += simulation.collisionWork().trajectoryChecks();
+            checks += simulation.rigidCollisionWork().trajectoryChecks();
         }
         var p = ship.getPosition();
         var center = planet.getPosition();
@@ -127,7 +129,7 @@ class RestingSurfaceTest {
             assertEquals(b.getVelocity().y, a.getVelocity().y, 2e-7);
             assertEquals(b.getAngularVelocity(), a.getAngularVelocity(), 2e-7);
         }
-        assertTrue(first.collisionWork().trajectoryChecks() < 1000, "Resting contact must not repeatedly exhaust conservative sweep scans");
+        assertTrue(first.rigidCollisionWork().trajectoryChecks() < 1000, "Resting contact must not repeatedly exhaust conservative sweep scans");
     }
 
     @Test
@@ -160,10 +162,10 @@ class RestingSurfaceTest {
     @Test
     void parentRotationDoesNotAddAnExtraTranslationOrRotateFreeFlightVelocity() {
         for (boolean contact : new boolean[] {false, true}) {
-            var ids = new com.angellight.spacegame.IDGenerator();
-            PhysicsRegistry registry = new PhysicsRegistry(ids);
-            PhysicalBody parent = new PhysicalBody(ids, 1);
-            PhysicalBody child = new PhysicalBody(ids, 1);
+            GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+            PhysicsRegistry registry = state.physics;
+            PhysicalBody parent = new PhysicalBody(state.identification, 1);
+            PhysicalBody child = new PhysicalBody(state.identification, 1);
             parent.setAngularVelocity(0.5);
             child.setReferenceFrame(parent.getCoordinateFrame());
             child.setPosition(100, 0);
@@ -175,7 +177,7 @@ class RestingSurfaceTest {
                 child.setCollider(new CircleCollider(1));
                 child.setPosition(2, 0);
                 child.setVelocity(0, 0);
-                new CollisionSolver(registry).advance(0.1);
+                new GameSimulation(state).step(0.1, Map.of());
             } else {
                 registry.update(0.1);
             }

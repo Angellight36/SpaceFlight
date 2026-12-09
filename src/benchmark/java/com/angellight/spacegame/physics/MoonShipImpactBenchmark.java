@@ -32,22 +32,19 @@ public final class MoonShipImpactBenchmark {
             throw new IllegalArgumentException("repeat count must be positive");
         }
         double[] intervals = {1.0 / 4800, 1.0 / 2400, 1.0 / 1200, 1.0 / 600};
-        System.out.println("interval_s samples wall_ns_per_step cpu_ns_per_step force_evaluations trajectory_checks accepted_segments rejected_segments material_failures");
+        System.out.println("interval_s samples wall_ns_per_step cpu_ns_per_step trajectory_checks impact_events integration_segments constraint_iterations friction_iterations convergence_failures search_limit_hits");
         for (double interval : intervals) {
             for (int i = 0; i < 30; i++) run(interval);
             long wallNanos = 0;
             long cpuNanos = 0;
-            CollisionSolver.Work lastWork = null;
-            int failures = 0;
+            RigidCollisionAdvancer.Work lastWork = null;
             for (int i = 0; i < repeats; i++) {
                 Sample sample = run(interval);
                 wallNanos += sample.wallNanos();
                 cpuNanos += sample.cpuNanos();
                 lastWork = sample.work();
-                failures += sample.materialFailures();
             }
-            long accepted = lastWork.analyticalSegments() + lastWork.numericalSegments();
-            System.out.printf(java.util.Locale.ROOT, "%.9g %d %d %d %d %d %d %d %d%n", interval, repeats, wallNanos / repeats, cpuNanos / repeats, lastWork.forceEvaluations(), lastWork.trajectoryChecks(), accepted, lastWork.rejectedSegments(), failures / repeats);
+            System.out.printf(java.util.Locale.ROOT, "%.9g %d %d %d %d %d %d %d %d %d %d%n", interval, repeats, wallNanos / repeats, cpuNanos / repeats, lastWork.trajectoryChecks(), lastWork.impactEvents(), lastWork.integrationSegments(), lastWork.constraintIterations(), lastWork.frictionIterations(), lastWork.convergenceFailures(), lastWork.searchLimitHits());
         }
     }
 
@@ -58,7 +55,7 @@ public final class MoonShipImpactBenchmark {
         fixture.simulation().advance(interval, 1, Map.of(fixture.state().getFirstPlayer().id(), intent(fixture.ship())));
         long wallNanos = System.nanoTime() - wallStart;
         long cpuNanos = cpuNanos() - cpuStart;
-        return new Sample(wallNanos, cpuNanos, fixture.simulation().collisionWork(), fixture.simulation().drainMaterialFailures().size());
+        return new Sample(wallNanos, cpuNanos, fixture.simulation().rigidCollisionWork());
     }
 
     private static Fixture fixture(double interval) {
@@ -90,11 +87,11 @@ public final class MoonShipImpactBenchmark {
         double nx = Math.cos(SURFACE_ANGLE);
         double ny = Math.sin(SURFACE_ANGLE);
         shipBody.setPosition(moonPosition.x + distance * nx, moonPosition.y + distance * ny);
-        CollisionDiagnostics.Geometry contact = contactGeometry(moonBody, shipBody);
-        double contactAx = moonBody.getAngularVelocity() * contact.pointAY();
-        double contactAy = -moonBody.getAngularVelocity() * contact.pointAX();
-        double contactBx = shipBody.getAngularVelocity() * contact.pointBY();
-        double contactBy = -shipBody.getAngularVelocity() * contact.pointBX();
+        ContactGeometry contact = contactGeometry(moonBody, shipBody);
+        double contactAx = -moonBody.getAngularVelocity() * contact.pointAY();
+        double contactAy = moonBody.getAngularVelocity() * contact.pointAX();
+        double contactBx = -shipBody.getAngularVelocity() * contact.pointBY();
+        double contactBy = shipBody.getAngularVelocity() * contact.pointBX();
         double relativeX = -CLOSING_SPEED * contact.nx() - TANGENT_SPEED * contact.ny();
         double relativeY = -CLOSING_SPEED * contact.ny() + TANGENT_SPEED * contact.nx();
         shipBody.setVelocity(moonVelocity.x + relativeX + contactBx - contactAx, moonVelocity.y + relativeY + contactBy - contactAy);
@@ -123,11 +120,13 @@ public final class MoonShipImpactBenchmark {
         return (low + high) * 0.5;
     }
 
-    private static CollisionDiagnostics.Geometry contactGeometry(PhysicalBody a, PhysicalBody b) {
-        if (a.getID() < b.getID()) {
-            return ContactInterval.currentGeometry(a, b);
-        }
-        return ContactInterval.currentGeometry(b, a);
+    private static ContactGeometry contactGeometry(PhysicalBody a, PhysicalBody b) {
+        PhysicalBody first = a.getID() < b.getID() ? a : b;
+        PhysicalBody second = a.getID() < b.getID() ? b : a;
+        RigidCollisionDetector.Contact contact = new RigidCollisionDetector().query(first, MotionTrajectory.capture(first), second, MotionTrajectory.capture(second), 0).orElseThrow();
+        Vec2 firstPosition = first.getPosition();
+        Vec2 secondPosition = second.getPosition();
+        return new ContactGeometry(first, second, contact.normalX(), contact.normalY(), contact.pointX() - firstPosition.x, contact.pointY() - firstPosition.y, contact.pointX() - secondPosition.x, contact.pointY() - secondPosition.y);
     }
 
     private static long cpuNanos() {
@@ -136,5 +135,6 @@ public final class MoonShipImpactBenchmark {
     }
 
     private record Fixture(GameState state, SpaceShip ship, GameSimulation simulation) { }
-    private record Sample(long wallNanos, long cpuNanos, CollisionSolver.Work work, int materialFailures) { }
+    private record ContactGeometry(PhysicalBody a, PhysicalBody b, double nx, double ny, double pointAX, double pointAY, double pointBX, double pointBY) { }
+    private record Sample(long wallNanos, long cpuNanos, RigidCollisionAdvancer.Work work) { }
 }

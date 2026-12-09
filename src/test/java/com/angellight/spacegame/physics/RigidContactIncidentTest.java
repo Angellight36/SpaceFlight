@@ -224,7 +224,7 @@ class RigidContactIncidentTest {
     }
 
     @Test
-    void collisionWorkCompatibilityCountersIncludeActiveRigidSearchesAndEvents() {
+    void rigidCollisionWorkReportsActiveSearchesAndEvents() {
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         SpaceShip ship = state.getFirstPlayer().spacecraft();
         ship.physicalBody.setPosition(-2, 0);
@@ -238,7 +238,7 @@ class RigidContactIncidentTest {
 
         simulation.step(0.2, Map.of());
 
-        assertTrue(simulation.collisionWork().trajectoryChecks() > 0);
+        assertTrue(simulation.rigidCollisionWork().trajectoryChecks() > 0);
         assertTrue(simulation.rigidCollisionWork().sweepIterations() > 0);
         assertTrue(simulation.rigidCollisionWork().impactEvents() > 0);
     }
@@ -279,7 +279,7 @@ class RigidContactIncidentTest {
         var snapshot = simulation.collisionDiagnostics().get(scene.ship().physicalBody.getID());
         assertNotNull(snapshot);
         for (CollisionSnapshot.Contact contact : snapshot.contacts()) {
-            if (contact.otherBodyId() == scene.planet().getID() && contact.active()) {
+            if (contact.otherBodyId() == scene.planet().getID()) {
                 return contact;
             }
         }

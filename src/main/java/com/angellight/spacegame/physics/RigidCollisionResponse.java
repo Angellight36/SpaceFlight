@@ -84,7 +84,7 @@ public final class RigidCollisionResponse {
             if (colliderA == null || colliderB == null) {
                 throw new IllegalArgumentException("Both contact bodies must have colliders");
             }
-            double restitution = Math.sqrt(colliderA.getMaterial().restitution() * colliderB.getMaterial().restitution());
+        double restitution = Math.sqrt(colliderA.getRestitution() * colliderB.getRestitution());
             double staticFriction = combineFriction(colliderA.getStaticFriction(), colliderB.getStaticFriction());
             double kineticFriction = combineFriction(colliderA.getKineticFriction(), colliderB.getKineticFriction());
             ImpactRow row = new ImpactRow(contact, armA, armB, normalSpeed, tangentSpeed);

@@ -2,6 +2,7 @@ package com.angellight.spacegame.network;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,7 +19,6 @@ import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.Collider;
-import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
@@ -79,20 +79,17 @@ class ServerLoopTest {
 
             GameState.Player player = server.playerForConnection(peer).orElseThrow();
             PhysicalBody ship = player.spacecraft().physicalBody;
-            PhysicalBody obstacle = new PhysicalBody(state.identification, 10);
+            PhysicalBody obstacle = new PhysicalBody(state.identification, Double.MIN_VALUE);
             obstacle.setCollider(new Collider(new Circle(0.5)));
-            CollisionMaterial unstableMaterial = new CollisionMaterial(Double.MAX_VALUE, Double.MAX_VALUE, 0.1, false, 0);
-            ship.getCollider().setMaterial(unstableMaterial);
-            obstacle.getCollider().setMaterial(unstableMaterial);
             ship.setPosition(0, 0);
-            ship.setVelocity(200, 0);
+            ship.setVelocity(0, 0);
             obstacle.setPosition(0.95, 0);
             state.physics.bodies.add(obstacle);
 
             double beforeFailure = state.getSimulationSeconds();
             server.update(1.0 / 240);
-            assertTrue(server.getSimulationFault().getMessage().contains("Pair "));
-            assertTrue(server.getSimulationFault().getMessage().contains("referenceFrameOwner"));
+            assertNotNull(server.getSimulationFault());
+            assertTrue(server.getSimulationFault().getMessage().contains("Overlapping contact has no finite effective mass"), server.getSimulationFault().getMessage());
             assertEquals(beforeFailure, state.getSimulationSeconds());
 
             for (int tick = 0; tick < 10; tick++) server.update(1.0 / 240);
@@ -100,9 +97,7 @@ class ServerLoopTest {
             assertEquals(0, paused.context().timeAcceleration());
             assertTrue(paused.context().numericalFailurePaused());
             String log = ServerLoop.collisionFailureMessage(state.getSimulationSeconds(), 1, server.getSimulationFault());
-            assertTrue(log.contains("Pair "));
-            assertTrue(log.contains("referenceFrameOwner"));
-            assertFalse(log.contains("{2}"));
+            assertTrue(log.contains("Overlapping contact has no finite effective mass"), log);
         }
     }
     @Test
@@ -142,8 +137,7 @@ class ServerLoopTest {
             assertEquals(0.001, snapshot.context().simulationSeconds());
             assertTrue(snapshot.entities().get(0).component(ForceSampleSnapshot.class).isPresent());
             var planet = snapshot.entities().get(0).component(CollisionSnapshot.class).orElseThrow();
-            assertEquals(state.physics.bodies.get(0).getCollider().getRadius(), planet.trueRadius());
-            assertTrue(planet.contacts().get(0).active());
+            assertEquals(state.physics.bodies.get(0).getCollider().getRadius(), planet.boundingRadius());
             assertTrue(planet.contacts().get(0).force().length() > 0);
             assertNull(first.pollEvent());
             assertNull(second.pollEvent());

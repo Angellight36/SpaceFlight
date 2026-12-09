@@ -1,6 +1,8 @@
 package com.angellight.spacegame;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Map;
 import com.angellight.spacegame.physics.PhysicalBody;
@@ -12,8 +14,9 @@ public final class SerializationReloadProbe {
 
     private SerializationReloadProbe() { }
 
-    public static void main(String[] arguments) {
-        String text = new String(Base64.getDecoder().decode(arguments[0]), StandardCharsets.UTF_8);
+    public static void main(String[] arguments) throws Exception {
+        String encoded = Files.readString(Path.of(arguments[0]));
+        String text = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
         DataNode root = SerializationParser.parse(text);
         long expected = root.get("GameState").get("Identification").get("NextID").asLong();
         GameState state = GameSerialization.createRegistry().bind(root).get("GameState").asObject(GameState.class);

@@ -94,7 +94,7 @@ class RespawnIntegrationTest {
             assertNotEquals(initial.spacecraftId(), replacement.spacecraftId());
             assertEquals(replacement.spacecraftId(), player.spacecraft().getID());
             assertEquals(0, player.spacecraft().physicalBody.getVelocity().x, 1e-9);
-            assertTrue(old.physicalBody.getCollider().containsEffective(0, 0));
+            assertTrue(old.physicalBody.getCollider().getGeometry().contains(0, 0));
             assertTrue(first.send(firstConnection, PacketSerializer.serialize(new SpaceShipIntentPacket(new SpaceShipIntent(0.8, 0), 2, replacement.spacecraftId()))));
             loop.update(0.01);
             assertEquals(0.04, player.spacecraft().physicalBody.getVelocity().x, 1e-8);

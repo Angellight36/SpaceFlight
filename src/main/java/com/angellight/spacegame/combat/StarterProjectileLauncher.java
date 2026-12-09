@@ -79,7 +79,7 @@ public final class StarterProjectileLauncher {
         RigidCollisionDetector detector = new RigidCollisionDetector();
         MotionTrajectory probeTrajectory = MotionTrajectory.capture(probe);
         for (PhysicalBody body : state.physics.bodies) {
-            if (body.getCollider() == null || body.getCollider().isFailed()) {
+            if (body.getCollider() == null) {
                 continue;
             }
             if (isActiveProjectile(state, body)) {

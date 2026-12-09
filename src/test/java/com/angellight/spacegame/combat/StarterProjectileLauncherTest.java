@@ -18,7 +18,6 @@ import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.Collider;
-import com.angellight.spacegame.physics.CollisionMaterial;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.StructuralIntegrity;
 import com.angellight.spacegame.physics.StructuralMaterial;
@@ -57,7 +56,7 @@ class StarterProjectileLauncherTest {
         assertEquals(-4 - StarterProjectileLauncher.PROJECTILE_MASS_KILOGRAMS * StarterProjectileLauncher.MUZZLE_SPEED_METERS_PER_SECOND, ship.physicalBody.getVelocity().y, 1e-12);
         assertEquals(initialAngularVelocity + mount.x * -StarterProjectileLauncher.PROJECTILE_MASS_KILOGRAMS * StarterProjectileLauncher.MUZZLE_SPEED_METERS_PER_SECOND / inertia, ship.physicalBody.getAngularVelocity(), 1e-12);
         assertEquals(1, state.projectileCount());
-        assertTrue(ship.physicalBody.getCollider().containsEffective(0, 0));
+        assertTrue(ship.physicalBody.getCollider().getGeometry().contains(0, 0));
         assertNotEquals(ship.getID(), projectile.getID());
     }
 
@@ -91,7 +90,7 @@ class StarterProjectileLauncherTest {
     }
 
     @Test
-    void highSpeedProjectileImpactUsesMaterialFailureAndPreservesLinearMomentum() {
+    void highSpeedProjectileImpactUsesStructuralFailureAndPreservesLinearMomentum() {
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         SpaceShip shooter = state.getFirstPlayer().spacecraft();
         shooter.physicalBody.setPosition(-10, 0);
@@ -108,13 +107,13 @@ class StarterProjectileLauncherTest {
         GameSimulation simulation = new GameSimulation(state);
         simulation.advance(0.04, 100, Map.of());
 
-        assertTrue(target.isWreck(), "A high-speed round should fail the starter spacecraft through its collision material; target velocity=" + target.physicalBody.getVelocity() + " projectile position=" + projectile.getPhysicalBody().getPosition() + " work=" + simulation.collisionWork());
-        assertFalse(target.physicalBody.getCollider().isFailed(), "Interim wreckage remains physically collidable");
-        assertTrue(target.physicalBody.getCollider().getMaterial().breakable(), "Structural failure preserves the rigid solver's collision material");
+        assertTrue(target.isWreck(), "A high-speed round should fail the starter spacecraft through structural damage; target velocity=" + target.physicalBody.getVelocity() + " projectile position=" + projectile.getPhysicalBody().getPosition() + " work=" + simulation.rigidCollisionWork());
+        assertTrue(target.physicalBody.getCollider() != null, "A structural wreck remains a physical collider");
         Vec2 momentumAfterImpact = totalMomentum(state);
         assertEquals(momentumAfterLaunch.x, momentumAfterImpact.x, 1e-6);
         assertEquals(momentumAfterLaunch.y, momentumAfterImpact.y, 1e-6);
-        assertTrue(simulation.collisionWork().forceEvaluations() < 100_000, simulation.collisionWork().toString());
+        assertEquals(0, simulation.rigidCollisionWork().searchLimitHits(), simulation.rigidCollisionWork().toString());
+        assertEquals(0, simulation.rigidCollisionWork().convergenceFailures(), simulation.rigidCollisionWork().toString());
     }
 
     @Test
@@ -161,7 +160,7 @@ class StarterProjectileLauncherTest {
     private static PhysicalBody stationaryTarget(GameState state, double x, double mass) {
         PhysicalBody target = new PhysicalBody(state.identification, mass);
         target.setCollider(new Collider(new Circle(0.5)));
-        target.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 0));
+        target.getCollider().setRestitution(0);
         target.setPosition(x, 0);
         state.physics.bodies.add(target);
         return target;

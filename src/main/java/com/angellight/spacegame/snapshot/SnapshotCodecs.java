@@ -10,7 +10,6 @@ import java.util.OptionalDouble;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryCodec;
 import com.angellight.spacegame.geometry.Point;
-import com.angellight.spacegame.physics.MaterialFailure;
 
 import com.angellight.spacegame.orbit.OrbitPrediction;
 import com.angellight.spacegame.orbit.OrbitType;
@@ -461,48 +460,20 @@ public final class SnapshotCodecs {
         @Override
         public SerializationBuffer serialize(CollisionSnapshot value) {
             SerializationBuffer data = new SerializationBuffer();
-            putNumber(data, "TrueRadius", value.trueRadius());
-            putNumber(data, "MaximumCompression", value.maximumCompression());
-            data.put("Failed", value.failed());
+            putNumber(data, "BoundingRadius", value.boundingRadius());
             putOptionalDouble(data, "KineticEnergy", value.kineticEnergy());
-            putOptionalDouble(data, "ElasticEnergy", value.elasticEnergy());
             SerializationBuffer contacts = new SerializationBuffer();
             int index = 0;
             for (CollisionSnapshot.Contact contact : value.contacts()) {
                 SerializationBuffer entry = new SerializationBuffer();
                 entry.put("OtherBody", contact.otherBodyId());
-                entry.put("Active", contact.active());
                 entry.put("PointOffset", VECTOR.serialize(contact.pointOffset()));
                 entry.put("Normal", VECTOR.serialize(contact.normal()));
-                putNumber(entry, "Compression", contact.compression());
-                putNumber(entry, "OtherCompression", contact.otherCompression());
                 entry.put("Force", VECTOR.serialize(contact.force()));
-                entry.put("RigidImpulse", VECTOR.serialize(contact.rigidImpulse()));
-                putOptionalDouble(entry, "DampingLoss", contact.dampingLoss());
-                putOptionalDouble(entry, "FrictionLoss", contact.frictionLoss());
-                putOptionalDouble(entry, "RigidNormalLoss", contact.rigidNormalLoss());
                 contacts.put("Entry" + index++, entry);
             }
             contacts.put("Size", index);
             data.put("Contacts", contacts);
-            if (value.failure().isPresent()) {
-                var failure = value.failure().orElseThrow();
-                SerializationBuffer event = new SerializationBuffer();
-                event.put("Body", failure.bodyId());
-                event.put("OtherBody", failure.otherBodyId());
-                putNumber(event, "RequiredCompression", failure.requiredCompression());
-                putNumber(event, "AvailableCompression", failure.availableCompression());
-                data.put("Failure", event);
-            }
-            if (value.lastRigidTransfer().isPresent()) {
-                var transfer = value.lastRigidTransfer().orElseThrow();
-                SerializationBuffer event = new SerializationBuffer();
-                event.put("OtherBody", transfer.otherBodyId());
-                event.put("Impulse", VECTOR.serialize(transfer.impulse()));
-                putOptionalDouble(event, "NormalLoss", transfer.normalLoss());
-                putOptionalDouble(event, "FrictionLoss", transfer.frictionLoss());
-                data.put("LastRigidTransfer", event);
-            }
             return data;
         }
 
@@ -510,24 +481,10 @@ public final class SnapshotCodecs {
         public CollisionSnapshot deserialize(DataNode data) {
             List<CollisionSnapshot.Contact> contacts = new ArrayList<>();
             for (DataNode entry : data.get("Contacts").entries()) {
-                contacts.add(new CollisionSnapshot.Contact(nonnegativeLong(entry.get("OtherBody")), entry.get("Active").asBoolean(), entry.get("PointOffset").asObject(SnapshotVector.class), entry.get("Normal").asObject(SnapshotVector.class), nonnegative(entry.get("Compression")), nonnegative(entry.get("OtherCompression")), entry.get("Force").asObject(SnapshotVector.class), entry.get("RigidImpulse").asObject(SnapshotVector.class), optionalEnergy(entry.get("DampingLoss")), optionalEnergy(entry.get("FrictionLoss")), optionalEnergy(entry.get("RigidNormalLoss"))));
+                contacts.add(new CollisionSnapshot.Contact(nonnegativeLong(entry.get("OtherBody")), entry.get("PointOffset").asObject(SnapshotVector.class), entry.get("Normal").asObject(SnapshotVector.class), entry.get("Force").asObject(SnapshotVector.class)));
             }
-            Optional<MaterialFailure> failure = Optional.empty();
-            DataNode event = data.children().get("Failure");
-            if (event != null) {
-                failure = Optional.of(new MaterialFailure(nonnegativeLong(event.get("Body")), nonnegativeLong(event.get("OtherBody")), nonnegative(event.get("RequiredCompression")), nonnegative(event.get("AvailableCompression"))));
-            }
-            Optional<CollisionSnapshot.RigidTransfer> transfer = Optional.empty();
-            DataNode last = data.children().get("LastRigidTransfer");
-            if (last != null) {
-                transfer = Optional.of(new CollisionSnapshot.RigidTransfer(nonnegativeLong(last.get("OtherBody")), last.get("Impulse").asObject(SnapshotVector.class), optionalEnergy(last.get("NormalLoss")), optionalEnergy(last.get("FrictionLoss"))));
-            }
-            double radius = positive(data.get("TrueRadius"));
-            double maximum = nonnegative(data.get("MaximumCompression"));
-            if (maximum >= radius) {
-                throw new IllegalArgumentException("Snapshot compression must leave a positive core");
-            }
-            return new CollisionSnapshot(radius, maximum, data.get("Failed").asBoolean(), optionalEnergy(data.get("KineticEnergy")), optionalEnergy(data.get("ElasticEnergy")), contacts, failure, transfer);
+            double radius = nonnegative(data.get("BoundingRadius"));
+            return new CollisionSnapshot(radius, optionalEnergy(data.get("KineticEnergy")), contacts);
         }
 
     /** Restores orbital energy while preserving absent values for degenerate predictions. */

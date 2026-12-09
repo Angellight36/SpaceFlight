@@ -235,9 +235,9 @@ public final class RigidCollisionDetector {
         return Optional.ofNullable(search(a, trajectoryA, b, trajectoryB, duration, work));
     }
 
-    /** Checks the undeformed collider's eligibility without changing its material or contact cuts. */
+    /** Checks whether both physical bodies have collision geometry. */
     private static boolean active(PhysicalBody body) {
-        return body.getCollider() != null && !body.getCollider().isFailed();
+        return body.getCollider() != null;
     }
 
     /** Validates the query horizon before capturing or evaluating trajectories. */

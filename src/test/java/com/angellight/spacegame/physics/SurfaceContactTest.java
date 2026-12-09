@@ -1,19 +1,18 @@
 package com.angellight.spacegame.physics;
 
-import com.angellight.spacegame.IDGenerator;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import com.angellight.spacegame.GameSimulation;
+import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.math.VectorMath;
+import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Exercises sustained gravity-supported contact on stationary, moving, and accelerating circular surfaces. */
 class SurfaceContactTest {
-    private static final IDGenerator TEST_IDS = new IDGenerator();
-
     @Test
     void gravitySupportsRestingContactForThousandsOfStepsWithoutPenetrationBounceOrDrift() {
         for (Vec2 velocity : new Vec2[] { new Vec2(0, 0), new Vec2(1234.5, -987.25) }) {
@@ -64,30 +63,25 @@ class SurfaceContactTest {
     }
 
     private static final class Surface {
-        private final PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        private final GravitySolver gravity = new GravitySolver(physics);
-        private final CollisionSolver collisions = new CollisionSolver(physics);
+        private final GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        private final GameSimulation simulation = new GameSimulation(state);
         private final PhysicalBody planet;
-        private final PhysicalBody ship = new PhysicalBody(TEST_IDS, 1);
+        private final PhysicalBody ship = new PhysicalBody(state.identification, 1);
 
         private Surface(double surfaceGravity, Vec2 velocity) {
-            planet = new PhysicalBody(TEST_IDS, surfaceGravity * 101 * 101 / Constants.GravitationalConstant);
+            planet = new PhysicalBody(state.identification, surfaceGravity * 101 * 101 / Constants.GravitationalConstant);
             planet.setCollider(new CircleCollider(100));
             planet.setPosition(1e8, -1e8);
             planet.setVelocity(velocity);
             ship.setCollider(new CircleCollider(1));
             ship.setPosition(1e8 + 101, -1e8);
             ship.setVelocity(velocity);
-            physics.bodies.add(planet);
-            physics.bodies.add(ship);
+            state.physics.bodies.add(planet);
+            state.physics.bodies.add(ship);
         }
 
         private void step(double seconds) {
-            gravity.updateForces();
-            physics.updateVelocities(seconds);
-            collisions.resolve();
-            physics.updatePositions(seconds);
-            collisions.resolve();
+            simulation.step(seconds, java.util.Map.of());
         }
     }
 }

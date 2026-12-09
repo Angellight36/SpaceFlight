@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.Geometry;
 
 /** Verifies continuous event progression through a caller-sized rigid-physics interval. */
 class RigidCollisionAdvancerTest {
@@ -16,8 +17,8 @@ class RigidCollisionAdvancerTest {
         PhysicalBody projectile = world.circle(0.05, -10, 0, 300, 0.03, 1);
         PhysicalBody target = world.circle(10, 0, 0, 0, 1, 1);
         world.add(projectile, target);
-        Collider.EffectiveGeometry projectileGeometry = projectile.getCollider().getEffectiveGeometry();
-        Collider.EffectiveGeometry targetGeometry = target.getCollider().getEffectiveGeometry();
+        Geometry projectileGeometry = projectile.getCollider().getGeometry();
+        Geometry targetGeometry = target.getCollider().getGeometry();
 
         int impacts = world.advancer.advance(0.1).impactsApplied();
 
@@ -27,8 +28,8 @@ class RigidCollisionAdvancerTest {
         assertTrue(target.getVelocity().x > 0);
         assertEquals(0, projectile.getAccumulatedForce().x, 0);
         assertEquals(0, target.getAccumulatedForce().x, 0);
-        assertEquals(projectileGeometry, projectile.getCollider().getEffectiveGeometry());
-        assertEquals(targetGeometry, target.getCollider().getEffectiveGeometry());
+        assertEquals(projectileGeometry, projectile.getCollider().getGeometry());
+        assertEquals(targetGeometry, target.getCollider().getGeometry());
     }
 
     @Test
@@ -150,7 +151,7 @@ class RigidCollisionAdvancerTest {
     }
 
     @Test
-    void moreThanTheFormerNearZeroEventLimitStillAdvancesTheRemainingInterval() {
+    void manyCloselySpacedImpactEventsAdvanceTheFullInterval() {
         World world = new World();
         PhysicalBody frontier = null;
         for (int index = 0; index < 130; index++) {
@@ -164,8 +165,8 @@ class RigidCollisionAdvancerTest {
         RigidCollisionAdvancer.AdvanceResult result = world.advancer.advance(0.0000135);
 
         assertEquals(129, result.impactsApplied());
-        assertEquals(RigidCollisionAdvancer.LimitReason.NONE, result.limitReason());
-        assertEquals(0, result.uncheckedCollisionSeconds(), 0);
+        assertEquals(0, world.advancer.work().searchLimitHits());
+        assertEquals(0, world.advancer.work().convergenceFailures());
         assertTrue(frontier.getPosition().x > 129.0000129, "frontier x=" + frontier.getPosition().x + " v=" + frontier.getVelocity().x);
         assertTrue(frontier.getVelocity().x > 0, "frontier x=" + frontier.getPosition().x + " v=" + frontier.getVelocity().x);
         assertEquals(0, frontier.getAccumulatedForce().x, 0);
@@ -179,7 +180,7 @@ class RigidCollisionAdvancerTest {
         private PhysicalBody circle(double mass, double x, double y, double velocityX, double radius, double restitution) {
             PhysicalBody body = new PhysicalBody(ids, mass);
             body.setCollider(new Collider(new Circle(radius)));
-            body.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, restitution));
+            body.getCollider().setRestitution(restitution);
             body.setPosition(x, y);
             body.setVelocity(velocityX, 0);
             return body;

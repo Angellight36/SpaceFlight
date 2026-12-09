@@ -41,8 +41,9 @@ class PlanetShipImpactRegressionTest {
         Scenario beforeFailure = scenario(BASE_SURFACE_ANGLE, BASE_HEADING_OFFSET, BASE_ANGULAR_VELOCITY, BASE_CLOSING_SPEED, -BASE_DEPTH, BASE_TANGENT_SPEED, 1e-8, 0.6, 0.4, CelestialBody.Kind.PLANET);
         GameSimulation shortStep = new GameSimulation(beforeFailure.state());
         shortStep.advance(beforeFailure.dt(), 1, Map.of(beforeFailure.state().getFirstPlayer().id(), intent(beforeFailure.ship())));
-        assertFalse(beforeFailure.ship().isWreck(), "The original depth is below the spacecraft's deformation limit");
-        assertTrue(shortStep.collisionWork().forceEvaluations() < 10_000);
+        assertFalse(beforeFailure.ship().isWreck(), "The ship remains intact before its impact event is resolved");
+        assertEquals(0, shortStep.rigidCollisionWork().searchLimitHits());
+        assertEquals(0, shortStep.rigidCollisionWork().convergenceFailures());
 
         Scenario reported = scenario(BASE_SURFACE_ANGLE, BASE_HEADING_OFFSET, BASE_ANGULAR_VELOCITY, BASE_CLOSING_SPEED, -BASE_DEPTH, BASE_TANGENT_SPEED, BASE_INTERVAL, 0.6, 0.4, CelestialBody.Kind.PLANET);
         GameSimulation simulation = new GameSimulation(reported.state());
@@ -113,8 +114,8 @@ class PlanetShipImpactRegressionTest {
         assertEquals(shipIntegrity.failureSimulationSeconds(), subdividedIntegrity.failureSimulationSeconds(), STRUCTURAL_EVENT_TIME_TOLERANCE_SECONDS);
         assertEquals("impact with body #" + reported.targetBody().physicalBody.getID(), shipIntegrity.failureSource());
         assertEquals(reported.dt(), reported.state().getSimulationSeconds(), 1e-14);
-        assertTrue(simulation.collisionWork().forceEvaluations() < 10_000, simulation.collisionWork().toString());
-        assertTrue(simulation.collisionWork().numericalSegments() + simulation.collisionWork().analyticalSegments() < 500, simulation.collisionWork().toString());
+        assertEquals(0, simulation.rigidCollisionWork().searchLimitHits(), simulation.rigidCollisionWork().toString());
+        assertEquals(0, simulation.rigidCollisionWork().convergenceFailures(), simulation.rigidCollisionWork().toString());
     }
 
     @Test
@@ -147,8 +148,8 @@ class PlanetShipImpactRegressionTest {
             GameSimulation simulation = new GameSimulation(scenario.state());
             simulation.advance(scenario.dt(), 1, Map.of(scenario.state().getFirstPlayer().id(), intent(scenario.ship())));
             assertEquals(scenario.dt(), scenario.state().getSimulationSeconds(), Math.max(1e-14, scenario.dt() * 1e-10));
-            assertTrue(simulation.collisionWork().forceEvaluations() < 20_000, "parameters=" + java.util.Arrays.toString(values) + " work=" + simulation.collisionWork());
-            assertTrue(simulation.collisionWork().numericalSegments() + simulation.collisionWork().analyticalSegments() < 2_000, "parameters=" + java.util.Arrays.toString(values) + " work=" + simulation.collisionWork());
+            assertEquals(0, simulation.rigidCollisionWork().searchLimitHits(), "parameters=" + java.util.Arrays.toString(values) + " work=" + simulation.rigidCollisionWork());
+            assertEquals(0, simulation.rigidCollisionWork().convergenceFailures(), "parameters=" + java.util.Arrays.toString(values) + " work=" + simulation.rigidCollisionWork());
         }
     }
 
@@ -161,7 +162,7 @@ class PlanetShipImpactRegressionTest {
         simulation.advance(scenario.dt(), 1, Map.of(scenario.state().getFirstPlayer().id(), new SpaceShipIntent(1, requestedHeading)));
         assertEquals(scenario.dt(), scenario.state().getSimulationSeconds(), 1e-14);
         assertTrue(Math.abs(scenario.ship().physicalBody.getAngularVelocity() - initialOmega) > 1e-6, "PD steering torque is integrated during the impact");
-        assertTrue(simulation.collisionWork().forceEvaluations() < 20_000, simulation.collisionWork().toString());
+        assertEquals(0, simulation.rigidCollisionWork().convergenceFailures(), simulation.rigidCollisionWork().toString());
     }
 
     private static SpaceShipIntent intent(SpaceShip ship) {
@@ -203,8 +204,8 @@ class PlanetShipImpactRegressionTest {
         double nx = Math.cos(surfaceAngle);
         double ny = Math.sin(surfaceAngle);
         shipBody.setPosition(targetPosition.x + distance * nx, targetPosition.y + distance * ny);
-        CollisionDiagnostics.Geometry geometry = contactGeometry(targetPhysicalBody, shipBody);
-        boolean targetIsA = geometry.pair().a() == targetPhysicalBody.getID();
+        ContactGeometry geometry = contactGeometry(targetPhysicalBody, shipBody);
+        boolean targetIsA = geometry.a().getID() == targetPhysicalBody.getID();
         double targetPointX = targetIsA ? geometry.pointAX() : geometry.pointBX();
         double targetPointY = targetIsA ? geometry.pointAY() : geometry.pointBY();
         double shipPointX = targetIsA ? geometry.pointBX() : geometry.pointAX();
@@ -253,11 +254,13 @@ class PlanetShipImpactRegressionTest {
         return (low + high) * 0.5;
     }
 
-    private static CollisionDiagnostics.Geometry contactGeometry(PhysicalBody a, PhysicalBody b) {
-        if (a.getID() < b.getID()) {
-            return ContactInterval.currentGeometry(a, b);
-        }
-        return ContactInterval.currentGeometry(b, a);
+    private static ContactGeometry contactGeometry(PhysicalBody a, PhysicalBody b) {
+        PhysicalBody first = a.getID() < b.getID() ? a : b;
+        PhysicalBody second = a.getID() < b.getID() ? b : a;
+        RigidCollisionDetector.Contact contact = new RigidCollisionDetector().query(first, MotionTrajectory.capture(first), second, MotionTrajectory.capture(second), 0).orElseThrow();
+        Vec2 firstPosition = first.getPosition();
+        Vec2 secondPosition = second.getPosition();
+        return new ContactGeometry(first, second, contact.normalX(), contact.normalY(), contact.pointX() - firstPosition.x, contact.pointY() - firstPosition.y, contact.pointX() - secondPosition.x, contact.pointY() - secondPosition.y);
     }
 
     private static String impactReport(Scenario scenario, GameSimulation simulation) {
@@ -285,4 +288,5 @@ class PlanetShipImpactRegressionTest {
     }
 
     private record Scenario(GameState state, CelestialBody targetBody, SpaceShip ship, double dt, double preImpactNormalSpeed, double preImpactTangentialSpeed) { }
+    private record ContactGeometry(PhysicalBody a, PhysicalBody b, double nx, double ny, double pointAX, double pointAY, double pointBX, double pointBY) { }
 }

@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipControls;
@@ -22,57 +21,31 @@ class GameLoopSeparationTest {
     private static final MouseInput NO_MOUSE = new MouseInput(false, 0, 0, Set.of());
 
     @Test
-    void desktopStateAndSnapshotsMatchReferenceOrchestrationWithConstantAcceleration() {
+    void desktopAdapterUsesTheRigidSimulationAcrossTimeAccelerationSettings() {
         for (SimulationEnvironment environment : new SimulationEnvironment[] {SimulationEnvironment.SOLAR_SYSTEM, SimulationEnvironment.SINGLE_PLANET, SimulationEnvironment.EMPTY_SPACE}) {
-            Controls expectedControls = new Controls();
             Controls actualControls = new Controls();
-            PhysicsRegistry expectedPhysics = new PhysicsRegistry(new IDGenerator());
-            PhysicsRegistry actualPhysics = new PhysicsRegistry(new IDGenerator());
-            LegacyGameLoopReference expected = new LegacyGameLoopReference(expectedPhysics, new RenderableRegistry(), expectedControls, environment);
-            GameLoop actual = new GameLoop(new GameStateProvider(com.angellight.spacegame.TestWorlds.create(actualPhysics.getIdentification(), actualPhysics, environment)), 1, new RenderableRegistry(), new UIRegistry(), actualControls, GameLoop.PHYSICS_SUBSTEPS);
-            assertPhysicalSnapshots(expected.getEntitySnapshots(), actual.getEntitySnapshots());
-            // Collision response now has its own continuous trajectory tests.
-            expected.getPlayer().physicalBody.setPosition(2e11, -2e11);
+            GameState expectedState = com.angellight.spacegame.TestWorlds.create(environment);
+            GameState actualState = com.angellight.spacegame.TestWorlds.create(environment);
+            GameSimulation expected = new GameSimulation(expectedState);
+            GameLoop actual = new GameLoop(new GameStateProvider(actualState), 1, new RenderableRegistry(), new UIRegistry(), actualControls, GameLoop.PHYSICS_SUBSTEPS);
+            SpaceShip expectedPlayer = expectedState.getPlayer(1).spacecraft();
+            expectedPlayer.physicalBody.setPosition(2e11, -2e11);
             actual.getPlayer().physicalBody.setPosition(2e11, -2e11);
             float[] rates = {1, 1, 0, 2, 0.5f, 3, 0, 1};
             double[] durations = {1d / 240, 0.01, 0.1, 1d / 60, 0.03, 0.1, 0.5, 0.02};
             for (int index = 0; index < rates.length; index++) {
                 SpaceShipIntent command = index % 3 == 0 ? SpaceShipIntent.NONE : new SpaceShipIntent((0.25 - index * 0.02) / 5, -0.5);
-                expectedControls.intent = actualControls.intent = command;
-                expectedControls.rate = actualControls.rate = rates[index];
-                expected.step(durations[index], new KeyboardState(), NO_MOUSE);
+                actualControls.intent = command;
+                actualControls.rate = rates[index];
+                if (rates[index] > 0) {
+                    expected.advance(durations[index] * rates[index], GameLoop.PHYSICS_SUBSTEPS, Map.of(1L, command));
+                }
                 actual.step(durations[index], new KeyboardState(), NO_MOUSE);
-                for (int body = 0; body < expectedPhysics.bodies.size(); body++) assertBodyEquivalent(expectedPhysics.bodies.get(body), actualPhysics.bodies.get(body));
-                assertPhysicalSnapshots(expected.getEntitySnapshots(), actual.getEntitySnapshots());
-                assertVectorEquivalent(SnapshotVector.copyOf(expected.getPlayerForce()), SnapshotVector.copyOf(actual.getPlayerForce()));
-                assertVectorEquivalent(SnapshotVector.copyOf(expected.getPlayerThrust()), SnapshotVector.copyOf(actual.getPlayerThrust()));
-                assertEquals(expectedControls.intentSamples, actualControls.intentSamples);
-                assertEquals(expectedControls.timeSamples, actualControls.timeSamples);
+                for (int body = 0; body < expectedState.physics.bodies.size(); body++) assertBodyEquivalent(expectedState.physics.bodies.get(body), actualState.physics.bodies.get(body));
+                assertEquals(expectedState.getSimulationSeconds(), actualState.getSimulationSeconds());
+                assertEquals(index + 1, actualControls.intentSamples);
+                assertEquals(index + 1, actualControls.timeSamples);
             }
-        }
-    }
-
-    private static void assertPhysicalSnapshots(java.util.List<com.angellight.spacegame.snapshot.EntitySnapshot> expected, java.util.List<com.angellight.spacegame.snapshot.EntitySnapshot> actual) {
-        assertEquals(expected.size(), actual.size());
-        for (int i = 0; i < expected.size(); i++) {
-            assertEquals(expected.get(i).identity(), actual.get(i).identity());
-            assertEquals(expected.get(i).context(), actual.get(i).context());
-            var a = expected.get(i).physics();
-            var b = actual.get(i).physics();
-            assertEquals(a.mass(), b.mass());
-            assertEquals(a.gravitationalMass(), b.gravitationalMass());
-            assertVectorEquivalent(a.position(), b.position());
-            assertVectorEquivalent(a.velocity(), b.velocity());
-            assertVectorEquivalent(a.acceleration(), b.acceleration());
-            assertVectorEquivalent(a.appliedForce(), b.appliedForce());
-            assertVectorEquivalent(a.momentum(), b.momentum());
-            assertEquivalent(a.heading(), b.heading());
-            assertEquivalent(a.angularVelocity(), b.angularVelocity());
-            assertEquivalent(a.angularAcceleration(), b.angularAcceleration());
-            assertEquivalent(a.torque(), b.torque());
-            assertEquivalent(a.angularMomentum(), b.angularMomentum());
-            assertEquals(a.momentOfInertia(), b.momentOfInertia());
-            assertEquals(a.collisionRadius(), b.collisionRadius());
         }
     }
 

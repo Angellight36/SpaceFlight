@@ -125,7 +125,7 @@ class RigidPersistentContactTest {
         private PhysicalBody circle(double mass, double x, double y, double radius) {
             PhysicalBody body = new PhysicalBody(ids, mass);
             body.setCollider(new Collider(new Circle(radius)));
-            body.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 0));
+            body.getCollider().setRestitution(0);
             body.setPosition(x, y);
             return body;
         }
@@ -133,7 +133,7 @@ class RigidPersistentContactTest {
         private PhysicalBody box(double mass, double x, double y, double halfWidth, double halfHeight) {
             PhysicalBody body = new PhysicalBody(ids, mass);
             body.setCollider(new Collider(new OrientedBox(halfWidth, halfHeight)));
-            body.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 0));
+            body.getCollider().setRestitution(0);
             body.setPosition(x, y);
             return body;
         }

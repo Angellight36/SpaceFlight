@@ -222,7 +222,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Builds a server-facing pause diagnostic without hiding the original solver report. */
     static String collisionFailureMessage(double simulationSeconds, int physicsSubsteps, CollisionResolutionException failure) {
-        return "Authoritative simulation paused after collision resolution failed at t=" + simulationSeconds + " s with " + physicsSubsteps + " physics subdivisions. The failed physics interval was not committed; earlier completed substeps remain authoritative. Material failure callbacks from the failed interval were discarded. Collision diagnostics follow.\n" + failure.getMessage();
+        return "Authoritative simulation paused after collision resolution failed at t=" + simulationSeconds + " s with " + physicsSubsteps + " physics subdivisions. The failed physics interval was not committed; earlier completed substeps remain authoritative. Collision diagnostics follow.\n" + failure.getMessage();
     }
 
     /** Returns the latched collision fault, or null while authoritative simulation is healthy. */

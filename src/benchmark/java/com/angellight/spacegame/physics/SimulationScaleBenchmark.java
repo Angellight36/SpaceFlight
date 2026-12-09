@@ -51,7 +51,7 @@ public final class SimulationScaleBenchmark {
         double elapsedPerUpdate = wall / (double) updates / 1_000_000;
         double tps = updates * 1_000_000_000d / wall;
         double gap = planet == null ? Double.NaN : surfaceGap(ships.get(0), planet);
-        System.out.printf(Locale.ROOT, "%s %d %d %d %.2f %.4f %.4f %d %.9g%n", scene, count, substeps, updates, tps, elapsedPerUpdate, elapsedPerUpdate / UPDATE_SECONDS, simulation.collisionWork().trajectoryChecks(), gap);
+        System.out.printf(Locale.ROOT, "%s %d %d %d %.2f %.4f %.4f %d %.9g%n", scene, count, substeps, updates, tps, elapsedPerUpdate, elapsedPerUpdate / UPDATE_SECONDS, simulation.rigidCollisionWork().trajectoryChecks(), gap);
     }
 
     private static void placeShips(String scene, List<SpaceShip> ships, CelestialBody planet) {

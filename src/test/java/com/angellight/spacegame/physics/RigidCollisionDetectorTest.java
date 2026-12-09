@@ -38,8 +38,8 @@ class RigidCollisionDetectorTest {
         b.setVelocity(1000, 0);
         a.addForce(0, 1);
         b.addTorque(0.2);
-        CollisionMaterial originalMaterial = a.getCollider().getMaterial();
-        Collider.EffectiveGeometry originalGeometry = a.getCollider().getEffectiveGeometry();
+        double originalRestitution = a.getCollider().getRestitution();
+        double originalFriction = a.getCollider().getStaticFriction();
         MotionTrajectory ta = MotionTrajectory.capture(a);
         MotionTrajectory tb = MotionTrajectory.capture(b);
         RigidCollisionDetector.Contact hit = detector.query(a, ta, b, tb, 0.2).orElseThrow();
@@ -51,8 +51,8 @@ class RigidCollisionDetectorTest {
         assertEquals(1000, b.getVelocity().x, 0);
         assertEquals(1, a.getAccumulatedForce().y, 0);
         assertEquals(0.2, b.getAccumulatedTorque(), 0);
-        assertSame(originalMaterial, a.getCollider().getMaterial());
-        assertEquals(originalGeometry, a.getCollider().getEffectiveGeometry());
+        assertEquals(originalRestitution, a.getCollider().getRestitution(), 0);
+        assertEquals(originalFriction, a.getCollider().getStaticFriction(), 0);
     }
 
     @Test

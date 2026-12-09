@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 
@@ -86,7 +85,7 @@ final class RigidContactSolver {
             Vec2 velocity = body.getVelocity();
             double energy = 0.5 * body.getMass() * (velocity.x * velocity.x + velocity.y * velocity.y) + 0.5 * body.getMomentOfInertia() * body.getAngularVelocity() * body.getAngularVelocity();
             OptionalDouble kineticEnergy = Double.isFinite(energy) ? OptionalDouble.of(Math.max(0, energy)) : OptionalDouble.empty();
-            snapshots.put(body.getID(), new CollisionSnapshot(collider.getRadius(), collider.getMaterial().maxCompression(), collider.isFailed(), kineticEnergy, OptionalDouble.of(0), contactsByBody.getOrDefault(body.getID(), List.of()), Optional.empty(), Optional.empty()));
+            snapshots.put(body.getID(), new CollisionSnapshot(collider.getRadius(), kineticEnergy, contactsByBody.getOrDefault(body.getID(), List.of())));
         }
         return Map.copyOf(snapshots);
     }
@@ -94,13 +93,12 @@ final class RigidContactSolver {
     /** Adds one mirrored contact record whose force and normal point outward from its owner. */
     private static void addDiagnosticContact(Map<Long, List<CollisionSnapshot.Contact>> contactsByBody, RigidCollisionDetector.Contact contact, PhysicalBody owner, boolean sideA, double forceX, double forceY) {
         Vec2 position = owner.getPosition();
-        double compression = Math.max(0, -contact.separation());
         SnapshotVector point = new SnapshotVector(contact.pointX() - position.x, contact.pointY() - position.y);
         double normalSign = sideA ? 1 : -1;
         SnapshotVector normal = new SnapshotVector(normalSign * contact.normalX(), normalSign * contact.normalY());
         SnapshotVector force = new SnapshotVector(forceX, forceY);
         long other = (sideA ? contact.b() : contact.a()).getID();
-        CollisionSnapshot.Contact snapshot = new CollisionSnapshot.Contact(other, true, point, normal, compression, compression, force, SnapshotVector.ZERO, OptionalDouble.empty(), OptionalDouble.empty(), OptionalDouble.empty());
+        CollisionSnapshot.Contact snapshot = new CollisionSnapshot.Contact(other, point, normal, force);
         List<CollisionSnapshot.Contact> values = contactsByBody.get(owner.getID());
         if (values == null) {
             values = new ArrayList<>();
@@ -288,7 +286,7 @@ final class RigidContactSolver {
         velocityResidual = residual;
         if (residual > NORMAL_SPEED_TOLERANCE * 8) {
             work.convergenceFailure();
-            throw new ContactResolutionException("Persistent contact velocity constraints did not converge; residual=" + residual);
+            throw new CollisionResolutionException("Persistent contact velocity constraints did not converge; residual=" + residual);
         }
     }
 
@@ -449,7 +447,7 @@ final class RigidContactSolver {
             double tolerance = detector.spatialTolerance(contact.a(), contact.b());
             if (contact.separation() < -8 * tolerance) {
                 work.convergenceFailure();
-                throw new ContactResolutionException("Overlapping contact correction did not converge for pair " + contact.a().getID() + "/" + contact.b().getID() + "; separation=" + contact.separation() + "; tolerance=" + tolerance + "; " + describeBody(contact.a()) + "; " + describeBody(contact.b()) + "; overlaps=" + describeOverlaps(detector.contactsAtCurrentState(registry)));
+                throw new CollisionResolutionException("Overlapping contact correction did not converge for pair " + contact.a().getID() + "/" + contact.b().getID() + "; separation=" + contact.separation() + "; tolerance=" + tolerance + "; " + describeBody(contact.a()) + "; " + describeBody(contact.b()) + "; overlaps=" + describeOverlaps(detector.contactsAtCurrentState(registry)));
             }
         }
     }
@@ -463,7 +461,7 @@ final class RigidContactSolver {
                 double diagonal = matrix[rowIndex][rowIndex];
                 if (!Double.isFinite(diagonal) || diagonal <= 0) {
                     work.convergenceFailure();
-                    throw new ContactResolutionException("Overlapping contact has no finite effective mass");
+                    throw new CollisionResolutionException("Overlapping contact has no finite effective mass");
                 }
                 double residual = row.baseValue();
                 for (int otherIndex = 0; otherIndex < rows.size(); otherIndex++) {
@@ -471,12 +469,12 @@ final class RigidContactSolver {
                 }
                 if (!Double.isFinite(residual)) {
                     work.convergenceFailure();
-                    throw new ContactResolutionException("Overlapping contact correction produced a non-finite residual");
+                    throw new CollisionResolutionException("Overlapping contact correction produced a non-finite residual");
                 }
                 double next = Math.max(0, row.lambda() - POSITION_SOLVER_RELAXATION * residual / diagonal);
                 if (!Double.isFinite(next)) {
                     work.convergenceFailure();
-                    throw new ContactResolutionException("Overlapping contact correction produced a non-finite pose change");
+                    throw new CollisionResolutionException("Overlapping contact correction produced a non-finite pose change");
                 }
                 row.setLambda(next);
             }
@@ -487,7 +485,7 @@ final class RigidContactSolver {
         }
         work.convergenceFailure();
         overlapResidual = maximumOverlapCorrectionViolation(rows, matrix, tolerances);
-        throw new ContactResolutionException("Coupled overlapping-contact correction did not converge; residual=" + overlapResidual);
+        throw new CollisionResolutionException("Coupled overlapping-contact correction did not converge; residual=" + overlapResidual);
     }
 
     /** Checks all coupled pose constraints against their scale-aware positional tolerances. */
@@ -599,7 +597,7 @@ final class RigidContactSolver {
         double frictionB = useStatic ? contact.b().getCollider().getStaticFriction() : contact.b().getCollider().getKineticFriction();
         double combined = Math.sqrt(frictionA) * Math.sqrt(frictionB);
         if (!Double.isFinite(combined)) {
-            throw new ContactResolutionException("Friction coefficient is outside the supported numeric range");
+            throw new CollisionResolutionException("Friction coefficient is outside the supported numeric range");
         }
         return combined;
     }
@@ -654,7 +652,7 @@ final class RigidContactSolver {
             if (iteration == MAX_CONSTRAINT_ITERATIONS - 1) {
                 work.convergenceFailure();
                 storeForceStats(finalPass, iterations, residual);
-                throw new ContactResolutionException("Persistent contact force constraints did not converge; residual=" + residual);
+                throw new CollisionResolutionException("Persistent contact force constraints did not converge; residual=" + residual);
             }
         }
     }
@@ -1019,14 +1017,6 @@ final class RigidContactSolver {
     }
 
     /** A contact constraint failed to converge and advancement must not continue unchecked. */
-    static final class ContactResolutionException extends IllegalStateException {
-        private static final long serialVersionUID = 1L;
-
-        private ContactResolutionException(String message) {
-            super(message);
-        }
-    }
-
     /** Temporary force and torque additions that must be removed after one integration segment. */
     static final class PreparedLoads implements AutoCloseable {
         private final List<PreparedLoad> loads;

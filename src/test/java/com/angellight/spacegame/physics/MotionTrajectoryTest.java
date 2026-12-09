@@ -3,7 +3,6 @@ package com.angellight.spacegame.physics;
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
@@ -73,29 +72,6 @@ class MotionTrajectoryTest {
         registry.update(0.75);
         assertState(parentExpected, parent);
         assertState(childExpected, child);
-    }
-
-    @Test
-    void observationAndDiagnosticsDoNotRunCompliantSolverForOverlappingBodies() {
-        IDGenerator ids = new IDGenerator();
-        PhysicsRegistry registry = new PhysicsRegistry(ids);
-        PhysicalBody first = new PhysicalBody(ids, 1);
-        PhysicalBody second = new PhysicalBody(ids, 1);
-        first.setCollider(new Collider(new Circle(1)));
-        second.setCollider(new Collider(new Circle(1)));
-        first.addForce(2, 0);
-        registry.bodies.add(first);
-        registry.bodies.add(second);
-        CollisionSolver solver = new CollisionSolver(registry);
-        solver.beginUpdate(true);
-        ForceObserver observer = new ForceObserver(first);
-        solver.observePreparedForces(0.1, 7, observer);
-        assertTrue(observer.called);
-        assertTrue(solver.captureDiagnostics().get(first.getID()).contacts().isEmpty());
-        assertEquals(0, solver.work().forceEvaluations());
-        solver.advance(0.1);
-        assertEquals(0.01, first.getPosition().x, 1e-12);
-        assertEquals(0, solver.work().forceEvaluations());
     }
 
     private static void assertState(MotionTrajectory.State expected, PhysicalBody body) {

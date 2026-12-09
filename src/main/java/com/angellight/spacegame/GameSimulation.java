@@ -6,9 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.DoubleConsumer;
-import com.angellight.spacegame.physics.CollisionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
-import com.angellight.spacegame.physics.MaterialFailure;
 import com.angellight.spacegame.physics.MechanicalDamageSystem;
 import com.angellight.spacegame.physics.RigidCollisionAdvancer;
 import com.angellight.spacegame.physics.RigidContactTrace;
@@ -27,7 +25,7 @@ public final class GameSimulation {
     private final List<ResolvedStructuralImpact> resolvedStructuralImpacts = new ArrayList<>();
     private boolean collisionDiagnosticsEnabled;
     private long updateSequence;
-    private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0, RigidCollisionAdvancer.LimitReason.NONE, 0);
+    private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0);
 
     /** Adopts state without initialization, registration, placement or clock changes. */
     public GameSimulation(GameState state) {
@@ -39,9 +37,6 @@ public final class GameSimulation {
 
     /** Returns the authoritative state advanced by this simulation. */
     public GameState getState() { return state; }
-
-    /** Returns material failures; the active rigid-impact path does not estimate structural failure. */
-    public List<MaterialFailure> drainMaterialFailures() { return List.of(); }
 
     /** Enables read-only rigid-contact snapshots for inspection and network publication. */
     public void enableCollisionDiagnostics() {
@@ -60,12 +55,6 @@ public final class GameSimulation {
 
     /** Reads active rigid contacts and solved support forces without invoking the compliant solver. */
     public Map<Long, CollisionSnapshot> collisionDiagnostics() { return collisionDiagnosticsEnabled ? rigidCollisions.captureDiagnostics() : Map.of(); }
-
-    /** Returns legacy-shaped work counters populated from active rigid collision processing. */
-    public CollisionSolver.Work collisionWork() {
-        RigidCollisionAdvancer.Work work = rigidCollisions.work();
-        return new CollisionSolver.Work(work.trajectoryChecks(), work.impactEvents(), 0, work.integrationSegments(), 0, 0, work.searchLimitHits(), work.constraintIterations(), work.frictionIterations(), 0, 0, 0, 0, 0);
-    }
 
     /** Returns impact-search completion for the latest fully completed advance call. */
     public RigidCollisionAdvancer.AdvanceResult rigidCollisionAdvance() { return rigidAdvanceResult; }
@@ -108,8 +97,6 @@ public final class GameSimulation {
         rigidCollisions.beginWorkWindow();
         long tick = updateSequence++;
         int impactsApplied = 0;
-        double uncheckedCollisionSeconds = 0;
-        RigidCollisionAdvancer.LimitReason limitReason = RigidCollisionAdvancer.LimitReason.NONE;
 
         // Prepare all spacecraft, then the hierarchy and pairwise gravity.
         for (int step = 0; step < physicsSteps; step++) {
@@ -128,17 +115,9 @@ public final class GameSimulation {
                 ship.clearPreparedPropulsionTracking();
             }
             impactsApplied += intervalResult.impactsApplied();
-            uncheckedCollisionSeconds += intervalResult.uncheckedCollisionSeconds();
-            if (intervalResult.limitReason() != RigidCollisionAdvancer.LimitReason.NONE) {
-                if (limitReason == RigidCollisionAdvancer.LimitReason.NONE) {
-                    limitReason = intervalResult.limitReason();
-                } else if (limitReason != intervalResult.limitReason()) {
-                    limitReason = RigidCollisionAdvancer.LimitReason.MULTIPLE;
-                }
-            }
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
-        rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(impactsApplied, limitReason, uncheckedCollisionSeconds);
+        rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(impactsApplied);
     }
 
     private final class StructuralBoundaryHandler implements RigidCollisionAdvancer.StructuralEventHandler {

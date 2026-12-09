@@ -78,12 +78,12 @@ class RigidCollisionResponseTest {
         a.setMomentOfInertia(2);
         a.setCollider(new Collider(new OrientedBox(1, 1)));
         a.getCollider().setFriction(0, 0);
-        a.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        a.getCollider().setRestitution(1);
         a.setVelocity(1, 0);
         PhysicalBody b = world.circle(1, 1.5, 0.5, 0, 1);
         b.setCollider(new Collider(new Circle(0.5)));
         b.getCollider().setFriction(0, 0);
-        b.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, 1));
+        b.getCollider().setRestitution(1);
         world.registry.bodies.add(a);
         world.registry.bodies.add(b);
         RigidCollisionDetector.Contact contact = world.touchingContact(a, b);
@@ -264,7 +264,7 @@ class RigidCollisionResponseTest {
         private PhysicalBody circle(double mass, double x, double y, double velocityX, double restitution) {
             PhysicalBody body = new PhysicalBody(ids, mass);
             body.setCollider(new Collider(new Circle(1)));
-            body.getCollider().setMaterial(new CollisionMaterial(0, 0, 0, false, restitution));
+            body.getCollider().setRestitution(restitution);
             body.setPosition(x, y);
             body.setVelocity(velocityX, 0);
             return body;

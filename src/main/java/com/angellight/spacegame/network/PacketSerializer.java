@@ -77,18 +77,19 @@ public final class PacketSerializer {
     }
 
     /** Decodes only the packet types that connected clients may send to the server. */
-    static Packet<?> deserializeGameplay(String text) {
-        return deserialize(text, true);
+    static GameplayPacket<?> deserializeGameplay(String text) {
+        return (GameplayPacket<?>) deserialize(text, true);
     }
 
     /** Parses and binds an envelope, then applies the sender-role packet allowlist when requested. */
     private static Packet<?> deserialize(String text, boolean gameplayOnly) {
         DataNode envelope = CODECS.bind(SerializationParser.parse(text, MAX_SECTION_DEPTH));
         PacketType type = envelope.get("Type").asEnum(PacketType.class);
-        if (gameplayOnly && type != PacketType.SHIP_INTENT && type != PacketType.TIME_ACCELERATION && type != PacketType.PING && type != PacketType.RESPAWN_REQUEST && type != PacketType.FIRE_PROJECTILE) {
+        Binding<?> binding = binding(type);
+        if (gameplayOnly && !GameplayPacket.class.isAssignableFrom(binding.type())) {
             throw new IllegalArgumentException("Client cannot send " + type);
         }
-        return envelope.get("Payload").asObject(binding(type).type());
+        return envelope.get("Payload").asObject(binding.type());
     }
 
     /** Resolves the explicit codec table and gives unknown packet types a protocol-level error. */

@@ -98,6 +98,12 @@ class ServerLoopTest {
             assertTrue(paused.context().numericalFailurePaused());
             String log = ServerLoop.collisionFailureMessage(state.getSimulationSeconds(), 1, server.getSimulationFault());
             assertTrue(log.contains("Overlapping contact has no finite effective mass"), log);
+
+            assertTrue(client.send(peer, PacketSerializer.serialize(new PingPacket(1))));
+            server.update(1.0 / 240);
+            TransportEvent.Message response = assertInstanceOf(TransportEvent.Message.class, client.pollEvent(5, TimeUnit.SECONDS));
+            assertEquals(1, assertInstanceOf(PongPacket.class, PacketSerializer.deserialize(response.payload())).sequence());
+            assertEquals(beforeFailure, state.getSimulationSeconds());
         }
     }
     @Test

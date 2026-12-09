@@ -196,7 +196,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     /** Applies a drained batch in arrival order before this update advances the simulation. */
     private void processMessages(double secondsPerUpdate, List<TransportEvent.Message> messages) {
         for (TransportEvent.Message message : messages)
-            applyGameplay(message, secondsPerUpdate);
+            routeMessage(message, secondsPerUpdate);
     }
 
     /** Advances one authoritative tick unless paused, returning only measured physics time in nanoseconds. */
@@ -441,35 +441,43 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return Optional.ofNullable(connectedPlayers.get(connectionId));
     }
 
-    /** Verifies connection state, then dispatches one authorized packet without changing message order. */
-    private void applyGameplay(TransportEvent.Message message, double secondsPerUpdate) {
+    /** Selects the connection-state route before the message reaches a packet handler. */
+    private void routeMessage(TransportEvent.Message message, double secondsPerUpdate) {
         PendingHandshake pending = pendingHandshakes.get(message.connectionId());
-        if (pending != null) {
-            completeHandshake(message, pending);
-            return;
-        }
         GameState.Player player = connectedPlayers.get(message.connectionId());
-        if (player == null) {
-            LOGGER.log(System.Logger.Level.WARNING, "Rejected packet from unassigned connection {0}", message.connectionId());
-            transport.disconnect(message.connectionId());
-            return;
+        switch (determineMessageRoute(pending, player)) {
+            case HANDSHAKE -> completeHandshake(message, pending);
+            case UNASSIGNED -> rejectUnassignedConnection(message);
+            case PAUSED -> applyPausedGameplay(message);
+            case GAMEPLAY -> dispatchGameplay(message, player, secondsPerUpdate);
         }
-        if (simulationFault != null) {
-            applyPausedGameplay(message);
-            return;
-        }
+    }
+
+    /** Retains handshake, assignment, fault, then normal gameplay priority. */
+    private MessageRoute determineMessageRoute(PendingHandshake pending, GameState.Player player) {
+        if (pending != null) return MessageRoute.HANDSHAKE;
+        if (player == null) return MessageRoute.UNASSIGNED;
+        if (simulationFault != null) return MessageRoute.PAUSED;
+        return MessageRoute.GAMEPLAY;
+    }
+
+    /** Disconnects messages that arrive before a connection has an active player assignment. */
+    private void rejectUnassignedConnection(TransportEvent.Message message) {
+        LOGGER.log(System.Logger.Level.WARNING, "Rejected packet from unassigned connection {0}", message.connectionId());
+        transport.disconnect(message.connectionId());
+    }
+
+    /** Decodes and dispatches one authorized client gameplay request. */
+    private void dispatchGameplay(TransportEvent.Message message, GameState.Player player, double secondsPerUpdate) {
         try {
-            Packet<?> packet = PacketSerializer.deserializeGameplay(message.payload());
-            if (packet instanceof SpaceShipIntentPacket shipIntent) {
-                applyShipIntent(player, shipIntent);
-            } else if (packet instanceof RespawnRequestPacket request) {
-                respawnPlayer(message, player, request);
-            } else if (packet instanceof TimeAccelerationPacket request) {
-                applyTimeAcceleration(player, request, secondsPerUpdate);
-            } else if (packet instanceof FireProjectilePacket request) {
-                fireProjectile(message, player, request);
-            } else if (packet instanceof PingPacket ping) {
-                replyToProbe(message, ping);
+            GameplayPacket<?> packet = PacketSerializer.deserializeGameplay(message.payload());
+            switch (packet.getType()) {
+                case SHIP_INTENT -> applyShipIntent(player, (SpaceShipIntentPacket) packet);
+                case RESPAWN_REQUEST -> respawnPlayer(message, player, (RespawnRequestPacket) packet);
+                case TIME_ACCELERATION -> applyTimeAcceleration(player, (TimeAccelerationPacket) packet, secondsPerUpdate);
+                case FIRE_PROJECTILE -> fireProjectile(message, player, (FireProjectilePacket) packet);
+                case PING -> replyToProbe(message, (PingPacket) packet);
+                default -> throw new IllegalArgumentException("No gameplay handler for packet type " + packet.getType());
             }
         } catch (IllegalArgumentException invalid) {
             LOGGER.log(System.Logger.Level.WARNING, "Rejected gameplay packet from connection {0}: {1}", message.connectionId(), invalid.getMessage());
@@ -479,9 +487,10 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     /** Keeps latency probes available while refusing all gameplay changes during a numerical pause. */
     private void applyPausedGameplay(TransportEvent.Message message) {
         try {
-            Packet<?> packet = PacketSerializer.deserializeGameplay(message.payload());
-            if (packet instanceof PingPacket ping) {
-                replyToProbe(message, ping);
+            GameplayPacket<?> packet = PacketSerializer.deserializeGameplay(message.payload());
+            switch (packet.getType()) {
+                case PING -> replyToProbe(message, (PingPacket) packet);
+                default -> { }
             }
         } catch (IllegalArgumentException invalid) {
             LOGGER.log(System.Logger.Level.WARNING, "Rejected gameplay packet while simulation is paused: {0}", invalid.getMessage());
@@ -815,6 +824,13 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     }
 
     private static void noRender() {
+    }
+
+    private enum MessageRoute {
+        HANDSHAKE,
+        UNASSIGNED,
+        PAUSED,
+        GAMEPLAY
     }
 
     enum LocalOperation {

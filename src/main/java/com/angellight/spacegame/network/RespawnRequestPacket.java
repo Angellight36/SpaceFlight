@@ -9,7 +9,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
  *
  * @param spacecraftId persistent entity ID of the currently assigned wreck
  */
-public record RespawnRequestPacket(long spacecraftId) implements Packet<RespawnRequestPacket> {
+public record RespawnRequestPacket(long spacecraftId) implements GameplayPacket<RespawnRequestPacket> {
     static final SerializationCodec<RespawnRequestPacket> CODEC = new Codec();
 
     /**

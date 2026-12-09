@@ -10,7 +10,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
  * @param spacecraftId persistent entity ID of the spacecraft
  * @param sequence positive client sequence used to discard repeated fire requests
  */
-public record FireProjectilePacket(long spacecraftId, long sequence) implements Packet<FireProjectilePacket> {
+public record FireProjectilePacket(long spacecraftId, long sequence) implements GameplayPacket<FireProjectilePacket> {
     static final SerializationCodec<FireProjectilePacket> CODEC = new Codec();
 
     /**

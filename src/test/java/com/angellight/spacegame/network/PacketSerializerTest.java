@@ -43,7 +43,26 @@ class PacketSerializerTest {
         assertEquals(packet, roundTrip(packet));
         assertThrows(IllegalArgumentException.class, new Decode("Type:FIRE_PROJECTILE\nPayload{\nSpacecraftID:42\nSequence:0\n}\n"));
         assertThrows(IllegalArgumentException.class, new Decode("Type:FIRE_PROJECTILE\nPayload{\nSpacecraftID:42\nSequence:1\nMass:999\n}\n"));
-        assertEquals(packet, PacketSerializer.deserializeGameplay(PacketSerializer.serialize(packet)));
+        GameplayPacket<?> gameplayCopy = PacketSerializer.deserializeGameplay(PacketSerializer.serialize(packet));
+        assertEquals(packet, gameplayCopy);
+    }
+
+    @Test
+    void gameplayDecoderUsesPacketMarkerAsTheClientRequestAllowlist() {
+        Packet<?>[] gameplayPackets = {
+            new SpaceShipIntentPacket(SpaceShipIntent.NONE),
+            new RespawnRequestPacket(1),
+            new TimeAccelerationPacket(1),
+            new FireProjectilePacket(1, 1),
+            new PingPacket(1)
+        };
+        for (Packet<?> packet : gameplayPackets) {
+            GameplayPacket<?> copy = PacketSerializer.deserializeGameplay(PacketSerializer.serialize(packet));
+            assertEquals(packet, copy);
+        }
+
+        IllegalArgumentException unauthorized = assertThrows(IllegalArgumentException.class, new GameplayDecode(PacketSerializer.serialize(new PlayerAssignmentPacket(1, 2))));
+        assertEquals("Client cannot send PLAYER_ASSIGNMENT", unauthorized.getMessage());
     }
 
     @Test
@@ -163,6 +182,13 @@ class PacketSerializerTest {
         @Override
         public void execute() {
             PacketSerializer.deserialize(text);
+        }
+    }
+
+    private record GameplayDecode(String text) implements Executable {
+        @Override
+        public void execute() {
+            PacketSerializer.deserializeGameplay(text);
         }
     }
 

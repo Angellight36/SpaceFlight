@@ -9,7 +9,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
  *
  * @param multiplier requested ratio of simulated seconds to wall-clock seconds
  */
-public record TimeAccelerationPacket(float multiplier) implements Packet<TimeAccelerationPacket> {
+public record TimeAccelerationPacket(float multiplier) implements GameplayPacket<TimeAccelerationPacket> {
     static final SerializationCodec<TimeAccelerationPacket> CODEC = new Codec();
 
     /**

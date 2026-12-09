@@ -13,7 +13,7 @@ import com.angellight.spacegame.ship.SpaceShipIntent;
  * @param sequence client command sequence, or zero when acknowledgment tracking is disabled
  * @param spacecraftId target spacecraft entity ID, or {@code -1} when unspecified
  */
-public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long spacecraftId) implements Packet<SpaceShipIntentPacket> {
+public record SpaceShipIntentPacket(SpaceShipIntent intent, long sequence, long spacecraftId) implements GameplayPacket<SpaceShipIntentPacket> {
     static final SerializationCodec<SpaceShipIntentPacket> CODEC = new Codec();
 
     /**

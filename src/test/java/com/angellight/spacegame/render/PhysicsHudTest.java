@@ -10,6 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.Set;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,13 @@ import com.angellight.spacegame.GameLoop;
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.ReferenceFrame;
+import com.angellight.spacegame.snapshot.EntityIdentity;
+import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.PhysicsSnapshot;
+import com.angellight.spacegame.snapshot.ShipSnapshot;
+import com.angellight.spacegame.snapshot.SnapshotContext;
+import com.angellight.spacegame.snapshot.SnapshotVector;
+import com.angellight.spacegame.snapshot.StructuralSnapshot;
 import com.angellight.spacegame.ship.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
@@ -46,6 +56,28 @@ class PhysicsHudTest {
     void forceDisplayStaysBottomRightThroughCameraChangesWithoutAdvancingPhysics() throws Exception {
         SwingUtilities.invokeAndWait(new HudCase());
     }
+
+    @Test
+    void integrityLabelUsesSnapshotDamageAndFailureAndExpiresOldHitFeedback() {
+        SnapshotContext current = new SnapshotContext(1, 10, 1, "empty-space");
+        EntitySnapshot damaged = integritySnapshot(current, 80, 20, 9, false);
+        assertEquals("HULL 80.0% | HIT -20.0 pts", PhysicsHud.integrityLabel(damaged));
+
+        SnapshotContext later = new SnapshotContext(2, 16, 1, "empty-space");
+        assertEquals("HULL 80.0%", PhysicsHud.integrityLabel(integritySnapshot(later, 80, 20, 9, false)));
+        assertEquals("HULL DESTROYED", PhysicsHud.integrityLabel(integritySnapshot(later, 0, 80, 16, true)));
+        assertEquals("NO CONTROLLED SHIP", PhysicsHud.integrityLabel(null));
+    }
+
+    private static EntitySnapshot integritySnapshot(SnapshotContext context, double integrity, double recentDamage, double damageSeconds, boolean wreck) {
+        boolean failed = integrity == 0;
+        String damageSource = recentDamage > 0 ? "projectile impact" : "none";
+        StructuralSnapshot structural = new StructuralSnapshot(integrity, 100, 1, 1, 2, 2, 0, 10, 0, 0, 0, -1, "none", -1, recentDamage, damageSource, recentDamage > 0 ? damageSeconds : -1, recentDamage > 0 ? 8 : -1, failed, false, failed ? "projectile impact" : "none", failed ? 8 : -1, failed ? context.simulationSeconds() : -1);
+        SnapshotVector zero = SnapshotVector.ZERO;
+        PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, zero, zero, zero, zero, zero, 0, 0, 0, 0, 0, 1, OptionalDouble.empty());
+        return new EntitySnapshot(new EntityIdentity(50, "Ship"), context, Map.of(PhysicsSnapshot.class, physics, ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO, wreck), StructuralSnapshot.class, structural), List.of());
+    }
+
     private static final class HudCase implements Runnable {
         @Override
         public void run() {

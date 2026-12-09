@@ -105,7 +105,7 @@ public final class ClientLoop implements SimulationLoop {
         uiElements.register(grid);
         uiElements.register(orbit);
         uiElements.register(contactOverlay);
-        uiElements.register(new PhysicsHud(observation, this::getRequestedAcceleration));
+        uiElements.register(new PhysicsHud(observation, this::getRequestedAcceleration, this::assignedShip));
         uiElements.register(networkDiagnostics);
         uiElements.register(status);
         uiElements.register(controls);

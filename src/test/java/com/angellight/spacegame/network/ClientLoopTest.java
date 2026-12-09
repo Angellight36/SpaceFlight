@@ -39,6 +39,7 @@ import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.snapshot.ShipSnapshot;
+import com.angellight.spacegame.snapshot.StructuralSnapshot;
 import com.angellight.spacegame.ship.PlayerControls;
 import com.angellight.spacegame.snapshot.SnapshotContext;
 import com.angellight.spacegame.snapshot.SnapshotVector;
@@ -177,6 +178,55 @@ class ClientLoopTest {
             assertFalse(registry.iterator().hasNext());
             assertNull(camera.getFollowTarget());
             assertEquals(5, camera.getX());
+        }
+    }
+
+    @Test
+    void integrityHudTracksAssignedShipAcrossDamageLoadRespawnAndDisappearance() {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT);
+                Transport client = server.connect()) {
+            long connection = connected(server);
+            RenderableRegistry registry = new RenderableRegistry();
+            UIRegistry ui = new UIRegistry();
+            ClientLoop loop = new ClientLoop(client, registry, new Camera(registry, new WorldScale(1)), ui);
+
+            SnapshotContext initial = context(1);
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            send(server, connection, new WorldSnapshotPacket(initial, List.of(body(initial, 8, 15, CelestialBody.Kind.PLANET), shipWithIntegrity(initial, SHIP, "Ship", 100, 0, -1))));
+            step(loop);
+            loop.getInspection().observe(BODY);
+            assertEquals(BODY, loop.getInspection().getObservedId());
+            assertEquals(new Color(105, 215, 140), integrityPixel(ui), "The HUD should show the assigned ship at full integrity while inspecting a body");
+
+            SnapshotContext damaged = new SnapshotContext(2, 1, 1, "single-planet");
+            send(server, connection, new WorldSnapshotPacket(damaged, List.of(body(damaged, 8, 15, CelestialBody.Kind.PLANET), shipWithIntegrity(damaged, SHIP, "Ship", 70, 30, 1))));
+            step(loop);
+            assertEquals(BODY, loop.getInspection().getObservedId(), "Updating the integrity HUD must not replace the inspection selection");
+            assertEquals(new Color(255, 105, 85), integrityPixel(ui), "A recent integrity loss should be visibly highlighted");
+
+            SnapshotContext recoveredView = new SnapshotContext(3, 7, 1, "single-planet");
+            send(server, connection, new WorldSnapshotPacket(recoveredView, List.of(body(recoveredView, 8, 15, CelestialBody.Kind.PLANET), shipWithIntegrity(recoveredView, SHIP, "Ship", 70, 30, 1))));
+            step(loop);
+            assertEquals(new Color(105, 215, 140), integrityPixel(ui), "The transient hit highlight should expire while the integrity reading remains");
+
+            SnapshotContext loaded = context(1);
+            send(server, connection, new PlayerAssignmentPacket(70, SHIP));
+            send(server, connection, new WorldSnapshotPacket(loaded, List.of(body(loaded, 8, 15, CelestialBody.Kind.PLANET), shipWithIntegrity(loaded, SHIP, "Ship", 100, 0, -1))));
+            step(loop);
+            assertEquals(new Color(105, 215, 140), integrityPixel(ui), "A same-ID load should bind the HUD to the newly published ship state");
+
+            long replacementId = SHIP + 1;
+            SnapshotContext respawned = context(1);
+            send(server, connection, new PlayerAssignmentPacket(70, replacementId));
+            send(server, connection, new WorldSnapshotPacket(respawned, List.of(shipWithIntegrity(respawned, replacementId, "Replacement", 50, 0, -1))));
+            step(loop);
+            assertEquals(new Color(255, 190, 75), integrityPixel(ui), "Respawn should switch the display to the replacement ship's integrity");
+            assertEquals(replacementId, loop.getInspection().getObservedId());
+
+            SnapshotContext missingShip = context(2);
+            send(server, connection, new WorldSnapshotPacket(missingShip, List.of(body(missingShip, 8, 15, CelestialBody.Kind.PLANET))));
+            step(loop);
+            assertEquals(new Color(13, 17, 25), integrityPixel(ui), "A publication without the assigned ship should clear the previous bar");
         }
     }
 
@@ -348,6 +398,24 @@ class ClientLoopTest {
 
     private static EntitySnapshot ship(SnapshotContext context, double x, double heading) {
         return new EntitySnapshot(new EntityIdentity(SHIP, "Ship"), context, Map.of(PhysicsSnapshot.class, physics(x, heading), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO)), List.of());
+    }
+
+    private static EntitySnapshot shipWithIntegrity(SnapshotContext context, long identity, String name, double integrity, double recentDamage, double damageSeconds) {
+        boolean failed = integrity == 0;
+        StructuralSnapshot structure = new StructuralSnapshot(integrity, 100, 1, 1, 2, 2, 0, 10, 0, 0, 0, -1, "none", -1, recentDamage, recentDamage > 0 ? "projectile impact" : "none", recentDamage > 0 ? damageSeconds : -1, recentDamage > 0 ? 8 : -1, failed, false, failed ? "projectile impact" : "none", failed ? 8 : -1, failed ? context.simulationSeconds() : -1);
+        return new EntitySnapshot(new EntityIdentity(identity, name), context, Map.of(PhysicsSnapshot.class, physics(0, 0), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO, failed), StructuralSnapshot.class, structure), List.of());
+    }
+
+    private static Color integrityPixel(UIRegistry ui) {
+        var image = new java.awt.image.BufferedImage(800, 600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var drawing = image.createGraphics();
+        try {
+            ui.prepareFrame();
+            ui.drawScreen(drawing, 800, 600);
+        } finally {
+            drawing.dispose();
+        }
+        return new Color(image.getRGB(600, 297));
     }
 
     private static EntitySnapshot body(SnapshotContext context, double x, double radius, CelestialBody.Kind kind) {

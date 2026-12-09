@@ -19,6 +19,11 @@
 - Put new temporary investigation output under `build/investigations/`; move only durable summaries or necessary compact evidence into `investigations/`.
 - Keep gameplay recordings local in `recordings/`; only its README belongs in Git.
 
+## Java formatting
+
+- For `if`/`else if` chains, both placing `else` after the closing brace on the same line and placing it on the next line are acceptable.
+- Do not change existing `else` placement only to normalize formatting. When a formatter runs on code being changed, keep its output and do not switch the construct back manually. Avoid reformatting unrelated branches.
+
 ## Cleanup boundaries
 
 - Preserve source, required dependencies, project documentation, persistent server data, and unrelated worktree changes.

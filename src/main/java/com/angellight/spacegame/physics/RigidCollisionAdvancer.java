@@ -168,6 +168,8 @@ public final class RigidCollisionAdvancer {
      *     to omit them
      * @return number of contact impulses applied while completing the requested interval
      * @throws IllegalArgumentException if the interval is nonpositive or nonfinite
+     * @throws EventLimitException if the event budget is exhausted before the interval completes
+     * @throws RigidCollisionDetector.SearchLimitException if a swept query exhausts its search budget
      * @throws CollisionResolutionException if a contact constraint cannot converge
      * @see #advance(double)
      */
@@ -346,7 +348,11 @@ public final class RigidCollisionAdvancer {
     /** Carries unresolved event time without advancing past a collision candidate. */
     public static final class EventLimitException extends IllegalStateException {
         private static final long serialVersionUID = 1L;
-        /** @serial Unadvanced duration in simulated seconds when the event budget was exhausted. */
+        /**
+         * Stores the unadvanced portion of the interval when the event budget was exhausted.
+         *
+         * @serial remaining time in simulated seconds
+         */
         private final double remainingSeconds;
 
         private EventLimitException(double remainingSeconds, String message) {

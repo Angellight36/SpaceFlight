@@ -26,7 +26,16 @@ public final class RigidCollisionDetector {
     }
 
     /** Describes the contact at the beginning of the query or at the first predicted impact. */
-    public enum Kind { /** Shapes penetrate beyond the spatial tolerance at the reported time. */ OVERLAPPING, /** Shapes are within contact tolerance and their contact points are closing. */ APPROACHING, /** Shapes are within contact tolerance and normal speed is effectively zero. */ TOUCHING, /** Shapes are within contact tolerance and their contact points are moving apart. */ SEPARATING }
+    public enum Kind {
+        /** Shapes penetrate beyond the spatial tolerance at the reported time. */
+        OVERLAPPING,
+        /** Shapes are within contact tolerance and their contact points are closing. */
+        APPROACHING,
+        /** Shapes are within contact tolerance and normal speed is effectively zero. */
+        TOUCHING,
+        /** Shapes are within contact tolerance and their contact points are moving apart. */
+        SEPARATING
+    }
 
     /**
      * The contact point and A-to-B unit normal use universe axes; time is in seconds.

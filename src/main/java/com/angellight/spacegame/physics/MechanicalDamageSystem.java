@@ -29,7 +29,7 @@ public final class MechanicalDamageSystem {
      * @param elapsedSeconds positive finite duration in simulated seconds
      * @param impacts resolved impulses with time offsets measured from the start of this interval
      * @param loads independent load magnitudes and their active spans within the interval
-     * @return immutable list of first-time structural failures in event order
+     * @return immutable list of first-time structural failures detected during the interval
      * @throws IllegalArgumentException if the start or duration is invalid or an impact is beyond the end of the
      *     interval
      */

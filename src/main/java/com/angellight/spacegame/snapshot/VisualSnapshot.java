@@ -41,7 +41,7 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
      * Mount and thrust direction in COM-relative local axes, with authoritative activation.
      *
      * @param mount emitter position in the ship's local shape coordinates
-     * @param direction unit exhaust direction in local coordinates
+     * @param direction unit thrust direction in local coordinates, opposite the drawn plume
      * @param throttle plume intensity fraction from zero to one
      */
     public record Emitter(Point mount, Point direction, double throttle) {
@@ -49,7 +49,7 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
          * Captures one emitter without retaining live thruster state.
          *
          * @param mount emitter position in the ship's local shape coordinates
-         * @param direction unit exhaust direction in local coordinates
+         * @param direction unit thrust direction in local coordinates, opposite the drawn plume
          * @param throttle plume intensity fraction from zero to one
          * @throws IllegalArgumentException if the direction is not a unit vector or the throttle is outside the
          *     finite range from zero to one

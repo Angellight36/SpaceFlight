@@ -32,9 +32,9 @@ public final class DataNode {
     /**
      * Constructs a node from parsed serialization data.
      *
-     * @param value the raw scalar value, or null for a section
-     * @param children the child nodes, or null for a scalar
-     * @param path the location of this node in the hierarchy
+     * @param value original scalar spelling, including quotes and escapes, or {@code null} for a section
+     * @param children fields keyed by name, defensively copied, or {@code null} for a scalar
+     * @param path hierarchical field name used to qualify parsing and conversion errors
      */
     DataNode(String value, Map<String, DataNode> children, String path) {
         this(value, children, path, null, null);
@@ -57,10 +57,9 @@ public final class DataNode {
     /**
      * Retrieves a named child from this section.
      *
-     * @param name the name of the child to retrieve
-     * @return the requested child node
-     * @throws IllegalArgumentException if this is not a section
-     *         or the requested child does not exist
+     * @param name exact field name within this section
+     * @return child node carrying this node's codec registry and load context
+     * @throws IllegalArgumentException if this node is a scalar or the field is absent
      */
     public DataNode get(String name) {
         if (children == null) {
@@ -245,9 +244,9 @@ public final class DataNode {
      *
      * The serialized value must exactly match the constant's name.
      *
-     * @param <T> the enum type
-     * @param type the class of the enum
-     * @return the matching enum constant
+     * @param <T> enum whose declared constants are valid values for this field
+     * @param type enum class used to match the serialized constant name
+     * @return constant with the exact serialized name
      * @throws IllegalArgumentException if no matching constant exists
      *         or this node is not a scalar
      */

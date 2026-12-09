@@ -24,7 +24,7 @@ public class Collider implements Storable<Collider> {
     /**
      * Uses 0.6 static and 0.4 kinetic friction. Compound shapes currently use a box proxy.
      *
-     * @param geometry initial convex proxy in collider-local coordinates
+     * @param geometry initial shape in collider-local coordinates, reduced to a bounding box for compound shapes
      */
     public Collider(Geometry geometry) {
         this(geometry, 0.6, 0.4);
@@ -33,7 +33,7 @@ public class Collider implements Storable<Collider> {
     /**
      * Creates a collider with the supplied local shape and dimensionless friction coefficients.
      *
-     * @param geometry initial convex proxy in collider-local coordinates
+     * @param geometry initial shape in collider-local coordinates, reduced to a bounding box for compound shapes
      * @param staticFriction dimensionless coefficient limiting friction before sliding
      * @param kineticFriction dimensionless coefficient for sliding, at most the static coefficient
      */
@@ -48,7 +48,7 @@ public class Collider implements Storable<Collider> {
     /**
      * Replaces the immutable shape and updates its conservative bounding radius.
      *
-     * @param shape replacement convex proxy whose bounding radius must be positive and finite
+     * @param shape replacement local shape with a positive finite bounding radius
      * @throws IllegalArgumentException if the bounding radius is not positive and finite
      */
     public final void setGeometry(Geometry shape) {
@@ -69,6 +69,7 @@ public class Collider implements Storable<Collider> {
      * Replaces a circular collider's geometry; other shapes use setGeometry.
      *
      * @param radius positive finite radius in meters
+     * @throws IllegalArgumentException if the radius is nonpositive or nonfinite
      * @throws IllegalStateException if the collider is not a circle
      */
     public final void setRadius(double radius) {

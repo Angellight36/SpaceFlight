@@ -6,17 +6,18 @@ package com.angellight.spacegame.physics;
  * and Pa seconds per point for sustained damage. The accumulation threshold applies to each
  * impact and to the amplitude of a rising continuous-load excursion from its latest local trough.
  *
- * @param densityKilogramsPerCubicMeter density in kg/m³; it does not alter the current body's mass
- * @param yieldStrengthPascals yield stress in Pa
- * @param ultimateStrengthPascals catastrophic failure stress in Pa
- * @param instantaneousDamageResistance instantaneous resistance in Pa per raw integrity point
- * @param sustainedDamageResistance sustained resistance in Pa·s per raw integrity point
- * @param minStressToCountTowardsAccumulation stress threshold in Pa, inclusive
- * @param accumulatedStressCapacityPascals rolling stress exposure capacity in Pa
- * @param accumulatedStressDamageResistance accumulated exposure resistance in Pa per raw integrity point
- * @param stressAccumulationWindowSeconds rolling exposure window in simulated seconds
- * @param estimatedImpactDurationSeconds hypothetical deformation duration in seconds
- * @param effectiveContactAreaSquareMeters effective impact area in m²
+ * @param densityKilogramsPerCubicMeter material density in kg/m³, independent of the current body's mass
+ * @param yieldStrengthPascals full-integrity threshold for overload damage, in pascals
+ * @param ultimateStrengthPascals full-integrity threshold for catastrophic failure, in pascals
+ * @param instantaneousDamageResistance stress above yield in pascals required to remove one raw point on an impact
+ * @param sustainedDamageResistance overload exposure in Pa·s required to remove one raw point
+ * @param minStressToCountTowardsAccumulation minimum impact stress or continuous load excursion added to fatigue
+ *     exposure, in pascals
+ * @param accumulatedStressCapacityPascals rolling stress exposure allowed before fatigue causes damage, in pascals
+ * @param accumulatedStressDamageResistance excess rolling exposure in pascals required to remove one raw point
+ * @param stressAccumulationWindowSeconds time in simulated seconds for which stress contributes to fatigue
+ * @param estimatedImpactDurationSeconds hypothetical deformation time in seconds used to estimate impact force
+ * @param effectiveContactAreaSquareMeters assumed impact patch in m² used to convert average force to stress
  */
 public record StructuralMaterial(double densityKilogramsPerCubicMeter, double yieldStrengthPascals, double ultimateStrengthPascals, double instantaneousDamageResistance, double sustainedDamageResistance, double minStressToCountTowardsAccumulation, double accumulatedStressCapacityPascals, double accumulatedStressDamageResistance, double stressAccumulationWindowSeconds, double estimatedImpactDurationSeconds, double effectiveContactAreaSquareMeters) {
     /**

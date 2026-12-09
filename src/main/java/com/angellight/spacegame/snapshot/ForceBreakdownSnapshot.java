@@ -42,10 +42,30 @@ public record ForceBreakdownSnapshot(SnapshotContext context, EntityIdentity obs
     }
 
     /** The observed body's backreaction on the reference belongs to the central pair, not external perturbations. */
-    public enum Kind { /** Attraction on the observed body from the selected reference. */ REFERENCE_GRAVITY, /** Attraction on the reference body from the observed body. */ OBSERVED_BACKREACTION, /** Attraction from a source outside the observed-reference pair. */ EXTERNAL_GRAVITY, /** Applied engine thrust. */ PROPULSION, /** Applied force left after accounting for known sources. */ OTHER_APPLIED, /** Aggregate of individual contributions. */ SUMMARY }
+    public enum Kind {
+        /** Attraction on the observed body from the selected reference. */
+        REFERENCE_GRAVITY,
+        /** Attraction on the reference body from the observed body. */
+        OBSERVED_BACKREACTION,
+        /** Attraction from a source outside the observed-reference pair. */
+        EXTERNAL_GRAVITY,
+        /** Applied engine thrust. */
+        PROPULSION,
+        /** Applied force left after accounting for known sources. */
+        OTHER_APPLIED,
+        /** Aggregate of individual contributions. */
+        SUMMARY
+    }
 
     /** Reconstructed source forces are never historical per-source measurements; residuals are not individual identified forces. */
-    public enum Origin { /** Contribution recomputed from frozen source and body state. */ RECONSTRUCTED, /** Contribution captured from prepared or reported forces. */ RECORDED, /** Residual inferred by subtracting known forces from a recorded total. */ INFERRED_RESIDUAL }
+    public enum Origin {
+        /** Contribution recomputed from frozen source and body state. */
+        RECONSTRUCTED,
+        /** Contribution captured from prepared or reported forces. */
+        RECORDED,
+        /** Residual inferred by subtracting known forces from a recorded total. */
+        INFERRED_RESIDUAL
+    }
 
     /**
      * Signed outward radial, counterclockwise tangent and velocity-aligned acceleration; undefined axes stay absent.

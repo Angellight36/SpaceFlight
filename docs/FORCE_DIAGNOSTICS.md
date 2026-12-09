@@ -5,10 +5,9 @@ The Engine adapter owns these observations; authoritative `GameState` contains n
 snapshots or diagnostic cache, and `GameSimulation` only exposes an optional
 once-per-batch preparation observation boundary.
 
-Current rigid-impact advancement applies instantaneous normal impulses and does not
-add contact forces to the prepared-force sample. Contact-related material, compression
-and impulse output described in the historical sections below belongs to the inactive
-compliant solver and is not produced by the current runtime.
+The prepared-force sample records external forces before collision response. Rigid
+impulses change linear and angular velocity directly, while sustained contact support
+forces are published separately in the collision observation.
 
 ## Inspection panel
 
@@ -202,10 +201,10 @@ classes added to the game runtime distribution. Raw logs can be saved under
 
 ## Remaining limitations
 
-The active force sample contains external prepared loads before rigid response.
-The current runtime does not publish impact impulses in the force diagnostics. The
-impulse changes velocity and angular velocity directly; it is not measured as a force
-or converted from position correction.
+The optional collision observation contains collider radius, kinetic energy, current
+contact point offsets, normals and solved support forces. It does not record one-shot
+impact impulses as forces. Resolved impact impulses and structural damage estimates are
+available through structural snapshots and `GameSimulation.resolvedStructuralImpacts()`.
 
 The other-force residual cannot identify unknown individual force generators and
 may contain floating-point addition/subtraction error. Reconstruction assumes

@@ -1,5 +1,10 @@
 # SpaceFlight tasklist complexity and validity review
 
+**Status update (2026-12-08):** This is a read-only snapshot from 2026-12-07.
+R8 has since removed the compliant collision implementation. See `R8` and `R8.1`
+in `spaceflight-progress.json` and the R8 regression migration note for current
+status; older recommendations below are historical findings.
+
 **Review date:** 2026-12-07 | **Branch:** experimental/rigid-physics | **HEAD:** b7ef8b3, Route celestial snapshots through textured rendering
 **Scope:** Read-only investigation of all 215 entries in the current tasklist; this report is the only file created by this review.
 

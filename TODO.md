@@ -3,6 +3,15 @@
 - Deferred: resolve rotating planet contact drift across migrating face and vertex
   contacts. See the rotating contact kinematics investigation for the deterministic
   probe and the support correction that produced re-impacts.
+- Investigate rigid impact impulse variation across one versus 100 physics
+  subdivisions in `PlanetShipImpactRegressionTest` (about 1.44e-4 relative error
+  against its existing 1e-4 bound).
+- Fix the approximately 7.73 mm penetration after five seconds of static support
+  on an accelerating surface in `SurfaceContactTest` without relaxing its 1e-7 m
+  separation assertion.
+- Measure the periodic slow-physics warnings seen in the 2026-12-08 desktop smoke:
+  4.4-30.1 ms ticks against a 4.167 ms budget with four bodies and 648-686
+  constraint iterations. Confirm whether this repeats outside the short GUI run.
 - Add independent compound contact parts and full contact manifolds when
   spacecraft construction needs them.
 - Investigate potential projectile energy and momentum accounting in a separate
@@ -19,8 +28,8 @@
   automated local measurements do not replace a longer multiplayer test.
 - Verify camera Ctrl-drag, navigation readability and projectile impacts in a
   real two-client TCP session, including sustained combat during contact-heavy play.
-- Replace temporary unbreakable wrecks with material-dependent permanent
-  deformation, fracture and mass- and momentum-conserving fragmentation.
+- Extend structural failure consequences with persistent deformation, fracture,
+  and mass- and momentum-conserving fragmentation.
 - Define further ship setup and removal across GameState entity/player membership,
   physical registration and client visual bindings.
 - Replace the manually configured starter system in `UniverseGenerator.generate`

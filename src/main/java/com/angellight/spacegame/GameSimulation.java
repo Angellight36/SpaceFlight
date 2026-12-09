@@ -53,7 +53,7 @@ public final class GameSimulation {
         rigidCollisions.setDiagnosticTrace(null);
     }
 
-    /** Reads active rigid contacts and solved support forces without invoking the compliant solver. */
+    /** Reads active rigid contacts and solved support forces without advancing the simulation. */
     public Map<Long, CollisionSnapshot> collisionDiagnostics() { return collisionDiagnosticsEnabled ? rigidCollisions.captureDiagnostics() : Map.of(); }
 
     /** Returns impact-search completion for the latest fully completed advance call. */

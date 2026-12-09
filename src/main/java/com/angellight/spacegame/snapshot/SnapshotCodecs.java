@@ -487,7 +487,7 @@ public final class SnapshotCodecs {
             return new CollisionSnapshot(radius, optionalEnergy(data.get("KineticEnergy")), contacts);
         }
 
-    /** Restores orbital energy while preserving absent values for degenerate predictions. */
+        /** Decodes optional diagnostic energy while preserving absent values. */
     private static OptionalDouble optionalEnergy(DataNode node) {
             return node.isNull() ? OptionalDouble.empty() : OptionalDouble.of(nonnegative(node));
         }

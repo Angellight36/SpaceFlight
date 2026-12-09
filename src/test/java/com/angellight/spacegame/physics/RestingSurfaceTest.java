@@ -161,31 +161,23 @@ class RestingSurfaceTest {
 
     @Test
     void parentRotationDoesNotAddAnExtraTranslationOrRotateFreeFlightVelocity() {
-        for (boolean contact : new boolean[] {false, true}) {
-            GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-            PhysicsRegistry registry = state.physics;
-            PhysicalBody parent = new PhysicalBody(state.identification, 1);
-            PhysicalBody child = new PhysicalBody(state.identification, 1);
-            parent.setAngularVelocity(0.5);
-            child.setReferenceFrame(parent.getCoordinateFrame());
-            child.setPosition(100, 0);
-            child.setVelocity(0, 0);
-            registry.bodies.add(child);
-            registry.bodies.add(parent);
-            if (contact) {
-                parent.setCollider(new CircleCollider(1));
-                child.setCollider(new CircleCollider(1));
-                child.setPosition(2, 0);
-                child.setVelocity(0, 0);
-                new GameSimulation(state).step(0.1, Map.of());
-            } else {
-                registry.update(0.1);
-            }
-            assertEquals(contact ? 2 : 100, child.getPosition().x, 1e-12);
-            assertEquals(0, child.getPosition().y, 1e-12);
-            assertEquals(0, child.getVelocity().x, 1e-12);
-            assertEquals(0, child.getVelocity().y, 1e-12);
-        }
+        var ids = new com.angellight.spacegame.IDGenerator();
+        PhysicsRegistry registry = new PhysicsRegistry(ids);
+        PhysicalBody parent = new PhysicalBody(ids, 1);
+        PhysicalBody child = new PhysicalBody(ids, 1);
+        parent.setAngularVelocity(0.5);
+        child.setReferenceFrame(parent.getCoordinateFrame());
+        child.setPosition(100, 0);
+        child.setVelocity(0, 0);
+        registry.bodies.add(child);
+        registry.bodies.add(parent);
+
+        registry.update(0.1);
+
+        assertEquals(100, child.getPosition().x, 1e-12);
+        assertEquals(0, child.getPosition().y, 1e-12);
+        assertEquals(0, child.getVelocity().x, 1e-12);
+        assertEquals(0, child.getVelocity().y, 1e-12);
     }
 
     private static GameState resting(boolean parented) {

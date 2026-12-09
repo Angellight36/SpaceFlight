@@ -2,8 +2,7 @@
 
 **Rigid physics branch:** authoritative simulation resolves swept impacts with
 one-shot rigid Coulomb impulses and persistent normal support with static and
-kinetic friction. The older compliant `CollisionSolver` remains in the source tree
-for reference and its compliant advancement path is not invoked.
+kinetic friction. The rigid implementation is the sole authoritative collision path.
 
 ## Experimental rigid contact policy
 
@@ -303,29 +302,8 @@ physicalBody.setCollider(null); // Disable contact response while retaining grav
 Radii must be positive and finite. The dimensionless friction coefficients must
 be finite with `0 <= kinetic <= static`; values greater than one are allowed.
 Defaults are 0.6 static and 0.4 kinetic. These values remain part of collider
-configuration, but the active normal-only response does not apply friction.
-
-### Legacy compliant contact model (inactive)
-
-The following compliant implementation is preserved as a reference and does not participate
-in authoritative advancement. Its descriptions of deformation, material failure, friction,
-and sustained support are not behavior of the active rigid-impact path.
-
-The legacy model uses a continuous hybrid method. Swept checks find where circles
-enter the compliant region or reach a hard deformation limit. Compliant
-materials share directional compression by stiffness and apply restoring
-and friction forces over the contact interval. At hard limits, the solver
-uses momentum-conserving impulses or sustained support. Starter materials are
-defined in `StarterMaterials`; celestial surfaces are unbreakable, stars are
-rigid, and spacecraft are breakable. Their values are experimental and can be
-adjusted independently of physics code.
-
-The legacy solver advances movement through contact events. Its historical landing
-behavior is retained here only as documentation; it is not available through the current
-simulation. Thrust strength still uses screen displacement and is independent of zoom.
-
-See the [contact model status and legacy reference](docs/CONTACT_MODEL.md) for
-historical material configuration, diagnostics, measurements and sweep limitations.
+configuration; the active response applies restitution and static or kinetic
+friction at impact and sustained contacts. See the [rigid contact model](docs/CONTACT_MODEL.md).
 
 `Vec2` is a mutable object with public double fields `x` and `y`. Arithmetic lives
 in `VectorMath`; `add` and `scale` return new vectors and leave their inputs unchanged:
@@ -577,7 +555,7 @@ Force offsets produce torque via `offset.x * force.y - offset.y * force.x`.
 
 The bottom-right physics HUD draws a world-axis force vector and SI values for
 force, thrust, acceleration, velocity, position and angular velocity. The arrow
-shows total prepared force (including gravity and compliant contact) before contact impulses. Its legend
+shows total prepared force, including gravity, before contact impulses. Its legend
 starts at 50 pixels per 0.5 N and expands the displayed range when necessary.
 Acceleration is likewise the stored force/mass result before contact impulses;
 it is not a measurement of the contact-corrected velocity difference. Velocity
@@ -657,9 +635,9 @@ rigid response adds no contact force or position correction. Before the first fo
 gravity is reconstructed from the current publication and recorded totals/residuals
 remain unavailable. All calculations use published immutable data.
 
-The collision section still displays legacy material and geometry fields. The active
-impact path does not yet publish contact impulses, compression cuts, or material failure
-through those diagnostics. See the [collision model status](docs/CONTACT_MODEL.md).
+The collision overlay and inspection readout show collider geometry and current rigid
+contact points, normals and solved support forces. One-shot impact impulses are reported
+with structural damage observations, not as prepared forces. See the [rigid contact model](docs/CONTACT_MODEL.md).
 
 The on-demand work is O(N) for two selected bodies, with at most 2(N−1) pair checks
 per refresh, sharing `GravitySolver.calculateForce` and its zero-mass/coincident

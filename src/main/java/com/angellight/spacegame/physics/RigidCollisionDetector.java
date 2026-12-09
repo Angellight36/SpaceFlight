@@ -42,7 +42,7 @@ public final class RigidCollisionDetector {
 
     /**
      * Finds the earliest reported contact among distinct registered bodies. Equal-time contacts
-     * retain registry order. Failed or absent colliders are skipped. Each body's trajectory is
+     * retain registry order. Bodies without colliders are skipped. Each body's trajectory is
      * captured once from its current prepared forces; neither bodies nor the registry are changed.
      */
     public Optional<Contact> earliest(PhysicsRegistry registry, double duration) {

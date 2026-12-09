@@ -108,7 +108,7 @@ Each interval uses this sequence:
    accumulators once after parent-first commits.
 6. Advance the authoritative simulation clock to the completed interval.
 
-The [contact model](CONTACT_MODEL.md) describes compliant and rigid response.
+The [contact model](CONTACT_MODEL.md) describes the authoritative rigid response.
 Durations must be positive and finite, subdivision must be positive, and the
 resulting interval and clock must be representable. The caller decides when to
 pause simulation advancement.

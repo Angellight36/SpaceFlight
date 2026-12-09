@@ -2,9 +2,9 @@
 
 This document retains the original navigation and combat implementation notes.
 Navigation calculations consume immutable observations and do not alter reference
-frames or simulation state. Current authoritative combat uses discrete rigid-impact
-response; the material-failure and compliant-contact behavior described below is
-historical and inactive.
+frames or simulation state. Current combat uses swept rigid impacts and persistent
+contact support. Structural integrity and event-time failure remain active; collider
+deformation and compliant contact forces were removed in R8.
 
 ## Navigation axes and measurements
 
@@ -135,8 +135,9 @@ remote snapshots with a persistent ID, serialize with game state, and expire
 after 30 simulated seconds. Lifetime expiry removes mass and energy from the
 simulation; it is a temporary resource bound, not a conservative physical
 process. Starter rounds are rigid and unbreakable. A sufficiently energetic
-impact can exceed spacecraft material deformation limits; a failed ship becomes
-an uncontrollable but collidable wreck under the existing failure behavior.
+impact can exceed the spacecraft's structural strength and deplete its integrity.
+Structural failure makes the ship uncontrollable while its rigid collider remains
+active as a wreck.
 
 ## Combat test environment
 
@@ -188,25 +189,15 @@ budget by itself in this sparse setup. The 128-body stress case takes about
 73% of that budget. Dense contact and additional entity types add cost, so the
 cap is a resource bound rather than a guarantee of 240 TPS.
 
-For the production Solar System Moon/starter-ship impact fixture,
-`benchmarkMoonShipImpact -PimpactRepeats=30` completed at intervals from
-0.208 ms through 1.667 ms. The 0.208 ms trial stayed below the failure boundary
-and averaged 0.281 ms wall time with 15 force evaluations and 20 trajectory
-checks. The three intervals that crossed material failure averaged 2.77–4.59 ms
-wall time per collision interval, used 3,654–5,041 force evaluations and
-2,024–2,687 trajectory checks, and accepted 221–275 segments (139–197 rejected
-refinements). All completed without the earlier event/refinement budget crash.
-Collision cost varies non-monotonically with interval size because event
-localization and adaptive refinement take different paths; these short samples
-are not a real-time server capacity guarantee.
+`MoonShipImpactBenchmark` now measures the production rigid impact path and reports
+rigid trajectory, impact, constraint, and integration-segment counters. Historical
+force-evaluation and adaptive-refinement counts came from the retired compliant
+solver and do not describe current performance.
 
-Final desktop-enabled verification ran 361 test cases with zero failures and
-zero errors; one symbolic-link security test was skipped because Windows denied
-symlink creation to the test process. `assemble` and `benchmarkClasses` both
-completed successfully. The automated TCP integration test now fires from one
+The R8 full-suite result and migrated-regression notes are recorded in
+`R8_REGRESSION_MIGRATION.md`. The automated TCP integration test fires from one
 of two clients and confirms the resulting persistent projectile appears in the
 same authoritative snapshot received by both clients.
 
 Remote two-client combat, physical mouse feel and sustained high-warp contact
-behavior still require live gameplay checks. Milestone 10.9 remains open until
-those checks are completed.
+behavior still require live gameplay checks.

@@ -9,11 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.angellight.engine.geometry.Bounds;
 import com.angellight.engine.input.KeyboardKey;
@@ -31,6 +33,7 @@ import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.render.BodyRenderable;
 import com.angellight.spacegame.render.RenderableRegistry;
 import com.angellight.spacegame.render.ShipRenderable;
+import com.angellight.spacegame.serialization.SaveStorage;
 import com.angellight.spacegame.snapshot.CelestialSnapshot;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
@@ -39,6 +42,7 @@ import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.ship.PlayerControls;
 import com.angellight.spacegame.snapshot.SnapshotContext;
 import com.angellight.spacegame.snapshot.SnapshotVector;
+import com.angellight.spacegame.ui.SaveLoadPanel;
 import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
@@ -234,7 +238,7 @@ class ClientLoopTest {
     }
 
     @Test
-    void destroyedNoticeSendsOneRespawnAndClearsAfterOperationalAssignment() {
+    void respawnAboveSavePanelSendsOneRequestAndClearsAfterOperationalAssignment(@TempDir Path directory) {
         try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = server.connect()) {
             long connection = connected(server);
             var registry = new RenderableRegistry();
@@ -243,6 +247,8 @@ class ClientLoopTest {
             var loop = new ClientLoop(client, registry, camera, ui);
             loop.getInspection().setDetailedForcesEnabled(true);
             new InspectionPanel(ui, loop.getInspection());
+            ServerLoop localServer = new ServerLoop(GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE), server, 1);
+            SaveLoadPanel savePanel = new SaveLoadPanel(ui, new LocalSaves(localServer, loop, new SaveStorage(directory)));
             SnapshotContext context = context(1);
             var wreck = new EntitySnapshot(new EntityIdentity(SHIP, "Ship"), context, Map.of(PhysicsSnapshot.class, physics(0, 0), ShipSnapshot.class, new ShipSnapshot(SnapshotVector.ZERO, true)), List.of());
             send(server, connection, new PlayerAssignmentPacket(70, SHIP));
@@ -259,7 +265,8 @@ class ClientLoopTest {
             Color noticePixel = new Color(image.getRGB(435, 30));
             Color buttonPixel = new Color(image.getRGB(778, 100));
             assertTrue(noticePixel.getRed() > noticePixel.getGreen() * 2, "The destruction notice must be visible beside inspection controls");
-            assertTrue(buttonPixel.getRed() > buttonPixel.getGreen() * 2, "The respawn button must remain visible beside the expanded inspection panel");
+            assertTrue(buttonPixel.getRed() > buttonPixel.getGreen() * 2, "The respawn button must be visible above the save panel");
+            assertTrue(savePanel.hitScreen(688, 90), "The respawn click must overlap the save panel");
             double cameraXBeforePan = camera.getX();
             KeyboardState deadCameraInput = new KeyboardState();
             deadCameraInput.setDown(KeyboardKey.RIGHT, true);

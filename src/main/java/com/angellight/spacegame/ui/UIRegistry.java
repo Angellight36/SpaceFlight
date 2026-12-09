@@ -12,9 +12,9 @@ import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 
 /**
- * Draws components in registration order and routes each mouse interaction to one
- * target. Screen hits take priority over world hits, then fallback hits. The
- * most recently registered component wins ties within a hit space.
+ * Routes each mouse interaction to one target. Screen hits follow screen draw
+ * order, including the overlay layer, and take priority over world and fallback hits.
+ * Later registrations win ties within the world and fallback hit spaces.
  */
 public final class UIRegistry {
 
@@ -37,7 +37,7 @@ public final class UIRegistry {
         }
     }
 
-    /** Registers a component for normal input and draws it above every other screen component. */
+    /** Draws a component above regular screen components and gives its screen hits priority. */
     public void registerScreenOverlay(UIComponent component) {
         register(component);
         if (overlayIndexOf(component) < 0) {
@@ -197,21 +197,24 @@ public final class UIRegistry {
         previousPosition = position;
     }
 
-    /** Later registrations are drawn last and win ties within the same hit space. */
     private InteractiveUIComponent findTarget(MousePosition position, MouseButton button, boolean wheel) {
+        if (position.screenKnown()) {
+            for (int index = screenOverlays.size() - 1; index >= 0; index--) {
+                InteractiveUIComponent target = eligibleTarget(screenOverlays.get(index), button, wheel);
+                if (target != null && target.hitScreen(position.screenX(), position.screenY())) {
+                    return target;
+                }
+            }
+        }
+
         InteractiveUIComponent world = null;
         InteractiveUIComponent fallback = null;
         for (int index = components.size() - 1; index >= 0; index--) {
-            if (!(components.get(index) instanceof InteractiveUIComponent target)) {
+            InteractiveUIComponent target = eligibleTarget(components.get(index), button, wheel);
+            if (target == null) {
                 continue;
             }
-            if (button != null && !target.acceptsButton(button)) {
-                continue;
-            }
-            if (wheel && !target.acceptsWheel()) {
-                continue;
-            }
-            if (position.screenKnown() && target.hitScreen(position.screenX(), position.screenY())) {
+            if (position.screenKnown() && overlayIndexOf(target) < 0 && target.hitScreen(position.screenX(), position.screenY())) {
                 return target;
             }
             if (world == null && position.worldKnown() && target.hitWorld(position.worldX(), position.worldY())) {
@@ -222,6 +225,19 @@ public final class UIRegistry {
             }
         }
         return world != null ? world : fallback;
+    }
+
+    private static InteractiveUIComponent eligibleTarget(UIComponent component, MouseButton button, boolean wheel) {
+        if (!(component instanceof InteractiveUIComponent target)) {
+            return null;
+        }
+        if (button != null && !target.acceptsButton(button)) {
+            return null;
+        }
+        if (wheel && !target.acceptsWheel()) {
+            return null;
+        }
+        return target;
     }
 
     private record Capture(InteractiveUIComponent target, MouseInput.Press press) { }

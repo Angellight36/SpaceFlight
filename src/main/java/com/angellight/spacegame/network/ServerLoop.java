@@ -1,12 +1,8 @@
 package com.angellight.spacegame.network;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -37,17 +33,15 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     /** Default authoritative publication frequency in hertz. */
     public static final int DEFAULT_SNAPSHOT_HZ = 30;
     /** Default wall-clock interval in milliseconds allowed for a client to complete protocol verification. */
-    public static final long DEFAULT_HANDSHAKE_TIMEOUT_MILLIS = 10_000;
+    public static final long DEFAULT_HANDSHAKE_TIMEOUT_MILLIS = ConnectionManager.DEFAULT_HANDSHAKE_TIMEOUT_MILLIS;
     private static final System.Logger LOGGER = System.getLogger(ServerLoop.class.getName());
     private static final float DEFAULT_ACCELERATION = 1;
     private GameSimulation simulation;
     private final Transport transport;
+    private final ConnectionManager connections;
+    private final MessageHandler messageHandler;
     private final int substeps;
     private final int snapshotHz;
-    private final long handshakeTimeoutNanos;
-    private final SecureRandom challengeRandom = new SecureRandom();
-    private final Map<Long, GameState.Player> connectedPlayers = new HashMap<>();
-    private final Map<Long, PendingHandshake> pendingHandshakes = new HashMap<>();
     private final Map<Long, SpaceShipIntent> intents = new HashMap<>();
     private final Set<Long> requiresTargetedIntents = new HashSet<>();
     private final Map<Long, Long> acceptedSequences = new HashMap<>();
@@ -88,7 +82,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
      * @param snapshotHz positive publication frequency in hertz
      */
     public ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz) {
-        this(state, transport, substeps, snapshotHz, configuredHandshakeTimeoutMillis());
+        this(state, transport, substeps, snapshotHz, ConnectionManager.configuredHandshakeTimeoutMillis());
     }
 
     /**
@@ -102,7 +96,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
      */
     public ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz, long handshakeTimeoutMillis) {
 
-        verifyArgumentSanity(substeps, snapshotHz, handshakeTimeoutMillis);
+        long handshakeTimeoutNanos = verifyArgumentSanity(substeps, snapshotHz, handshakeTimeoutMillis);
         // Construct the runtime around the supplied authoritative state.
         simulation = new GameSimulation(state);
         simulation.enableCollisionDiagnostics();
@@ -111,19 +105,18 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         this.substeps = substeps;
         telemetry.configure(substeps);
         this.snapshotHz = snapshotHz;
-        handshakeTimeoutNanos = handshakeTimeoutMillis * 1_000_000L;
+        connections = new ConnectionManager(this.transport, handshakeTimeoutNanos, LOGGER);
+        messageHandler = new MessageHandler(connections, new GameplayHandlerAdapter(), LOGGER);
     }
     /** Validates positive runtime rates and a handshake timeout that can be converted to nanoseconds. */
-    private void verifyArgumentSanity(int substeps, int snapshotHz, long handshakeTimeoutMillis) {
+    private long verifyArgumentSanity(int substeps, int snapshotHz, long handshakeTimeoutMillis) {
         if (substeps < 1) {
             throw new IllegalArgumentException("Server physics substeps must be positive");
         }
         if (snapshotHz < 1) {
             throw new IllegalArgumentException("Snapshot frequency must be positive");
         }
-        if (handshakeTimeoutMillis < 1 || handshakeTimeoutMillis > Long.MAX_VALUE / 1_000_000L) {
-            throw new IllegalArgumentException("Handshake timeout must be positive and finite in nanoseconds");
-        }
+        return ConnectionManager.timeoutNanos(handshakeTimeoutMillis);
     }
 
     /**
@@ -155,11 +148,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
      * @return positive verification timeout in milliseconds
      */
     public static long configuredHandshakeTimeoutMillis() {
-        long timeout = Long.parseLong(System.getProperty("spaceflight.handshakeTimeoutMillis", Long.toString(DEFAULT_HANDSHAKE_TIMEOUT_MILLIS)));
-        if (timeout < 1 || timeout > Long.MAX_VALUE / 1_000_000L) {
-            throw new IllegalArgumentException("spaceflight.handshakeTimeoutMillis must be positive and finite");
-        }
-        return timeout;
+        return ConnectionManager.configuredHandshakeTimeoutMillis();
     }
 
     /**
@@ -186,7 +175,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             return;
         }
         processMessages(secondsPerUpdate, messages);
-        expireHandshakes();
+        connections.expireHandshakes();
 
         float timeAcceleration = effectiveTimeAcceleration();
         long physicsNanos = advanceSimulation(secondsPerUpdate, timeAcceleration);
@@ -196,7 +185,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     /** Applies a drained batch in arrival order before this update advances the simulation. */
     private void processMessages(double secondsPerUpdate, List<TransportEvent.Message> messages) {
         for (TransportEvent.Message message : messages)
-            routeMessage(message, secondsPerUpdate);
+            messageHandler.routeMessage(message, secondsPerUpdate, simulationFault != null);
     }
 
     /** Advances one authoritative tick unless paused, returning only measured physics time in nanoseconds. */
@@ -235,7 +224,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Drops stored commands for ships that became uncontrollable during the completed advance. */
     private void removeWreckIntents() {
-        for (GameState.Player player : connectedPlayers.values())
+        for (GameState.Player player : connections.assignedPlayers())
             if (player.spacecraft().isWreck()) {
                 intents.remove(player.id());
             }
@@ -289,7 +278,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         TransportEvent event;
         while ((event = transport.pollEvent()) != null) {
             if (event instanceof TransportEvent.Connected connected) {
-                beginHandshake(connected.connectionId());
+                connections.beginHandshake(connected.connectionId());
             }
             else if (event instanceof TransportEvent.Disconnected disconnected) {
                 forgetConnection(disconnected.connectionId(), disconnected.reason());
@@ -374,10 +363,10 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Validates, publishes, then installs a loaded state while the authoritative update thread is paused at its boundary. */
     private void installLocalState(GameState state) throws IOException {
-        if (connectedPlayers.size() != 1) {
+        if (connections.assignedConnectionCount() != 1) {
             throw new IOException("A local player must be connected to load a save");
         }
-        var connection = connectedPlayers.entrySet().iterator().next();
+        Map.Entry<Long, GameState.Player> connection = connections.soleAssignedConnection();
         GameState.Player player = loadedPlayer(state, connection.getValue().id());
         boolean registered = false;
         for (var body : state.physics.bodies) {
@@ -396,7 +385,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         if (!(transport instanceof InProcessTransport local) || !local.sendBatch(connection.getKey(), List.of(assignment, publication))) {
             throw new IOException("Could not publish the loaded world to the local connection");
         }
-        connection.setValue(player);
+        connections.associatePlayer(connection.getKey(), player);
         intents.clear();
         requiresTargetedIntents.clear();
         requiresTargetedIntents.add(player.id());
@@ -438,63 +427,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
      * @return assigned player, or an empty optional if the connection has no active assignment
      */
     public Optional<GameState.Player> playerForConnection(long connectionId) {
-        return Optional.ofNullable(connectedPlayers.get(connectionId));
-    }
-
-    /** Selects the connection-state route before the message reaches a packet handler. */
-    private void routeMessage(TransportEvent.Message message, double secondsPerUpdate) {
-        PendingHandshake pending = pendingHandshakes.get(message.connectionId());
-        GameState.Player player = connectedPlayers.get(message.connectionId());
-        switch (determineMessageRoute(pending, player)) {
-            case HANDSHAKE -> completeHandshake(message, pending);
-            case UNASSIGNED -> rejectUnassignedConnection(message);
-            case PAUSED -> applyPausedGameplay(message);
-            case GAMEPLAY -> dispatchGameplay(message, player, secondsPerUpdate);
-        }
-    }
-
-    /** Retains handshake, assignment, fault, then normal gameplay priority. */
-    private MessageRoute determineMessageRoute(PendingHandshake pending, GameState.Player player) {
-        if (pending != null) return MessageRoute.HANDSHAKE;
-        if (player == null) return MessageRoute.UNASSIGNED;
-        if (simulationFault != null) return MessageRoute.PAUSED;
-        return MessageRoute.GAMEPLAY;
-    }
-
-    /** Disconnects messages that arrive before a connection has an active player assignment. */
-    private void rejectUnassignedConnection(TransportEvent.Message message) {
-        LOGGER.log(System.Logger.Level.WARNING, "Rejected packet from unassigned connection {0}", message.connectionId());
-        transport.disconnect(message.connectionId());
-    }
-
-    /** Decodes and dispatches one authorized client gameplay request. */
-    private void dispatchGameplay(TransportEvent.Message message, GameState.Player player, double secondsPerUpdate) {
-        try {
-            GameplayPacket<?> packet = PacketSerializer.deserializeGameplay(message.payload());
-            switch (packet.getType()) {
-                case SHIP_INTENT -> applyShipIntent(player, (SpaceShipIntentPacket) packet);
-                case RESPAWN_REQUEST -> respawnPlayer(message, player, (RespawnRequestPacket) packet);
-                case TIME_ACCELERATION -> applyTimeAcceleration(player, (TimeAccelerationPacket) packet, secondsPerUpdate);
-                case FIRE_PROJECTILE -> fireProjectile(message, player, (FireProjectilePacket) packet);
-                case PING -> replyToProbe(message, (PingPacket) packet);
-                default -> throw new IllegalArgumentException("No gameplay handler for packet type " + packet.getType());
-            }
-        } catch (IllegalArgumentException invalid) {
-            LOGGER.log(System.Logger.Level.WARNING, "Rejected gameplay packet from connection {0}: {1}", message.connectionId(), invalid.getMessage());
-        }
-    }
-
-    /** Keeps latency probes available while refusing all gameplay changes during a numerical pause. */
-    private void applyPausedGameplay(TransportEvent.Message message) {
-        try {
-            GameplayPacket<?> packet = PacketSerializer.deserializeGameplay(message.payload());
-            switch (packet.getType()) {
-                case PING -> replyToProbe(message, (PingPacket) packet);
-                default -> { }
-            }
-        } catch (IllegalArgumentException invalid) {
-            LOGGER.log(System.Logger.Level.WARNING, "Rejected gameplay packet while simulation is paused: {0}", invalid.getMessage());
-        }
+        return connections.playerForConnection(connectionId);
     }
 
     /** Applies a valid newer intent only to the connection's currently assigned spacecraft. */
@@ -583,63 +516,6 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         }
     }
 
-    /** Verifies receipt time, protocol, and challenge before allocating a player or spacecraft. */
-    private void completeHandshake(TransportEvent.Message message, PendingHandshake pending) {
-        long connectionId = message.connectionId();
-        // A timely response may wait behind a long physics tick. Network receipt,
-        // rather than eventual simulation-thread dispatch, defines the deadline.
-        if (message.receivedNanos() - pending.startedNanos() >= handshakeTimeoutNanos) {
-            rejectHandshake(connectionId, "timed out before a valid response arrived");
-            transport.disconnect(connectionId);
-            return;
-        }
-        try {
-            Packet<?> packet = PacketSerializer.deserialize(message.payload());
-            if (!(packet instanceof HandshakeResponsePacket response)) {
-                rejectHandshake(connectionId, "expected a handshake response");
-                transport.disconnect(connectionId);
-                return;
-            }
-            if (response.protocolVersion() != HandshakeChallengePacket.PROTOCOL_VERSION) {
-                rejectHandshake(connectionId, "incompatible protocol version " + response.protocolVersion());
-                transport.disconnect(connectionId);
-                return;
-            }
-            if (!MessageDigest.isEqual(pending.challenge().getBytes(StandardCharsets.US_ASCII), response.challenge().getBytes(StandardCharsets.US_ASCII))) {
-                rejectHandshake(connectionId, "challenge did not match");
-                transport.disconnect(connectionId);
-                return;
-            }
-            pendingHandshakes.remove(connectionId);
-            LOGGER.log(System.Logger.Level.INFO, "Handshake succeeded for connection {0} using protocol {1}", connectionId, response.protocolVersion());
-            assignPlayer(connectionId);
-        } catch (IllegalArgumentException invalid) {
-            rejectHandshake(connectionId, "malformed response: " + invalid.getMessage());
-            transport.disconnect(connectionId);
-        }
-    }
-
-    /** Disconnects pending peers whose challenge response missed its monotonic-clock deadline. */
-    private void expireHandshakes() {
-        long now = System.nanoTime();
-        List<Long> expired = new ArrayList<>();
-        for (Map.Entry<Long, PendingHandshake> entry : pendingHandshakes.entrySet()) {
-            if (now - entry.getValue().startedNanos() >= handshakeTimeoutNanos) {
-                expired.add(entry.getKey());
-            }
-        }
-        for (long connectionId : expired) {
-            rejectHandshake(connectionId, "handshake timed out before a response arrived");
-            transport.disconnect(connectionId);
-        }
-    }
-
-    /** Removes pending handshake state and records the reason before the caller disconnects the peer. */
-    private void rejectHandshake(long connectionId, String reason) {
-        pendingHandshakes.remove(connectionId);
-        LOGGER.log(System.Logger.Level.WARNING, "Handshake rejected for connection {0}: {1}", connectionId, reason);
-    }
-
     /** Rate-limits each peer's diagnostic probes and returns server/network timing data. */
     private void replyToProbe(TransportEvent.Message message, PingPacket ping) {
         long now = System.nanoTime();
@@ -707,10 +583,10 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Accumulates unscaled Engine time so publication frequency remains independent of simulation acceleration. */
     private boolean publicationDue(double secondsPerUpdate) {
-        if (connectedPlayers.isEmpty() || publishForNewPeer) {
+        if (connections.assignedConnectionCount() == 0 || publishForNewPeer) {
             publicationPhase = 0;
             publishForNewPeer = false;
-            return !connectedPlayers.isEmpty();
+            return connections.assignedConnectionCount() != 0;
         }
         // The Engine tick duration is unscaled, including when the game is paused.
         publicationPhase += secondsPerUpdate * snapshotHz;
@@ -735,26 +611,9 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private void queuePublication(String payload) {
         try {
             // A transport peer may have connected since we drained events. Send only to assigned peers.
-            transport.publishLatest(connectedPlayers.keySet(), payload);
+            transport.publishLatest(connections.assignedConnectionIds(), payload);
         } catch (IllegalArgumentException unsendable) {
             LOGGER.log(System.Logger.Level.WARNING, "Could not queue world snapshot: " + unsendable.getMessage());
-        }
-    }
-
-    /** Creates one random challenge for a newly connected peer without allocating gameplay entities. */
-    private void beginHandshake(long connectionId) {
-        if (connectedPlayers.containsKey(connectionId) || pendingHandshakes.containsKey(connectionId)) {
-            return;
-        }
-        LOGGER.log(System.Logger.Level.INFO, "Connection {0} established; awaiting handshake", connectionId);
-        byte[] bytes = new byte[32];
-        challengeRandom.nextBytes(bytes);
-        String challenge = HexFormat.of().formatHex(bytes);
-        pendingHandshakes.put(connectionId, new PendingHandshake(challenge, System.nanoTime()));
-        HandshakeChallengePacket packet = new HandshakeChallengePacket(challenge, HandshakeChallengePacket.PROTOCOL_VERSION);
-        if (!transport.send(connectionId, PacketSerializer.serialize(packet))) {
-            rejectHandshake(connectionId, "could not queue challenge");
-            transport.disconnect(connectionId);
         }
     }
 
@@ -773,7 +632,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         while (occupiedKeys.contains(controlKey))
             controlKey++;
         GameState.Player player = GameInitializer.spawnPlayer(state, controlKey);
-        connectedPlayers.put(connectionId, player);
+        connections.associatePlayer(connectionId, player);
         timeAccelerationRequests.put(player.id(), DEFAULT_ACCELERATION);
         try {
             if (sendAssignment(connectionId, player)) {
@@ -805,8 +664,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Removes connection-owned commands and requests while retaining its player and spacecraft in the world. */
     private void forgetConnection(long connectionId, String reason) {
-        pendingHandshakes.remove(connectionId);
-        GameState.Player player = connectedPlayers.remove(connectionId);
+        GameState.Player player = connections.removeConnection(connectionId);
         if (player == null) {
             LOGGER.log(System.Logger.Level.INFO, "Connection {0} disconnected: {1}", connectionId, reason);
             return;
@@ -823,14 +681,40 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         LOGGER.log(System.Logger.Level.INFO, "Connection {0} disconnected: {1}; player {2} and spacecraft retained", connectionId, reason, player.getID());
     }
 
-    private static void noRender() {
+    /** Adapts only the gameplay operations MessageHandler needs, keeping routing independent of ServerLoop. */
+    private final class GameplayHandlerAdapter implements MessageHandler.GameplayHandlers {
+        @Override
+        public void assignPlayer(long connectionId) {
+            ServerLoop.this.assignPlayer(connectionId);
+        }
+
+        @Override
+        public void applyShipIntent(GameState.Player player, SpaceShipIntentPacket packet) {
+            ServerLoop.this.applyShipIntent(player, packet);
+        }
+
+        @Override
+        public void respawnPlayer(TransportEvent.Message message, GameState.Player player, RespawnRequestPacket packet) {
+            ServerLoop.this.respawnPlayer(message, player, packet);
+        }
+
+        @Override
+        public void applyTimeAcceleration(GameState.Player player, TimeAccelerationPacket packet, double secondsPerUpdate) {
+            ServerLoop.this.applyTimeAcceleration(player, packet, secondsPerUpdate);
+        }
+
+        @Override
+        public void fireProjectile(TransportEvent.Message message, GameState.Player player, FireProjectilePacket packet) {
+            ServerLoop.this.fireProjectile(message, player, packet);
+        }
+
+        @Override
+        public void replyToProbe(TransportEvent.Message message, PingPacket packet) {
+            ServerLoop.this.replyToProbe(message, packet);
+        }
     }
 
-    private enum MessageRoute {
-        HANDSHAKE,
-        UNASSIGNED,
-        PAUSED,
-        GAMEPLAY
+    private static void noRender() {
     }
 
     enum LocalOperation {
@@ -840,6 +724,4 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private record LocalCommand(SaveStorage storage, String filename, LocalOperation operation, CompletableFuture<Void> completion) {
     }
 
-    private record PendingHandshake(String challenge, long startedNanos) {
-    }
 }

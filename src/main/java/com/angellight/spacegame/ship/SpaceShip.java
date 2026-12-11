@@ -31,7 +31,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     /** Nominal mass of the starter spacecraft in kilograms. */
     public static final double STARTER_MASS_KILOGRAMS = 5_000;
     /** Nominal forward thrust of the starter spacecraft in newtons. */
-    public static final double MAX_THRUST_NEWTONS = 5;
+    public static final double MAX_THRUST_NEWTONS = 25_000;
     private static final Codec CODEC = new Codec();
     private final long id;
     private final IDGenerator identification;

@@ -32,7 +32,7 @@ final class MessageHandler {
         switch (determineMessageRoute(handshakePending, player, simulationFaulted)) {
             case HANDSHAKE -> completeHandshake(message);
             case UNASSIGNED -> connections.rejectUnassignedConnection(message);
-            case PAUSED -> applyPausedGameplay(message);
+            case PAUSED -> applyPausedGameplay(message, player);
             case GAMEPLAY -> dispatchGameplay(message, player, secondsPerUpdate);
         }
     }
@@ -67,6 +67,7 @@ final class MessageHandler {
                 case TIME_ACCELERATION -> gameplay.applyTimeAcceleration(player, (TimeAccelerationPacket) packet, secondsPerUpdate);
                 case FIRE_PROJECTILE -> gameplay.fireProjectile(message, player, (FireProjectilePacket) packet);
                 case PING -> gameplay.replyToProbe(message, (PingPacket) packet);
+                case DIAGNOSTIC_CAPTURE -> gameplay.recordDiagnosticCapture(message, player, (DiagnosticCapturePacket) packet);
                 default -> throw new IllegalArgumentException("No gameplay handler for packet type " + packet.getType());
             }
         } catch (IllegalArgumentException invalid) {
@@ -75,11 +76,12 @@ final class MessageHandler {
     }
 
     /** Keeps latency probes available while refusing gameplay changes during a numerical pause. */
-    private void applyPausedGameplay(TransportEvent.Message message) {
+    private void applyPausedGameplay(TransportEvent.Message message, GameState.Player player) {
         try {
             GameplayPacket<?> packet = PacketSerializer.deserializeGameplay(message.payload());
             switch (packet.getType()) {
                 case PING -> gameplay.replyToProbe(message, (PingPacket) packet);
+                case DIAGNOSTIC_CAPTURE -> gameplay.recordDiagnosticCapture(message, player, (DiagnosticCapturePacket) packet);
                 default -> { }
             }
         } catch (IllegalArgumentException invalid) {
@@ -106,6 +108,9 @@ final class MessageHandler {
 
         /** Replies to one rate-limited diagnostic probe. */
         void replyToProbe(TransportEvent.Message message, PingPacket packet);
+
+        /** Starts or stops a locally authorized diagnostic recording. */
+        void recordDiagnosticCapture(TransportEvent.Message message, GameState.Player player, DiagnosticCapturePacket packet);
     }
 
     private enum MessageRoute {

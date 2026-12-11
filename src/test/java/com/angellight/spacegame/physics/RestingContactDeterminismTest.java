@@ -99,6 +99,43 @@ class RestingContactDeterminismTest {
     }
 
     @Test
+    void optInTraceCanSampleEveryPhysicsSubdivision() throws IOException {
+        DeterministicPhysicsScenario scenario = DeterministicPhysicsScenario.create(config(19, 0, 0, 0, 0, 0, PLANET_OMEGA, SpaceShipIntent.NONE));
+        Path tracePath = temporaryDirectory.resolve("all-subdivisions.csv");
+        try (RigidContactTrace trace = RigidContactTrace.open(tracePath, true)) {
+            trace.setBodyFilter(scenario.ship().physicalBody.getID());
+            scenario.enableTrace(trace);
+            scenario.advanceTicks(1, SpaceShipIntent.NONE);
+            assertNull(trace.failureMessage());
+        }
+
+        boolean[] sampled = new boolean[SUBDIVISIONS];
+        for (String row : Files.readAllLines(tracePath)) {
+            String[] fields = row.split(",", -1);
+            if (fields.length > 2 && fields[1].equals("0")) {
+                sampled[Integer.parseInt(fields[2])] = true;
+            }
+        }
+        for (int subdivision = 0; subdivision < SUBDIVISIONS; subdivision++) {
+            assertTrue(sampled[subdivision], "The contact trace must include physics subdivision " + subdivision);
+        }
+    }
+
+    @Test
+    void optInTraceSuppressesContactsUntilAFollowedBodyIsAssigned() throws IOException {
+        DeterministicPhysicsScenario scenario = DeterministicPhysicsScenario.create(config(29, 0, 0, 0, 0, 0, PLANET_OMEGA, SpaceShipIntent.NONE));
+        Path tracePath = temporaryDirectory.resolve("unassigned-contact-trace.csv");
+        try (RigidContactTrace trace = RigidContactTrace.open(tracePath, true)) {
+            trace.setBodyFilter(-1);
+            scenario.enableTrace(trace);
+            scenario.advanceTicks(1, SpaceShipIntent.NONE);
+            assertNull(trace.failureMessage());
+        }
+
+        assertEquals(1, Files.readAllLines(tracePath).size(), "An unavailable followed body must not expand the recording to every contact");
+    }
+
+    @Test
     void surfaceRestIsFiniteAndAdvancesAtSeveralAngles() {
         double[] angles = new double[] {0, 0.37, 1.21, 2.49};
         for (double angle : angles) {

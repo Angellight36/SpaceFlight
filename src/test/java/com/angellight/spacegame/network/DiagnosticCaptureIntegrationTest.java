@@ -1,0 +1,231 @@
+package com.angellight.spacegame.network;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+
+import com.angellight.spacegame.GameInitializer;
+import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.network.transport.InProcessTransport;
+import com.angellight.spacegame.network.transport.TcpTransport;
+import com.angellight.spacegame.network.transport.Transport;
+import com.angellight.spacegame.network.transport.TransportEvent;
+import com.angellight.spacegame.network.transport.TransportOptions;
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+class DiagnosticCaptureIntegrationTest {
+    @Test
+    void localCaptureCanStartBeforeRespawnAndFollowReplacementIdentity() throws Exception {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+        Path captureDirectory = null;
+        ServerLoop loop = null;
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = server.connect()) {
+            long connection = HandshakeTestSupport.connected(client);
+            loop = new ServerLoop(state, server, 1);
+            HandshakeTestSupport.authenticate(loop, client, connection, 0.001);
+            PlayerAssignmentPacket initial = HandshakeTestSupport.assignment(client);
+            GameState.Player player = loop.playerForConnection(connection).orElseThrow();
+            long initialBodyId = player.spacecraft().physicalBody.getID();
+            player.spacecraft().becomeWreck();
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.startFollowing(DiagnosticCapturePacket.KINEMATICS | DiagnosticCapturePacket.STRUCTURE))));
+            loop.update(0.001);
+            DiagnosticCaptureStatusPacket started = captureStatus(client);
+            assertTrue(started.active());
+            captureDirectory = Path.of(started.relativePath());
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(new RespawnRequestPacket(initial.spacecraftId()))));
+            loop.update(0.001);
+            PlayerAssignmentPacket replacementAssignment = HandshakeTestSupport.assignment(client);
+            assertEquals(initial.playerId(), replacementAssignment.playerId());
+            assertNotEquals(initial.spacecraftId(), replacementAssignment.spacecraftId());
+            assertEquals(replacementAssignment.spacecraftId(), player.spacecraft().getID());
+            long replacementBodyId = player.spacecraft().physicalBody.getID();
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.stop())));
+            loop.update(0.001);
+            DiagnosticCaptureStatusPacket stopped = captureStatus(client);
+            assertFalse(stopped.active());
+            assertEquals(started.relativePath(), stopped.relativePath());
+
+            assertIdentityTransition(captureDirectory.resolve("events.csv"), initialBodyId, replacementBodyId);
+            assertBodySample(captureDirectory.resolve("kinematics.csv"), initialBodyId);
+            assertBodySample(captureDirectory.resolve("kinematics.csv"), replacementBodyId);
+            assertTrue(Files.readAllLines(captureDirectory.resolve("structure.csv")).size() > 1);
+        } finally {
+            if (loop != null) loop.stopDiagnosticRecording();
+            if (captureDirectory != null) deleteTree(captureDirectory);
+        }
+    }
+
+    @Test
+    void fixedBodyCaptureRemainsOnTheSelectedWreckAfterRespawn() throws Exception {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+        Path captureDirectory = null;
+        ServerLoop loop = null;
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = server.connect()) {
+            long connection = HandshakeTestSupport.connected(client);
+            loop = new ServerLoop(state, server, 1);
+            HandshakeTestSupport.authenticate(loop, client, connection, 0.001);
+            PlayerAssignmentPacket initial = HandshakeTestSupport.assignment(client);
+            GameState.Player player = loop.playerForConnection(connection).orElseThrow();
+            long selectedBodyId = player.spacecraft().physicalBody.getID();
+            player.spacecraft().becomeWreck();
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.startFixed(selectedBodyId, DiagnosticCapturePacket.KINEMATICS))));
+            loop.update(0.001);
+            DiagnosticCaptureStatusPacket started = captureStatus(client);
+            assertTrue(started.active());
+            captureDirectory = Path.of(started.relativePath());
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(new RespawnRequestPacket(initial.spacecraftId()))));
+            loop.update(0.001);
+            PlayerAssignmentPacket replacement = HandshakeTestSupport.assignment(client);
+            assertNotEquals(initial.spacecraftId(), replacement.spacecraftId());
+            long replacementBodyId = player.spacecraft().physicalBody.getID();
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.stop())));
+            loop.update(0.001);
+            assertFalse(captureStatus(client).active());
+
+            assertBodySample(captureDirectory.resolve("kinematics.csv"), selectedBodyId);
+            assertNoBodySample(captureDirectory.resolve("kinematics.csv"), replacement.spacecraftId(), replacementBodyId);
+            assertNoIdentityTransition(captureDirectory.resolve("events.csv"));
+        } finally {
+            if (loop != null) loop.stopDiagnosticRecording();
+            if (captureDirectory != null) deleteTree(captureDirectory);
+        }
+    }
+
+    @Test
+    void tcpClientCanAuthenticateButCannotStartLocalRecording() throws Exception {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
+        InetSocketAddress address = new InetSocketAddress(InetAddress.getLoopbackAddress(), 0);
+        try (TcpTransport listener = TcpTransport.listen(address, TransportOptions.DEFAULT); Transport client = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT)) {
+            long connection = HandshakeTestSupport.connected(client);
+            ServerLoop loop = new ServerLoop(state, listener, 1);
+            authenticateTcp(loop, client, connection);
+            assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.startFollowing(DiagnosticCapturePacket.KINEMATICS))));
+            DiagnosticCaptureStatusPacket status = captureStatus(loop, client);
+            assertFalse(status.active());
+            assertEquals("Recording is available only in the local desktop development environment.", status.message());
+            assertTrue(status.relativePath().isEmpty());
+        }
+    }
+
+    private static DiagnosticCaptureStatusPacket captureStatus(Transport client) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < deadline) {
+            TransportEvent event = client.pollEvent(50, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message) {
+                Packet<?> packet = PacketSerializer.deserialize(message.payload());
+                if (packet instanceof DiagnosticCaptureStatusPacket status) return status;
+            }
+        }
+        throw new AssertionError("Missing diagnostic capture status");
+    }
+
+    private static DiagnosticCaptureStatusPacket captureStatus(ServerLoop server, Transport client) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < deadline) {
+            server.update(0.001);
+            TransportEvent event = client.pollEvent(20, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message && PacketSerializer.deserialize(message.payload()) instanceof DiagnosticCaptureStatusPacket status) return status;
+        }
+        throw new AssertionError("Missing diagnostic capture status");
+    }
+
+    private static void authenticateTcp(ServerLoop server, Transport client, long connection) throws InterruptedException {
+        HandshakeChallengePacket challenge = null;
+        long challengeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (challenge == null && System.nanoTime() < challengeDeadline) {
+            server.update(0.001);
+            TransportEvent event = client.pollEvent(20, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message) {
+                Packet<?> packet = PacketSerializer.deserialize(message.payload());
+                if (packet instanceof HandshakeChallengePacket received) challenge = received;
+            }
+        }
+        if (challenge == null) throw new AssertionError("Missing TCP handshake challenge");
+        HandshakeTestSupport.respond(client, connection, challenge);
+        long assignmentDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < assignmentDeadline) {
+            server.update(0.001);
+            TransportEvent event = client.pollEvent(20, TimeUnit.MILLISECONDS);
+            if (event instanceof TransportEvent.Message message && PacketSerializer.deserialize(message.payload()) instanceof PlayerAssignmentPacket) return;
+        }
+        throw new AssertionError("Missing TCP player assignment");
+    }
+
+    private static void assertIdentityTransition(Path events, long oldBodyId, long newBodyId) throws IOException {
+        boolean found = false;
+        for (String row : Files.readAllLines(events)) {
+            String[] fields = row.split(",", -1);
+            if (fields.length > 7 && fields[4].equals("IDENTITY_TRANSITION")) {
+                assertEquals(Long.toString(oldBodyId), fields[6]);
+                assertEquals(Long.toString(newBodyId), fields[7]);
+                found = true;
+            }
+        }
+        assertTrue(found, "Follow mode should record the wreck-to-replacement identity transition");
+    }
+
+    private static void assertBodySample(Path kinematics, long bodyId) throws IOException {
+        boolean found = false;
+        for (String row : Files.readAllLines(kinematics)) {
+            String[] fields = row.split(",", -1);
+            if (fields.length > 4 && fields[4].equals(Long.toString(bodyId))) {
+                found = true;
+            }
+        }
+        assertTrue(found, "Per-update samples should include body " + bodyId);
+    }
+
+    private static void assertNoBodySample(Path kinematics, long spacecraftId, long physicalBodyId) throws IOException {
+        for (String row : Files.readAllLines(kinematics)) {
+            String[] fields = row.split(",", -1);
+            if (fields.length > 4) {
+                assertNotEquals(Long.toString(spacecraftId), fields[4]);
+                assertNotEquals(Long.toString(physicalBodyId), fields[4]);
+            }
+        }
+    }
+
+    private static void assertNoIdentityTransition(Path events) throws IOException {
+        for (String row : Files.readAllLines(events)) {
+            String[] fields = row.split(",", -1);
+            assertTrue(fields.length <= 4 || !fields[4].equals("IDENTITY_TRANSITION"));
+        }
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) return;
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path directory, IOException failure) throws IOException {
+                if (failure != null) throw failure;
+                Files.delete(directory);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+}

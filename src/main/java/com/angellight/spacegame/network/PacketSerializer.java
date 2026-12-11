@@ -15,17 +15,19 @@ import com.angellight.spacegame.snapshot.SnapshotCodecs;
 public final class PacketSerializer {
     private static final int MAX_SECTION_DEPTH = 32;
     private static final String SNAPSHOT_UPDATE_PREFIX = "Type:WORLD_SNAPSHOT\nPayload{\n    Context{\n        Update:";
-    private static final Map<PacketType, Binding<?>> TYPES = Map.of(
-            PacketType.SHIP_INTENT, new Binding<>(SpaceShipIntentPacket.class, SpaceShipIntentPacket.CODEC),
-            PacketType.TIME_ACCELERATION, new Binding<>(TimeAccelerationPacket.class, TimeAccelerationPacket.CODEC),
-            PacketType.PLAYER_ASSIGNMENT, new Binding<>(PlayerAssignmentPacket.class, PlayerAssignmentPacket.CODEC),
-            PacketType.WORLD_SNAPSHOT, new Binding<>(WorldSnapshotPacket.class, WorldSnapshotPacket.CODEC),
-            PacketType.PING, new Binding<>(PingPacket.class, PingPacket.CODEC),
-            PacketType.PONG, new Binding<>(PongPacket.class, PongPacket.CODEC),
-            PacketType.RESPAWN_REQUEST, new Binding<>(RespawnRequestPacket.class, RespawnRequestPacket.CODEC),
-            PacketType.HANDSHAKE_CHALLENGE, new Binding<>(HandshakeChallengePacket.class, HandshakeChallengePacket.CODEC),
-            PacketType.HANDSHAKE_RESPONSE, new Binding<>(HandshakeResponsePacket.class, HandshakeResponsePacket.CODEC),
-            PacketType.FIRE_PROJECTILE, new Binding<>(FireProjectilePacket.class, FireProjectilePacket.CODEC));
+    private static final Map<PacketType, Binding<?>> TYPES = Map.ofEntries(
+            Map.entry(PacketType.SHIP_INTENT, new Binding<>(SpaceShipIntentPacket.class, SpaceShipIntentPacket.CODEC)),
+            Map.entry(PacketType.TIME_ACCELERATION, new Binding<>(TimeAccelerationPacket.class, TimeAccelerationPacket.CODEC)),
+            Map.entry(PacketType.PLAYER_ASSIGNMENT, new Binding<>(PlayerAssignmentPacket.class, PlayerAssignmentPacket.CODEC)),
+            Map.entry(PacketType.WORLD_SNAPSHOT, new Binding<>(WorldSnapshotPacket.class, WorldSnapshotPacket.CODEC)),
+            Map.entry(PacketType.PING, new Binding<>(PingPacket.class, PingPacket.CODEC)),
+            Map.entry(PacketType.PONG, new Binding<>(PongPacket.class, PongPacket.CODEC)),
+            Map.entry(PacketType.RESPAWN_REQUEST, new Binding<>(RespawnRequestPacket.class, RespawnRequestPacket.CODEC)),
+            Map.entry(PacketType.HANDSHAKE_CHALLENGE, new Binding<>(HandshakeChallengePacket.class, HandshakeChallengePacket.CODEC)),
+            Map.entry(PacketType.HANDSHAKE_RESPONSE, new Binding<>(HandshakeResponsePacket.class, HandshakeResponsePacket.CODEC)),
+            Map.entry(PacketType.FIRE_PROJECTILE, new Binding<>(FireProjectilePacket.class, FireProjectilePacket.CODEC)),
+            Map.entry(PacketType.DIAGNOSTIC_CAPTURE, new Binding<>(DiagnosticCapturePacket.class, DiagnosticCapturePacket.CODEC)),
+            Map.entry(PacketType.DIAGNOSTIC_CAPTURE_STATUS, new Binding<>(DiagnosticCaptureStatusPacket.class, DiagnosticCaptureStatusPacket.CODEC)));
     private static final SerializationRegistry CODECS = createRegistry();
 
     private PacketSerializer() { }

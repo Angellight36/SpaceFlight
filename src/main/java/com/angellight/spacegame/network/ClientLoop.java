@@ -16,6 +16,7 @@ import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.camera.Camera;
 import com.angellight.spacegame.camera.CameraControls;
 import com.angellight.spacegame.inspection.EntityInspection;
+import com.angellight.spacegame.inspection.DiagnosticRecordingControl;
 import com.angellight.spacegame.inspection.InspectionObservation;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
@@ -43,7 +44,7 @@ import com.angellight.spacegame.ui.SpacecraftDestroyedOverlay;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Receives one server's publications and reconciles its visuals on the desktop update thread. */
-public final class ClientLoop implements SimulationLoop {
+public final class ClientLoop implements SimulationLoop, DiagnosticRecordingControl {
     private static final System.Logger LOGGER = System.getLogger(ClientLoop.class.getName());
     private static final EntityIdentity NO_SHIP = new EntityIdentity(-1, "");
     private final Transport transport;
@@ -79,6 +80,9 @@ public final class ClientLoop implements SimulationLoop {
     private float requestedAcceleration = 1;
     private float queuedAcceleration = 1;
     private CompletableFuture<Void> localLoad;
+    private boolean diagnosticRecordingActive;
+    private boolean diagnosticRecordingPending;
+    private String diagnosticRecordingStatus = "Recording is local-development only.";
 
     /**
      * Uses the same registry and camera as the client frame. The caller owns the transport.
@@ -271,6 +275,10 @@ public final class ClientLoop implements SimulationLoop {
                     }
                 } else if (packet instanceof PongPacket pong) {
                     networkDiagnostics.receivedPong(pong, message.receivedNanos());
+                } else if (packet instanceof DiagnosticCaptureStatusPacket captureStatus) {
+                    diagnosticRecordingActive = captureStatus.active();
+                    diagnosticRecordingPending = false;
+                    diagnosticRecordingStatus = captureStatus.message() + (captureStatus.relativePath().isEmpty() ? "" : " " + captureStatus.relativePath());
                 }
             }
         }
@@ -347,6 +355,50 @@ public final class ClientLoop implements SimulationLoop {
     public EntityInspection getInspection() {
         return inspection;
     }
+
+    @Override
+    public void startRecording(long observedBodyId, boolean followControlledSpacecraft, int categoryMask) {
+        if (diagnosticRecordingPending || diagnosticRecordingActive) return;
+        if (connectionId == null || assignment == null) {
+            diagnosticRecordingStatus = "Connect and wait for spacecraft assignment before recording.";
+            return;
+        }
+        if (!followControlledSpacecraft && observedBodyId < 0) {
+            diagnosticRecordingStatus = "Select a physical body before starting a fixed-body recording.";
+            return;
+        }
+        if (categoryMask == 0 || (categoryMask & ~DiagnosticCapturePacket.ALL_CATEGORIES) != 0) {
+            diagnosticRecordingStatus = "Select at least one supported diagnostic category before recording.";
+            return;
+        }
+        DiagnosticCapturePacket request = followControlledSpacecraft ? DiagnosticCapturePacket.startFollowing(categoryMask) : DiagnosticCapturePacket.startFixed(observedBodyId, categoryMask);
+        if (send(request)) {
+            diagnosticRecordingPending = true;
+            diagnosticRecordingStatus = "Starting diagnostic recording...";
+        } else {
+            diagnosticRecordingStatus = "Could not send the recording request.";
+        }
+    }
+
+    @Override
+    public void stopRecording() {
+        if (diagnosticRecordingPending || !diagnosticRecordingActive) return;
+        if (send(DiagnosticCapturePacket.stop())) {
+            diagnosticRecordingPending = true;
+            diagnosticRecordingStatus = "Stopping diagnostic recording...";
+        } else {
+            diagnosticRecordingStatus = "Could not send the stop request.";
+        }
+    }
+
+    @Override
+    public boolean isRecording() { return diagnosticRecordingActive; }
+
+    @Override
+    public boolean isRecordingRequestPending() { return diagnosticRecordingPending; }
+
+    @Override
+    public String recordingStatus() { return diagnosticRecordingStatus; }
 
     /** {@return the local requested multiplier, independent of the authoritative rate} */
     public float getRequestedAcceleration() {
@@ -429,6 +481,9 @@ public final class ClientLoop implements SimulationLoop {
         assignment = null;
         awaitingAssignedShip = false;
         respawnRequestSpacecraftId = null;
+        diagnosticRecordingActive = false;
+        diagnosticRecordingPending = false;
+        diagnosticRecordingStatus = "Disconnected; local recording has stopped.";
         clearWorld();
         networkDiagnostics.disconnected();
     }

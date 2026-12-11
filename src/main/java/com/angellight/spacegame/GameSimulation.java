@@ -11,6 +11,7 @@ import com.angellight.spacegame.physics.MechanicalDamageSystem;
 import com.angellight.spacegame.physics.RigidCollisionAdvancer;
 import com.angellight.spacegame.physics.RigidContactTrace;
 import com.angellight.spacegame.physics.StructuralFailure;
+import com.angellight.spacegame.physics.StructuralDamageTrace;
 import com.angellight.spacegame.physics.StructuralLoad;
 import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.ship.SpaceShipIntent;
@@ -24,6 +25,7 @@ public final class GameSimulation {
     private final MechanicalDamageSystem mechanicalDamage;
     private final List<ResolvedStructuralImpact> resolvedStructuralImpacts = new ArrayList<>();
     private boolean collisionDiagnosticsEnabled;
+    private StructuralDamageTrace structuralDamageTrace;
     private long updateSequence;
     private RigidCollisionAdvancer.AdvanceResult rigidAdvanceResult = new RigidCollisionAdvancer.AdvanceResult(0);
 
@@ -59,6 +61,11 @@ public final class GameSimulation {
     /** Stops writing observations while leaving ownership of the trace with its caller. */
     public void disableRigidContactTrace() {
         rigidCollisions.setDiagnosticTrace(null);
+    }
+
+    /** Enables optional structural observations at each internal damage calculation boundary. */
+    public void setStructuralDamageTrace(StructuralDamageTrace trace) {
+        structuralDamageTrace = trace;
     }
 
     /**
@@ -149,7 +156,7 @@ public final class GameSimulation {
                 finalPreparedObserver.accept(start + step * dt);
             }
             double intervalStart = start + step * dt;
-            RigidCollisionAdvancer.AdvanceResult intervalResult = rigidCollisions.advance(dt, new StructuralBoundaryHandler(intervalStart));
+            RigidCollisionAdvancer.AdvanceResult intervalResult = rigidCollisions.advance(dt, new StructuralBoundaryHandler(intervalStart, tick, step));
             for (SpaceShip ship : state.spacecraft) {
                 ship.clearPreparedPropulsionTracking();
             }
@@ -161,9 +168,14 @@ public final class GameSimulation {
 
     private final class StructuralBoundaryHandler implements RigidCollisionAdvancer.StructuralEventHandler {
         private final double simulationStartSeconds;
+        private final long tick;
+        private final int subdivision;
+        private int segment;
 
-        private StructuralBoundaryHandler(double simulationStartSeconds) {
+        private StructuralBoundaryHandler(double simulationStartSeconds, long tick, int subdivision) {
             this.simulationStartSeconds = simulationStartSeconds;
+            this.tick = tick;
+            this.subdivision = subdivision;
         }
 
         @Override
@@ -175,17 +187,18 @@ public final class GameSimulation {
 
         @Override
         public void completeEvent(double startOffsetSeconds, double endOffsetSeconds, List<StructuralLoad> contactLoads, List<com.angellight.spacegame.physics.MechanicalImpact> impacts) {
+            int eventSegment = segment++;
             List<StructuralLoad> loads = activeStructuralLoads(contactLoads);
             List<StructuralFailure> failures = new ArrayList<>();
             double elapsedSeconds = endOffsetSeconds - startOffsetSeconds;
             if (elapsedSeconds > 0) {
-                failures.addAll(mechanicalDamage.applyContinuousLoads(simulationStartSeconds + startOffsetSeconds, elapsedSeconds, loads));
+                failures.addAll(mechanicalDamage.applyContinuousLoads(simulationStartSeconds + startOffsetSeconds, elapsedSeconds, loads, structuralDamageTrace, tick, subdivision, eventSegment));
             }
             for (com.angellight.spacegame.physics.MechanicalImpact impact : impacts) {
                 resolvedStructuralImpacts.add(new ResolvedStructuralImpact(impact.a().getID(), impact.b().getID(), impact.normalImpulseNewtonSeconds(), impact.tangentialImpulseNewtonSeconds(), impact.normalSpeedBeforeMetersPerSecond(), impact.tangentialSpeedBeforeMetersPerSecond(), impact.normalSpeedAfterMetersPerSecond(), impact.normalEffectiveMassKilograms(), simulationStartSeconds + impact.timeOffsetSeconds()));
             }
             if (!impacts.isEmpty()) {
-                failures.addAll(mechanicalDamage.applyImpactBatch(simulationStartSeconds, impacts));
+                failures.addAll(mechanicalDamage.applyImpactBatch(simulationStartSeconds, impacts, structuralDamageTrace, tick, subdivision, eventSegment));
             }
             state.applyStructuralFailures(failures);
             if (elapsedSeconds > 0) {

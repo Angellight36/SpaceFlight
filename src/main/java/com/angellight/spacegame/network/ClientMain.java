@@ -36,7 +36,7 @@ public final class ClientMain {
             Camera camera = new Camera(renderables, new WorldScale(SimulationEnvironment.SOLAR_SYSTEM.getInitialPixelsPerWorldUnit()));
             UIRegistry uiElements = new UIRegistry();
             ClientLoop client = new ClientLoop(transport, renderables, camera, uiElements);
-            new InspectionPanel(uiElements, client.getInspection());
+            new InspectionPanel(uiElements, client.getInspection(), client);
             Engine engine = new Engine();
             engine.setConfig(new EngineConfig("SpaceFlight Client", true));
             engine.setSimulationLoop(client);

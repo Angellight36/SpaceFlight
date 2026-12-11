@@ -21,5 +21,9 @@ public enum PacketType {
     /** Client response carrying its version and the echoed challenge. */
     HANDSHAKE_RESPONSE,
     /** Client request to fire the assigned ship's weapon. */
-    FIRE_PROJECTILE
+    FIRE_PROJECTILE,
+    /** Client request to start or stop a local development diagnostic recording. */
+    DIAGNOSTIC_CAPTURE,
+    /** Server acknowledgement of a diagnostic recording request. */
+    DIAGNOSTIC_CAPTURE_STATUS
 }

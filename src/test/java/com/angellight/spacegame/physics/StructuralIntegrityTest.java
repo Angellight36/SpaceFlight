@@ -58,6 +58,88 @@ class StructuralIntegrityTest {
     }
 
     @Test
+    void optInContinuousTraceCapturesDamageInputsAndExactStressExpiry() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(1000, 2000, 1e9, 100, 10), 100);
+        StructuralIntegrity.ContinuousTrace[] first = new StructuralIntegrity.ContinuousTrace[1];
+        StructuralIntegrity.ContinuousTrace[] second = new StructuralIntegrity.ContinuousTrace[1];
+
+        integrity.applyContinuousStressAndAdvance(500, 0.05, "propulsion", 0.05, new StructuralIntegrity.ContinuousTraceObserver() {
+            @Override
+            public void record(StructuralIntegrity.ContinuousTrace trace) {
+                first[0] = trace;
+            }
+        });
+        integrity.applyContinuousStressAndAdvance(500, 10, "propulsion", 10.05, new StructuralIntegrity.ContinuousTraceObserver() {
+            @Override
+            public void record(StructuralIntegrity.ContinuousTrace trace) {
+                second[0] = trace;
+            }
+        });
+
+        assertEquals(500, first[0].appliedSustainedStressPascals(), 0);
+        assertEquals(0, first[0].previousSustainedStressBeforePascals(), 0);
+        assertEquals(500, first[0].previousSustainedStressAfterPascals(), 0);
+        assertFalse(first[0].excursionQualifiedBefore());
+        assertFalse(first[0].excursionQualifiedAfter());
+        assertEquals(500, first[0].newlyAccumulatedStressPascals(), 0);
+        assertEquals(40, first[0].fatigueDamage(), 1e-12);
+        assertEquals(840, first[0].effectiveYieldStrengthUsedPascals(), 1e-12);
+        assertEquals(1680, first[0].effectiveUltimateStrengthUsedPascals(), 1e-12);
+        assertEquals(100, first[0].integrityBefore(), 0);
+        assertEquals(60, first[0].integrityAfter(), 1e-12);
+        assertEquals(100, first[0].accumulatedStressAfterDamagePascals(), 1e-12);
+        assertEquals(100, second[0].expiredStressPascals(), 1e-9);
+        assertEquals(100, second[0].accumulatedStressAfterDamagePascals(), 1e-9);
+        assertEquals(0, second[0].accumulatedStressAfterExpiryPascals(), 1e-9);
+        assertEquals(integrity.accumulatedStressPascals(), second[0].accumulatedStressAfterExpiryPascals(), 0);
+    }
+
+    @Test
+    void optInImpactTraceUsesTheCalculatedImpactDamageAndStrengths() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 1e9, 1e9), 100);
+        StructuralIntegrity.ImpactTrace[] captured = new StructuralIntegrity.ImpactTrace[1];
+
+        integrity.applyImpactBatch(List.of(new StructuralIntegrity.ImpactInput(estimate(300), "contact", 7, 1)), new StructuralIntegrity.ImpactTraceObserver() {
+            @Override
+            public void record(StructuralIntegrity.ImpactTrace trace) {
+                captured[0] = trace;
+            }
+        });
+
+        assertEquals(300, captured[0].contributions().get(0).estimate().stressPascals(), 0);
+        assertEquals(20, captured[0].contributions().get(0).instantaneousImpactDamage(), 1e-12);
+        assertEquals(20, captured[0].instantaneousImpactDamage(), 1e-12);
+        assertEquals(0, captured[0].fatigueDamage(), 0);
+        assertEquals(100, captured[0].effectiveYieldStrengthUsedPascals(), 0);
+        assertEquals(1000, captured[0].effectiveUltimateStrengthUsedPascals(), 0);
+        assertEquals(100, captured[0].integrityBefore(), 0);
+        assertEquals(80, captured[0].integrityAfter(), 1e-12);
+        assertEquals(96, captured[0].effectiveYieldStrengthAfterPascals(), 1e-12);
+        assertEquals(80, integrity.integrity(), 0);
+        assertEquals("none", captured[0].failureMechanism());
+    }
+
+    @Test
+    void optInImpactTraceDoesNotCallPostFailureExposureAccumulated() {
+        StructuralIntegrity integrity = new StructuralIntegrity(material(100, 1000, 10, 1e9, 1e9), 100);
+        integrity.applyImpact(estimate(1200), "fatal impact", 7, 1);
+        assertTrue(integrity.failed());
+        StructuralIntegrity.ImpactTrace[] captured = new StructuralIntegrity.ImpactTrace[1];
+
+        integrity.applyImpactBatch(List.of(new StructuralIntegrity.ImpactInput(estimate(300), "wreck impact", 8, 2)), new StructuralIntegrity.ImpactTraceObserver() {
+            @Override
+            public void record(StructuralIntegrity.ImpactTrace trace) {
+                captured[0] = trace;
+            }
+        });
+
+        assertEquals(0, captured[0].newlyAccumulatedStressPascals(), 0);
+        assertEquals(integrity.accumulatedStressPascals(), captured[0].accumulatedStressBeforePascals(), 0);
+        assertEquals(captured[0].accumulatedStressBeforePascals(), captured[0].accumulatedStressAfterPascals(), 0);
+        assertEquals(0, captured[0].damageApplied(), 0);
+    }
+
+    @Test
     void unchangedSafeLoadDoesNotAccumulateButOverloadDamagesWithElapsedTime() {
         StructuralIntegrity safe = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 100);
         StructuralIntegrity overloaded = new StructuralIntegrity(material(100, 1000, 10, 1000, 1000), 100);

@@ -14,6 +14,8 @@ public final class RigidContactTrace implements AutoCloseable {
     private final boolean sampleEverySubdivision;
     private IOException failure;
     private int rowsSinceFlush;
+    private long bodyFilter = -1;
+    private boolean bodyFilterEnabled;
 
     private RigidContactTrace(Path path, boolean sampleEverySubdivision) throws IOException {
         this.sampleEverySubdivision = sampleEverySubdivision;
@@ -56,6 +58,18 @@ public final class RigidContactTrace implements AutoCloseable {
 
     boolean sampleEverySubdivision() { return sampleEverySubdivision; }
 
+    /** Restricts subsequently written solver rows to one body, or suppresses them when a followed body is unavailable.
+     *
+     * @param bodyId selected body ID, or -1 when a followed assignment is temporarily unavailable
+     */
+    public void setBodyFilter(long bodyId) {
+        if (bodyId < -1) {
+            throw new IllegalArgumentException("Body filter must be nonnegative or -1 for no selected body");
+        }
+        bodyFilter = bodyId;
+        bodyFilterEnabled = true;
+    }
+
     /** {@return an I/O failure that disabled collection, or {@code null} if the trace is healthy} */
     public String failureMessage() {
         return failure == null ? null : failure.getMessage();
@@ -82,7 +96,7 @@ public final class RigidContactTrace implements AutoCloseable {
 
     /** Records one contact phase, correction or integration sample; null optional values become empty CSV cells. */
     void record(String event, Context context, RigidCollisionDetector.Contact contact, double tolerance, BodyState stateA, BodyState stateB, SolverStats stats, double normalReaction, double frictionReaction, double correctionLambda, PoseDelta correctionA, PoseDelta correctionB, double separationBefore, double separationAfter, double segmentSeconds, String note) {
-        if (failure != null) {
+        if (failure != null || (bodyFilterEnabled && (bodyFilter < 0 || bodyFilter != contact.a().getID() && bodyFilter != contact.b().getID()))) {
             return;
         }
         StringBuilder line = new StringBuilder(640);

@@ -37,7 +37,7 @@ public final class Main {
         Camera camera = new Camera(renderables, new WorldScale(environment.getInitialPixelsPerWorldUnit()));
         ClientLoop client = new ClientLoop(clientTransport, renderables, camera, uiElements);
         LocalSaves saves = new LocalSaves(server, client, new SaveStorage(saveDirectory()));
-        new InspectionPanel(uiElements, client.getInspection());
+        new InspectionPanel(uiElements, client.getInspection(), client);
         new SaveLoadPanel(uiElements, saves);
         Frame frames = new Frame(renderables, uiElements, camera);
 
@@ -47,7 +47,7 @@ public final class Main {
         engine.setConfig(new EngineConfig("SpaceFlight", true));
         engine.setSimulationLoop(client);
         engine.setRenderFrameSupplier(frames);
-        Shutdown shutdown = new Shutdown(serverEngine, engine, clientTransport, serverTransport, saves);
+        Shutdown shutdown = new Shutdown(serverEngine, engine, clientTransport, serverTransport, saves, server);
         serverEngine.setOnStopped(shutdown);
         engine.setOnStopped(shutdown);
         try {
@@ -59,10 +59,11 @@ public final class Main {
         }
     }
 
-    private record Shutdown(Engine server, Engine client, Transport connection, Transport listener, LocalSaves saves) implements Runnable {
+    private record Shutdown(Engine server, Engine client, Transport connection, Transport listener, LocalSaves saves, ServerLoop serverLoop) implements Runnable {
         @Override
         public void run() {
             server.stop();
+            serverLoop.stopDiagnosticRecording();
             connection.close();
             listener.close();
             saves.close();

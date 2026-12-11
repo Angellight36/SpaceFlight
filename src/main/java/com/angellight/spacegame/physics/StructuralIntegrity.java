@@ -108,6 +108,10 @@ public final class StructuralIntegrity {
      * @return last continuous stress in pascals
      */
     public double previousContinuousStressPascals() { return previousContinuousStressPascals; }
+    /** {@return the baseline used to qualify a sustained-load excursion, in pascals} */
+    public double continuousExcursionBaselinePascals() { return continuousExcursionBaselinePascals; }
+    /** {@return whether the current sustained-load excursion has qualified for stress accumulation} */
+    public boolean continuousExcursionQualified() { return continuousExcursionQualified; }
     /**
      * Reads the damage applied by the most recent event that removed integrity.
      *
@@ -237,15 +241,23 @@ public final class StructuralIntegrity {
      *     nonfinite
      */
     public DamageResult applyImpactBatch(List<ImpactInput> impacts) {
+        return applyImpactBatch(impacts, null);
+    }
+
+    /** Applies a batch and optionally emits the values calculated by that same damage pass. */
+    DamageResult applyImpactBatch(List<ImpactInput> impacts, ImpactTraceObserver observer) {
         Objects.requireNonNull(impacts, "impacts");
         if (impacts.isEmpty()) {
             return DamageResult.NONE;
         }
         double batchTime = impacts.get(0).simulationSeconds();
+        double accumulatedBefore = accumulatedStressPascals;
+        double integrityBefore = integrity;
         double preBatchYield = effectiveYieldStrengthPascals();
         double preBatchUltimate = effectiveUltimateStrengthPascals();
         List<Double> exposureContributions = new ArrayList<>();
         List<Double> damageContributions = new ArrayList<>();
+        List<ImpactContribution> traceContributions = observer == null ? null : new ArrayList<>(impacts.size());
         boolean catastrophic = false;
         ImpactInput diagnosticImpact = null;
         ImpactInput failureImpact = null;
@@ -267,6 +279,7 @@ public final class StructuralIntegrity {
                 diagnosticForce = force;
                 diagnosticStress = stress;
             }
+            double exposureContribution = stress >= material.minStressToCountTowardsAccumulation() ? stress : 0;
             if (stress >= material.minStressToCountTowardsAccumulation()) {
                 exposureContributions.add(stress);
             }
@@ -277,6 +290,9 @@ public final class StructuralIntegrity {
             damageContributions.add(instantaneousDamage);
             if (stress >= preBatchUltimate) {
                 catastrophic = true;
+            }
+            if (traceContributions != null) {
+                traceContributions.add(new ImpactContribution(impact.source(), impact.otherBodyId(), impact.simulationSeconds(), impact.estimate(), failed ? 0 : exposureContribution, instantaneousDamage));
             }
             if (failureImpact == null || moreSevereFailureImpact(impact, stress, failureImpact, failureStress)) {
                 failureImpact = impact;
@@ -302,6 +318,9 @@ public final class StructuralIntegrity {
             lastImpactSimulationSeconds = diagnosticImpact.simulationSeconds();
             lastImpactSource = diagnosticImpact.source();
             lastImpactOtherBodyId = diagnosticImpact.otherBodyId();
+            if (observer != null) {
+                observer.record(new ImpactTrace(batchTime, List.copyOf(traceContributions), accumulatedBefore, 0, candidateExposure, accumulatedStressPascals, instantaneousDamage, fatigueDamage, 0, integrityBefore, integrity, preBatchYield, preBatchUltimate, effectiveYieldStrengthPascals(), effectiveUltimateStrengthPascals(), "none", failureSimulationSeconds));
+            }
             return DamageResult.NONE;
         }
         if (exposureAddition > 0) {
@@ -314,7 +333,11 @@ public final class StructuralIntegrity {
         lastImpactSource = diagnosticImpact.source();
         lastImpactOtherBodyId = diagnosticImpact.otherBodyId();
         long otherBodyId = failureImpact.otherBodyId();
-        return applyDamage(totalDamage, failureImpact.source(), otherBodyId, batchTime, catastrophic);
+        DamageResult result = applyDamage(totalDamage, failureImpact.source(), otherBodyId, batchTime, catastrophic);
+        if (observer != null) {
+            observer.record(new ImpactTrace(batchTime, List.copyOf(traceContributions), accumulatedBefore, exposureAddition, candidateExposure, accumulatedStressPascals, instantaneousDamage, fatigueDamage, result.damageApplied(), integrityBefore, integrity, preBatchYield, preBatchUltimate, effectiveYieldStrengthPascals(), effectiveUltimateStrengthPascals(), failureMechanism(result), failureSimulationSeconds));
+        }
+        return result;
     }
 
     private static void validateImpactInput(ImpactInput impact) {
@@ -372,13 +395,30 @@ public final class StructuralIntegrity {
      * @throws IllegalArgumentException if stress or time is negative or nonfinite, or derived damage is nonfinite
      */
     public DamageResult applyContinuousStress(double stressPascals, double elapsedSeconds, String source, double simulationSeconds) {
+        return applyContinuousStress(stressPascals, elapsedSeconds, source, simulationSeconds, null);
+    }
+
+    /** Applies a continuous segment, advances its rolling exposure window, and emits one opt-in calculation trace. */
+    DamageResult applyContinuousStressAndAdvance(double stressPascals, double elapsedSeconds, String source, double simulationSeconds, ContinuousTraceObserver observer) {
+        return applyContinuousStress(stressPascals, elapsedSeconds, source, simulationSeconds, Objects.requireNonNull(observer, "observer"));
+    }
+
+    private DamageResult applyContinuousStress(double stressPascals, double elapsedSeconds, String source, double simulationSeconds, ContinuousTraceObserver observer) {
         requireStress(stressPascals);
         requireElapsedTime(elapsedSeconds);
         Objects.requireNonNull(source, "source");
         requireSimulationTime(simulationSeconds);
         if (failed) {
+            if (observer != null) {
+                advanceAccumulationTimeAndGetExpired(elapsedSeconds);
+            }
             return DamageResult.NONE;
         }
+        double integrityBefore = integrity;
+        double accumulatedBefore = accumulatedStressPascals;
+        double previousStressBefore = previousContinuousStressPascals;
+        double excursionBaselineBefore = continuousExcursionBaselinePascals;
+        boolean excursionQualifiedBefore = continuousExcursionQualified;
         double intervalStartSeconds = Math.max(0, simulationSeconds - elapsedSeconds);
         ContinuousExcursion excursion = nextContinuousExcursion(stressPascals);
         double candidateExposure = sumStressBuckets() + excursion.exposurePascals();
@@ -390,7 +430,8 @@ public final class StructuralIntegrity {
             throw new IllegalArgumentException("Derived fatigue damage is outside the finite numeric range");
         }
         double integrityAfterFatigue = Math.max(0, integrity - fatigueDamage);
-        SustainedPlan sustained = integrityAfterFatigue == 0 ? SustainedPlan.NONE : planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
+        StrengthCapture strengths = observer == null ? null : new StrengthCapture();
+        SustainedPlan sustained = integrityAfterFatigue == 0 ? SustainedPlan.NONE : planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue, strengths);
         double totalDamage = fatigueDamage + sustained.damage();
         if (!Double.isFinite(totalDamage)) {
             throw new IllegalArgumentException("Derived sustained structural damage is outside the finite numeric range");
@@ -402,11 +443,19 @@ public final class StructuralIntegrity {
         previousContinuousStressPascals = stressPascals;
         continuousExcursionBaselinePascals = excursion.nextBaselinePascals();
         continuousExcursionQualified = excursion.nextQualified();
+        DamageResult result;
         if (integrityAfterFatigue == 0) {
-            return applyDamage(fatigueDamage, source, -1, intervalStartSeconds, false);
+            result = applyDamage(fatigueDamage, source, -1, intervalStartSeconds, false);
+        } else {
+            double failureTime = sustained.catastrophic() ? intervalStartSeconds + sustained.failureOffsetSeconds() : simulationSeconds;
+            result = applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
         }
-        double failureTime = sustained.catastrophic() ? intervalStartSeconds + sustained.failureOffsetSeconds() : simulationSeconds;
-        return applyDamage(totalDamage, source, -1, failureTime, sustained.catastrophic());
+        if (observer != null) {
+            double accumulatedAfterDamage = accumulatedStressPascals;
+            double expired = advanceAccumulationTimeAndGetExpired(elapsedSeconds);
+            observer.record(new ContinuousTrace(simulationSeconds, elapsedSeconds, source, stressPascals, previousStressBefore, previousContinuousStressPascals, excursionBaselineBefore, continuousExcursionBaselinePascals, excursionQualifiedBefore, continuousExcursionQualified, excursion.exposurePascals(), expired, accumulatedBefore, candidateExposure, accumulatedAfterDamage, accumulatedStressPascals, fatigueDamage, sustained.damage(), result.damageApplied(), integrityBefore, integrity, strengths == null ? Double.NaN : strengths.effectiveYieldStrength, strengths == null ? Double.NaN : strengths.effectiveUltimateStrength, effectiveYieldStrengthPascals(), effectiveUltimateStrengthPascals(), failureMechanism(result), failureSimulationSeconds));
+        }
+        return result;
     }
 
     /**
@@ -436,7 +485,7 @@ public final class StructuralIntegrity {
         if (integrityAfterFatigue == 0) {
             return 0;
         }
-        SustainedPlan sustained = planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue);
+        SustainedPlan sustained = planSustainedDamage(stressPascals, elapsedSeconds, integrityAfterFatigue, null);
         return sustained.catastrophic() ? sustained.failureOffsetSeconds() : Double.POSITIVE_INFINITY;
     }
 
@@ -475,6 +524,11 @@ public final class StructuralIntegrity {
      * @throws IllegalArgumentException if the elapsed time is negative or nonfinite
      */
     public void advanceAccumulationTime(double elapsedSeconds) {
+        advanceAccumulationTimeAndGetExpired(elapsedSeconds);
+    }
+
+    /** Advances the rolling exposure window and returns the exact bucket values removed. */
+    private double advanceAccumulationTimeAndGetExpired(double elapsedSeconds) {
         requireElapsedTime(elapsedSeconds);
         double bucketSeconds = material.stressAccumulationWindowSeconds() / STRESS_BUCKET_COUNT;
         double total = bucketElapsedSeconds + elapsedSeconds;
@@ -490,21 +544,34 @@ public final class StructuralIntegrity {
             completeBuckets++;
         }
         if (completeBuckets >= STRESS_BUCKET_COUNT) {
+            double expiredStress = 0;
+            double correction = 0;
             for (int index = 0; index < stressBuckets.length; index++) {
+                double adjusted = stressBuckets[index] - correction;
+                double next = expiredStress + adjusted;
+                correction = (next - expiredStress) - adjusted;
+                expiredStress = next;
                 stressBuckets[index] = 0;
                 stressBucketCorrections[index] = 0;
             }
             accumulatedStressPascals = 0;
             currentBucket = (currentBucket + (int) (completeBuckets % STRESS_BUCKET_COUNT)) % STRESS_BUCKET_COUNT;
-            return;
+            return expiredStress;
         }
         int steps = (int) completeBuckets;
+        double expiredStress = 0;
+        double correction = 0;
         for (int step = 0; step < steps; step++) {
             currentBucket = (currentBucket + 1) % STRESS_BUCKET_COUNT;
+            double adjusted = stressBuckets[currentBucket] - correction;
+            double next = expiredStress + adjusted;
+            correction = (next - expiredStress) - adjusted;
+            expiredStress = next;
             stressBuckets[currentBucket] = 0;
             stressBucketCorrections[currentBucket] = 0;
         }
         accumulatedStressPascals = sumStressBuckets();
+        return expiredStress;
     }
 
     /**
@@ -688,6 +755,10 @@ public final class StructuralIntegrity {
     }
 
     private SustainedPlan planSustainedDamage(double stressPascals, double elapsedSeconds, double startingIntegrity) {
+        return planSustainedDamage(stressPascals, elapsedSeconds, startingIntegrity, null);
+    }
+
+    private SustainedPlan planSustainedDamage(double stressPascals, double elapsedSeconds, double startingIntegrity, StrengthCapture strengths) {
         if (elapsedSeconds == 0 || stressPascals == 0) {
             return SustainedPlan.NONE;
         }
@@ -695,6 +766,10 @@ public final class StructuralIntegrity {
         double startMultiplier = startRatio * (2.0 - startRatio);
         double effectiveYield = material.yieldStrengthPascals() * startMultiplier;
         double effectiveUltimate = material.ultimateStrengthPascals() * startMultiplier;
+        if (strengths != null) {
+            strengths.effectiveYieldStrength = effectiveYield;
+            strengths.effectiveUltimateStrength = effectiveUltimate;
+        }
         if (stressPascals >= effectiveUltimate) {
             return new SustainedPlan(startingIntegrity, true, 0);
         }
@@ -773,6 +848,33 @@ public final class StructuralIntegrity {
     }
 
     private record ContinuousExcursion(double exposurePascals, double nextBaselinePascals, boolean nextQualified) { }
+
+    private static String failureMechanism(DamageResult result) {
+        if (!result.newlyFailed()) return "none";
+        return result.catastrophic() ? "ultimate_strength" : "integrity_depletion";
+    }
+
+    private static final class StrengthCapture {
+        private double effectiveYieldStrength = Double.NaN;
+        private double effectiveUltimateStrength = Double.NaN;
+    }
+
+    interface ContinuousTraceObserver {
+        void record(ContinuousTrace trace);
+    }
+
+    interface ImpactTraceObserver {
+        void record(ImpactTrace trace);
+    }
+
+    /** Values captured from the completed continuous damage calculation and its stress-window expiry. */
+    public record ContinuousTrace(double simulationSeconds, double elapsedSeconds, String source, double appliedSustainedStressPascals, double previousSustainedStressBeforePascals, double previousSustainedStressAfterPascals, double excursionBaselineBeforePascals, double excursionBaselineAfterPascals, boolean excursionQualifiedBefore, boolean excursionQualifiedAfter, double newlyAccumulatedStressPascals, double expiredStressPascals, double accumulatedStressBeforePascals, double candidateAccumulatedStressPascals, double accumulatedStressAfterDamagePascals, double accumulatedStressAfterExpiryPascals, double fatigueDamage, double sustainedOverloadDamage, double damageApplied, double integrityBefore, double integrityAfter, double effectiveYieldStrengthUsedPascals, double effectiveUltimateStrengthUsedPascals, double effectiveYieldStrengthAfterPascals, double effectiveUltimateStrengthAfterPascals, String failureMechanism, double failureSimulationSeconds) { }
+
+    /** One impact estimate and the exact exposure and instantaneous damage contribution it produced. */
+    public record ImpactContribution(String source, long otherBodyId, double simulationSeconds, ImpactStressEstimator.Estimate estimate, double accumulatedStressContributionPascals, double instantaneousImpactDamage) { }
+
+    /** Values captured from one coincident impact batch, including each exact estimate used. */
+    public record ImpactTrace(double simulationSeconds, List<ImpactContribution> contributions, double accumulatedStressBeforePascals, double newlyAccumulatedStressPascals, double candidateAccumulatedStressPascals, double accumulatedStressAfterPascals, double instantaneousImpactDamage, double fatigueDamage, double damageApplied, double integrityBefore, double integrityAfter, double effectiveYieldStrengthUsedPascals, double effectiveUltimateStrengthUsedPascals, double effectiveYieldStrengthAfterPascals, double effectiveUltimateStrengthAfterPascals, String failureMechanism, double failureSimulationSeconds) { }
 
     private DamageResult applyDamage(double damage, String source, long otherBodyId, double simulationSeconds, boolean catastrophic) {
         if (!Double.isFinite(damage) || damage < 0) {

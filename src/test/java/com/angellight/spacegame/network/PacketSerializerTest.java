@@ -48,13 +48,27 @@ class PacketSerializerTest {
     }
 
     @Test
+    void diagnosticCaptureRequestsRoundTripAndValidateSelection() {
+        DiagnosticCapturePacket fixed = DiagnosticCapturePacket.startFixed(42, DiagnosticCapturePacket.KINEMATICS | DiagnosticCapturePacket.STRUCTURE);
+        DiagnosticCapturePacket followed = DiagnosticCapturePacket.startFollowing(DiagnosticCapturePacket.CONTACTS);
+        assertEquals(fixed, PacketSerializer.deserializeGameplay(PacketSerializer.serialize(fixed)));
+        assertEquals(followed, PacketSerializer.deserializeGameplay(PacketSerializer.serialize(followed)));
+        assertEquals(DiagnosticCapturePacket.stop(), PacketSerializer.deserializeGameplay(PacketSerializer.serialize(DiagnosticCapturePacket.stop())));
+        assertEquals(new DiagnosticCaptureStatusPacket(true, "Recording started.", "build/investigations/run"), roundTrip(new DiagnosticCaptureStatusPacket(true, "Recording started.", "build/investigations/run")));
+        assertThrows(IllegalArgumentException.class, new CapturePacket(DiagnosticCapturePacket.Action.START, DiagnosticCapturePacket.Target.FIXED_BODY, -1, DiagnosticCapturePacket.KINEMATICS));
+        assertThrows(IllegalArgumentException.class, new CapturePacket(DiagnosticCapturePacket.Action.START, DiagnosticCapturePacket.Target.CONTROLLED_SPACECRAFT, -1, 0));
+        assertThrows(IllegalArgumentException.class, new CapturePacket(DiagnosticCapturePacket.Action.START, DiagnosticCapturePacket.Target.FIXED_BODY, 1, 1 << 8));
+    }
+
+    @Test
     void gameplayDecoderUsesPacketMarkerAsTheClientRequestAllowlist() {
         Packet<?>[] gameplayPackets = {
             new SpaceShipIntentPacket(SpaceShipIntent.NONE),
             new RespawnRequestPacket(1),
             new TimeAccelerationPacket(1),
             new FireProjectilePacket(1, 1),
-            new PingPacket(1)
+            new PingPacket(1),
+            DiagnosticCapturePacket.startFollowing(DiagnosticCapturePacket.KINEMATICS)
         };
         for (Packet<?> packet : gameplayPackets) {
             GameplayPacket<?> copy = PacketSerializer.deserializeGameplay(PacketSerializer.serialize(packet));
@@ -167,7 +181,10 @@ class PacketSerializerTest {
         var generator = new SnapshotGenerator();
         generator.publish(state, Map.of(), context);
         String world = PacketSerializer.serialize(new WorldSnapshotPacket(context, generator.snapshots()));
-        assertThrows(IllegalArgumentException.class, new Decode(world.replace("Mass:1.0", "Mass:NaN")));
+        int massStart = world.indexOf("Mass:");
+        int massEnd = world.indexOf('\n', massStart);
+        String invalidMass = world.substring(0, massStart) + "Mass:NaN" + world.substring(massEnd);
+        assertThrows(IllegalArgumentException.class, new Decode(invalidMass));
         assertThrows(IllegalArgumentException.class, new Decode(world.replace("Size:1", "Size:2")));
     }
 
@@ -182,6 +199,13 @@ class PacketSerializerTest {
         @Override
         public void execute() {
             PacketSerializer.deserialize(text);
+        }
+    }
+
+    private record CapturePacket(DiagnosticCapturePacket.Action action, DiagnosticCapturePacket.Target target, long bodyId, int categoryMask) implements Executable {
+        @Override
+        public void execute() {
+            new DiagnosticCapturePacket(action, target, bodyId, categoryMask);
         }
     }
 

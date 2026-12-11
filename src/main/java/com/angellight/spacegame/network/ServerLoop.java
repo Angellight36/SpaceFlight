@@ -16,6 +16,9 @@ import com.angellight.engine.Engine;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.diagnostics.DiagnosticRecorder;
+import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.RigidContactTrace;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.TransportEvent;
@@ -60,6 +63,8 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private boolean publishForNewPeer;
     private long lastSlowPhysicsWarning;
     private CollisionResolutionException simulationFault;
+    private DiagnosticRecorder diagnosticRecorder;
+    private long diagnosticRecorderOwnerConnection = -1;
     private static final long MINIMUM_FIRE_PACKET_INTERVAL_NANOS = 50_000_000L;
 
     /**
@@ -171,14 +176,17 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         List<TransportEvent.Message> messages = new ArrayList<>();
         drainEvents(messages);
         if (runLocalCommands()) {
+            recordDiagnosticUpdate(simulationFault != null);
             telemetry.finishTick(System.nanoTime(), 0, 0, 0, 0, false);
             return;
         }
         processMessages(secondsPerUpdate, messages);
         connections.expireHandshakes();
+        refreshRecorderTarget("state update");
 
         float timeAcceleration = effectiveTimeAcceleration();
         long physicsNanos = advanceSimulation(secondsPerUpdate, timeAcceleration);
+        recordDiagnosticUpdate(simulationFault != null || timeAcceleration == 0);
         publishSnapshot(secondsPerUpdate, simulationFault == null ? timeAcceleration : 0, physicsNanos);
     }
 
@@ -392,6 +400,8 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         timeAccelerationRequests.put(player.id(), DEFAULT_ACCELERATION);
         snapshots = replacementSnapshots;
         simulation = replacement;
+        bindRecorder(replacement);
+        refreshRecorderTarget(player, "save/load reassignment");
         simulationFault = null;
         publicationPhase = 0;
         publishForNewPeer = false;
@@ -459,6 +469,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             LOGGER.log(System.Logger.Level.WARNING, "Respawn unavailable: " + unavailable.getMessage());
             return;
         }
+        refreshRecorderTarget(player, "respawn");
         intents.remove(player.id());
         acceptedSequences.remove(previousShip);
         appliedSequences.remove(previousShip);
@@ -555,6 +566,123 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     /** Supplies the final prepared-force sample to shared entity snapshots on the server thread. */
     private void capturePreparedForces(double simulationSeconds) {
         snapshots.capturePreparedForces(simulation.getState(), intents, simulationSeconds);
+        if (diagnosticRecorder != null) {
+            diagnosticRecorder.recordPreparedForces(simulationSeconds, bodyById(diagnosticRecorder.trackedBodyId()));
+        }
+    }
+
+    /** Starts, stops, and authorizes one local diagnostic recording request. */
+    private void recordDiagnosticCapture(TransportEvent.Message message, GameState.Player player, DiagnosticCapturePacket request) {
+        if (!(transport instanceof InProcessTransport)) {
+            sendCaptureStatus(message.connectionId(), false, "Recording is available only in the local desktop development environment.", "");
+            return;
+        }
+        if (request.action() == DiagnosticCapturePacket.Action.STOP) {
+            if (diagnosticRecorder == null) {
+                sendCaptureStatus(message.connectionId(), false, "No diagnostic recording is active.", "");
+            } else if (diagnosticRecorderOwnerConnection != message.connectionId()) {
+                sendCaptureStatus(message.connectionId(), false, "Only the client that started this recording can stop it.", diagnosticRecorder.relativePath());
+            } else {
+                String path = diagnosticRecorder.relativePath();
+                String flushFailure = stopDiagnosticRecording("requested");
+                String status = flushFailure == null ? "Diagnostic recording saved." : "Recording stopped, but the output could not be fully flushed: " + flushFailure;
+                sendCaptureStatus(message.connectionId(), false, status, path);
+            }
+            return;
+        }
+        if (diagnosticRecorder != null) {
+            sendCaptureStatus(message.connectionId(), false, "A diagnostic recording is already active.", diagnosticRecorder.relativePath());
+            return;
+        }
+        long initialBodyId = request.target() == DiagnosticCapturePacket.Target.CONTROLLED_SPACECRAFT ? player.spacecraft().physicalBody.getID() : request.bodyId();
+        if (bodyById(initialBodyId) == null) {
+            sendCaptureStatus(message.connectionId(), false, "The selected physical body is no longer available.", "");
+            return;
+        }
+        try {
+            diagnosticRecorder = DiagnosticRecorder.open(request, player.id(), initialBodyId);
+            diagnosticRecorderOwnerConnection = message.connectionId();
+            bindRecorder(simulation);
+            sendCaptureStatus(message.connectionId(), true, "Recording started.", diagnosticRecorder.relativePath());
+        } catch (IOException | IllegalArgumentException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not start diagnostic recording: {0}", failure.getMessage());
+            sendCaptureStatus(message.connectionId(), false, "Could not start recording: " + failure.getMessage(), "");
+        }
+    }
+
+    /** Samples the selected body once per authoritative server update, including paused updates. */
+    private void recordDiagnosticUpdate(boolean paused) {
+        DiagnosticRecorder recorder = diagnosticRecorder;
+        if (recorder == null) return;
+        recorder.recordUpdate(simulation.getState().getSimulationSeconds(), paused, bodyById(recorder.trackedBodyId()), simulation.getState());
+        String failure = recorder.failureMessage();
+        if (failure != null) {
+            long owner = diagnosticRecorderOwnerConnection;
+            String path = recorder.relativePath();
+            stopDiagnosticRecording("writer failure");
+            sendCaptureStatus(owner, false, "Recording stopped after an output error: " + failure, path);
+        }
+    }
+
+    /** Updates a follow-mode capture after state replacement or player reassignment. */
+    private void refreshRecorderTarget(String reason) {
+        if (diagnosticRecorder == null || !diagnosticRecorder.followsControlledSpacecraft()) return;
+        long ownerPlayerId = diagnosticRecorder.ownerPlayerId();
+        for (GameState.Player player : simulation.getState().players) {
+            if (player.id() == ownerPlayerId) {
+                refreshRecorderTarget(player, reason);
+                return;
+            }
+        }
+        diagnosticRecorder.transitionTarget(-1, reason, simulation.getState().getSimulationSeconds());
+    }
+
+    private void refreshRecorderTarget(GameState.Player player, String reason) {
+        if (diagnosticRecorder != null && diagnosticRecorder.followsControlledSpacecraft() && diagnosticRecorder.ownerPlayerId() == player.id()) {
+            diagnosticRecorder.transitionTarget(player.spacecraft().physicalBody.getID(), reason, simulation.getState().getSimulationSeconds());
+        }
+    }
+
+    private void bindRecorder(GameSimulation targetSimulation) {
+        if (diagnosticRecorder == null) return;
+        targetSimulation.setStructuralDamageTrace(diagnosticRecorder);
+        RigidContactTrace contactTrace = diagnosticRecorder.contactTrace();
+        if (contactTrace != null) targetSimulation.enableRigidContactTrace(contactTrace);
+    }
+
+    /** Stops and flushes the active local recording, if any. */
+    public void stopDiagnosticRecording() {
+        stopDiagnosticRecording("server stopped");
+    }
+
+    private String stopDiagnosticRecording(String reason) {
+        if (diagnosticRecorder == null) return null;
+        simulation.setStructuralDamageTrace(null);
+        simulation.disableRigidContactTrace();
+        DiagnosticRecorder closing = diagnosticRecorder;
+        diagnosticRecorder = null;
+        diagnosticRecorderOwnerConnection = -1;
+        try {
+            closing.close(reason);
+            return null;
+        } catch (IOException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not flush diagnostic recording: {0}", failure.getMessage());
+            return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+        }
+    }
+
+    private void sendCaptureStatus(long connectionId, boolean active, String message, String path) {
+        if (!transport.send(connectionId, PacketSerializer.serialize(new DiagnosticCaptureStatusPacket(active, message, path)))) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not queue diagnostic recording status for connection {0}", connectionId);
+        }
+    }
+
+    private PhysicalBody bodyById(long bodyId) {
+        if (bodyId < 0) return null;
+        for (PhysicalBody body : simulation.getState().physics.bodies) {
+            if (body.getID() == bodyId) return body;
+        }
+        return null;
     }
 
     /** Advances publication timing and measures snapshot generation, encoding, and queueing separately. */
@@ -657,6 +785,9 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Removes connection-owned commands and requests while retaining its player and spacecraft in the world. */
     private void forgetConnection(long connectionId, String reason) {
+        if (diagnosticRecorder != null && diagnosticRecorderOwnerConnection == connectionId) {
+            stopDiagnosticRecording("recording owner disconnected");
+        }
         GameState.Player player = connections.removeConnection(connectionId);
         if (player == null) {
             LOGGER.log(System.Logger.Level.INFO, "Connection {0} disconnected: {1}", connectionId, reason);
@@ -704,6 +835,11 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         @Override
         public void replyToProbe(TransportEvent.Message message, PingPacket packet) {
             ServerLoop.this.replyToProbe(message, packet);
+        }
+
+        @Override
+        public void recordDiagnosticCapture(TransportEvent.Message message, GameState.Player player, DiagnosticCapturePacket packet) {
+            ServerLoop.this.recordDiagnosticCapture(message, player, packet);
         }
     }
 

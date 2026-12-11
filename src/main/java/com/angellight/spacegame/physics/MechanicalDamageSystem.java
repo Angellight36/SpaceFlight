@@ -61,9 +61,9 @@ public final class MechanicalDamageSystem {
         double cursor = 0;
         for (double eventTime : eventTimes) {
             if (eventTime > cursor) {
-                applyContinuousSegment(simulationStartSeconds, cursor, eventTime, loadsByBody, failures);
+                applyContinuousSegment(simulationStartSeconds, cursor, eventTime, loadsByBody, failures, null, -1, -1, -1);
             }
-            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures);
+            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures, null, -1, -1, -1);
             cursor = eventTime;
         }
         return List.copyOf(failures);
@@ -108,12 +108,30 @@ public final class MechanicalDamageSystem {
      *     finite
      */
     public List<StructuralFailure> applyContinuousLoads(double simulationStartSeconds, double elapsedSeconds, List<StructuralLoad> loads) {
+        return applyContinuousLoads(simulationStartSeconds, elapsedSeconds, loads, null, -1, -1, -1);
+    }
+
+    /**
+     * Applies one continuous interval and optionally records values from the same structural calculation.
+     *
+     * @param simulationStartSeconds simulated time at the start of the interval, in seconds
+     * @param elapsedSeconds positive finite duration of the completed segment, in seconds
+     * @param loads independent load magnitudes and their active spans within the segment
+     * @param trace optional observer for exact structural calculation inputs and results
+     * @param tick outer simulation update index used to associate adjacent trace rows
+     * @param subdivision physics subdivision index within the outer update
+     * @param segment internal solver segment index within the subdivision
+     * @return immutable list of bodies that failed during the segment
+     * @throws IllegalArgumentException if the start is negative or nonfinite, or the duration is not positive and
+     *     finite
+     */
+    public List<StructuralFailure> applyContinuousLoads(double simulationStartSeconds, double elapsedSeconds, List<StructuralLoad> loads, StructuralDamageTrace trace, long tick, int subdivision, int segment) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0 || !Double.isFinite(elapsedSeconds) || elapsedSeconds <= 0) {
             throw new IllegalArgumentException("Structural segment must have a finite nonnegative start and positive duration");
         }
         Objects.requireNonNull(loads, "loads");
         List<StructuralFailure> failures = new ArrayList<>();
-        applyContinuousSegment(simulationStartSeconds, 0, elapsedSeconds, collectLoads(loads), failures);
+        applyContinuousSegment(simulationStartSeconds, 0, elapsedSeconds, collectLoads(loads), failures, trace, tick, subdivision, segment);
         return List.copyOf(failures);
     }
 
@@ -126,6 +144,22 @@ public final class MechanicalDamageSystem {
      * @throws IllegalArgumentException if the start or an impact offset is negative or nonfinite
      */
     public List<StructuralFailure> applyImpactBatch(double simulationStartSeconds, List<MechanicalImpact> impacts) {
+        return applyImpactBatch(simulationStartSeconds, impacts, null, -1, -1, -1);
+    }
+
+    /**
+     * Applies an event-time impact batch and optionally records values from the same damage calculation.
+     *
+     * @param simulationStartSeconds simulated time at the start of the interval, in seconds
+     * @param impacts resolved contact impulses with offsets from {@code simulationStartSeconds}
+     * @param trace optional observer for exact structural calculation inputs and results
+     * @param tick outer simulation update index used to associate adjacent trace rows
+     * @param subdivision physics subdivision index within the outer update
+     * @param segment internal solver segment index within the subdivision
+     * @return immutable list of first-time failures caused by the impact events
+     * @throws IllegalArgumentException if the start or an impact offset is negative or nonfinite
+     */
+    public List<StructuralFailure> applyImpactBatch(double simulationStartSeconds, List<MechanicalImpact> impacts, StructuralDamageTrace trace, long tick, int subdivision, int segment) {
         if (!Double.isFinite(simulationStartSeconds) || simulationStartSeconds < 0) {
             throw new IllegalArgumentException("Structural impact start time must be finite and nonnegative");
         }
@@ -139,12 +173,12 @@ public final class MechanicalDamageSystem {
             eventTimes.add(impact.timeOffsetSeconds());
         }
         for (double eventTime : eventTimes) {
-            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures);
+            applyImpactsAtTime(simulationStartSeconds, eventTime, impacts, failures, trace, tick, subdivision, segment);
         }
         return List.copyOf(failures);
     }
 
-    private void applyContinuousSegment(double simulationStartSeconds, double startOffsetSeconds, double endOffsetSeconds, IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody, List<StructuralFailure> failures) {
+    private void applyContinuousSegment(double simulationStartSeconds, double startOffsetSeconds, double endOffsetSeconds, IdentityHashMap<PhysicalBody, List<StructuralLoad>> loadsByBody, List<StructuralFailure> failures, StructuralDamageTrace trace, long tick, int subdivision, int segment) {
         double elapsedSeconds = endOffsetSeconds - startOffsetSeconds;
         for (PhysicalBody body : physics.bodies) {
             StructuralIntegrity integrity = body.getStructuralIntegrity();
@@ -152,11 +186,25 @@ public final class MechanicalDamageSystem {
                 continue;
             }
             LoadAccumulator load = activeLoad(body, loadsByBody.get(body), startOffsetSeconds, endOffsetSeconds);
-            double stress = load == null ? 0 : continuousStress(body, load, integrity.material());
+            double length = load == null ? Double.NaN : characteristicLength(body, integrity.material());
+            double area = integrity.material().effectiveContactAreaSquareMeters();
+            double stress = load == null ? 0 : continuousStressPascals(load.forceMagnitude, load.torqueMagnitude, length, area);
             String source = load == null ? "unloaded" : load.source;
-            StructuralIntegrity.DamageResult continuous = integrity.applyContinuousStress(stress, elapsedSeconds, source, simulationStartSeconds + endOffsetSeconds);
+            boolean record = trace != null && trace.recordsBody(body.getID());
+            StructuralIntegrity.DamageResult continuous;
+            if (record) {
+                List<StructuralLoad> activeLoads = activeLoads(loadsByBody.get(body), startOffsetSeconds, endOffsetSeconds);
+                continuous = integrity.applyContinuousStressAndAdvance(stress, elapsedSeconds, source, simulationStartSeconds + endOffsetSeconds, new StructuralIntegrity.ContinuousTraceObserver() {
+                    @Override
+                    public void record(StructuralIntegrity.ContinuousTrace damage) {
+                        trace.recordContinuous(tick, subdivision, segment, body, load == null ? 0 : load.forceMagnitude, load == null ? 0 : load.torqueMagnitude, length, area, activeLoads, damage);
+                    }
+                });
+            } else {
+                continuous = integrity.applyContinuousStress(stress, elapsedSeconds, source, simulationStartSeconds + endOffsetSeconds);
+                integrity.advanceAccumulationTime(elapsedSeconds);
+            }
             recordFailure(failures, body, integrity, continuous);
-            integrity.advanceAccumulationTime(elapsedSeconds);
         }
     }
 
@@ -240,7 +288,7 @@ public final class MechanicalDamageSystem {
         return sum;
     }
 
-    private void applyImpactsAtTime(double simulationStartSeconds, double eventTimeSeconds, List<MechanicalImpact> impacts, List<StructuralFailure> failures) {
+    private void applyImpactsAtTime(double simulationStartSeconds, double eventTimeSeconds, List<MechanicalImpact> impacts, List<StructuralFailure> failures, StructuralDamageTrace trace, long tick, int subdivision, int segment) {
         IdentityHashMap<PhysicalBody, List<StructuralIntegrity.ImpactInput>> impactInputs = new IdentityHashMap<>();
         for (MechanicalImpact impact : impacts) {
             if (impact.timeOffsetSeconds() != eventTimeSeconds) {
@@ -255,7 +303,18 @@ public final class MechanicalDamageSystem {
                 continue;
             }
             StructuralIntegrity integrity = body.getStructuralIntegrity();
-            StructuralIntegrity.DamageResult result = integrity.applyImpactBatch(bodyImpacts);
+            boolean record = trace != null && trace.recordsBody(body.getID());
+            StructuralIntegrity.DamageResult result;
+            if (record) {
+                result = integrity.applyImpactBatch(bodyImpacts, new StructuralIntegrity.ImpactTraceObserver() {
+                    @Override
+                    public void record(StructuralIntegrity.ImpactTrace damage) {
+                        trace.recordImpacts(tick, subdivision, segment, body, damage);
+                    }
+                });
+            } else {
+                result = integrity.applyImpactBatch(bodyImpacts);
+            }
             recordFailure(failures, body, integrity, result);
         }
     }
@@ -277,9 +336,24 @@ public final class MechanicalDamageSystem {
     }
 
     private static double continuousStress(PhysicalBody body, LoadAccumulator load, StructuralMaterial material) {
-        Collider collider = body.getCollider();
-        double length = collider == null ? Math.sqrt(material.effectiveContactAreaSquareMeters()) : Math.max(collider.getRadius(), Math.sqrt(material.effectiveContactAreaSquareMeters()));
+        double length = characteristicLength(body, material);
         return continuousStressPascals(load.forceMagnitude, load.torqueMagnitude, length, material.effectiveContactAreaSquareMeters());
+    }
+
+    private static double characteristicLength(PhysicalBody body, StructuralMaterial material) {
+        Collider collider = body.getCollider();
+        return collider == null ? Math.sqrt(material.effectiveContactAreaSquareMeters()) : Math.max(collider.getRadius(), Math.sqrt(material.effectiveContactAreaSquareMeters()));
+    }
+
+    private static List<StructuralLoad> activeLoads(List<StructuralLoad> loads, double startOffsetSeconds, double endOffsetSeconds) {
+        if (loads == null) return List.of();
+        List<StructuralLoad> active = new ArrayList<>();
+        for (StructuralLoad load : loads) {
+            if (load.startOffsetSeconds() <= startOffsetSeconds && load.endOffsetSeconds() >= endOffsetSeconds) {
+                active.add(load);
+            }
+        }
+        return List.copyOf(active);
     }
 
     private static void recordFailure(List<StructuralFailure> failures, PhysicalBody body, StructuralIntegrity integrity, StructuralIntegrity.DamageResult result) {

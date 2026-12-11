@@ -52,8 +52,27 @@ class DiagnosticCaptureIntegrationTest {
             PlayerAssignmentPacket replacementAssignment = HandshakeTestSupport.assignment(client);
             assertEquals(initial.playerId(), replacementAssignment.playerId());
             assertNotEquals(initial.spacecraftId(), replacementAssignment.spacecraftId());
+            DiagnosticCaptureStatusPacket newShipStatus = captureStatus(client);
+            assertTrue(newShipStatus.active());
+            assertTrue(newShipStatus.message().contains("New ship"));
             assertEquals(replacementAssignment.spacecraftId(), player.spacecraft().getID());
             long replacementBodyId = player.spacecraft().physicalBody.getID();
+
+            player.spacecraft().becomeWreck();
+            loop.update(0.001);
+            DiagnosticCaptureStatusPacket wreckStatus = captureStatus(client);
+            assertTrue(wreckStatus.active());
+            assertTrue(wreckStatus.message().contains("destroyed"));
+            assertTrue(wreckStatus.message().contains("continues"));
+
+            assertTrue(client.send(connection, PacketSerializer.serialize(new RespawnRequestPacket(replacementAssignment.spacecraftId()))));
+            loop.update(0.001);
+            PlayerAssignmentPacket finalAssignment = HandshakeTestSupport.assignment(client);
+            assertNotEquals(replacementAssignment.spacecraftId(), finalAssignment.spacecraftId());
+            DiagnosticCaptureStatusPacket nextShipStatus = captureStatus(client);
+            assertTrue(nextShipStatus.active());
+            assertTrue(nextShipStatus.message().contains("New ship"));
+            long finalBodyId = player.spacecraft().physicalBody.getID();
 
             assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.stop())));
             loop.update(0.001);
@@ -62,8 +81,11 @@ class DiagnosticCaptureIntegrationTest {
             assertEquals(started.relativePath(), stopped.relativePath());
 
             assertIdentityTransition(captureDirectory.resolve("events.csv"), initialBodyId, replacementBodyId);
+            assertIdentityTransition(captureDirectory.resolve("events.csv"), replacementBodyId, finalBodyId);
+            assertShipDestroyed(captureDirectory.resolve("events.csv"), replacementBodyId);
             assertBodySample(captureDirectory.resolve("kinematics.csv"), initialBodyId);
             assertBodySample(captureDirectory.resolve("kinematics.csv"), replacementBodyId);
+            assertBodySample(captureDirectory.resolve("kinematics.csv"), finalBodyId);
             assertTrue(Files.readAllLines(captureDirectory.resolve("structure.csv")).size() > 1);
         } finally {
             if (loop != null) loop.stopDiagnosticRecording();
@@ -82,7 +104,9 @@ class DiagnosticCaptureIntegrationTest {
             HandshakeTestSupport.authenticate(loop, client, connection, 0.001);
             PlayerAssignmentPacket initial = HandshakeTestSupport.assignment(client);
             GameState.Player player = loop.playerForConnection(connection).orElseThrow();
-            long selectedBodyId = player.spacecraft().physicalBody.getID();
+            long selectedBodyId = initial.spacecraftId();
+            long selectedPhysicalBodyId = player.spacecraft().physicalBody.getID();
+            assertNotEquals(selectedBodyId, selectedPhysicalBodyId);
             player.spacecraft().becomeWreck();
 
             assertTrue(client.send(connection, PacketSerializer.serialize(DiagnosticCapturePacket.startFixed(selectedBodyId, DiagnosticCapturePacket.KINEMATICS))));
@@ -101,7 +125,7 @@ class DiagnosticCaptureIntegrationTest {
             loop.update(0.001);
             assertFalse(captureStatus(client).active());
 
-            assertBodySample(captureDirectory.resolve("kinematics.csv"), selectedBodyId);
+            assertBodySample(captureDirectory.resolve("kinematics.csv"), selectedPhysicalBodyId);
             assertNoBodySample(captureDirectory.resolve("kinematics.csv"), replacement.spacecraftId(), replacementBodyId);
             assertNoIdentityTransition(captureDirectory.resolve("events.csv"));
         } finally {
@@ -175,12 +199,19 @@ class DiagnosticCaptureIntegrationTest {
         for (String row : Files.readAllLines(events)) {
             String[] fields = row.split(",", -1);
             if (fields.length > 7 && fields[4].equals("IDENTITY_TRANSITION")) {
-                assertEquals(Long.toString(oldBodyId), fields[6]);
-                assertEquals(Long.toString(newBodyId), fields[7]);
-                found = true;
+                found |= fields[6].equals(Long.toString(oldBodyId)) && fields[7].equals(Long.toString(newBodyId));
             }
         }
-        assertTrue(found, "Follow mode should record the wreck-to-replacement identity transition");
+        assertTrue(found, "Follow mode should record the expected identity transition");
+    }
+
+    private static void assertShipDestroyed(Path events, long bodyId) throws IOException {
+        boolean found = false;
+        for (String row : Files.readAllLines(events)) {
+            String[] fields = row.split(",", -1);
+            if (fields.length > 7 && fields[4].equals("SHIP_DESTROYED") && fields[6].equals(Long.toString(bodyId)) && fields[7].equals(Long.toString(bodyId))) found = true;
+        }
+        assertTrue(found, "A wreck event should be recorded without stopping the capture");
     }
 
     private static void assertBodySample(Path kinematics, long bodyId) throws IOException {

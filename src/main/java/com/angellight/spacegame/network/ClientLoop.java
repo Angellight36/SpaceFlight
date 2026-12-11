@@ -357,21 +357,21 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
     }
 
     @Override
-    public void startRecording(long observedBodyId, boolean followControlledSpacecraft, int categoryMask) {
+    public void startRecording(long observedEntityId, boolean followControlledSpacecraft, int categoryMask) {
         if (diagnosticRecordingPending || diagnosticRecordingActive) return;
         if (connectionId == null || assignment == null) {
             diagnosticRecordingStatus = "Connect and wait for spacecraft assignment before recording.";
             return;
         }
-        if (!followControlledSpacecraft && observedBodyId < 0) {
-            diagnosticRecordingStatus = "Select a physical body before starting a fixed-body recording.";
+        if (!followControlledSpacecraft && observedEntityId < 0) {
+            diagnosticRecordingStatus = "Select a body before starting a fixed-target recording.";
             return;
         }
         if (categoryMask == 0 || (categoryMask & ~DiagnosticCapturePacket.ALL_CATEGORIES) != 0) {
             diagnosticRecordingStatus = "Select at least one supported diagnostic category before recording.";
             return;
         }
-        DiagnosticCapturePacket request = followControlledSpacecraft ? DiagnosticCapturePacket.startFollowing(categoryMask) : DiagnosticCapturePacket.startFixed(observedBodyId, categoryMask);
+        DiagnosticCapturePacket request = followControlledSpacecraft ? DiagnosticCapturePacket.startFollowing(categoryMask) : DiagnosticCapturePacket.startFixed(observedEntityId, categoryMask);
         if (send(request)) {
             diagnosticRecordingPending = true;
             diagnosticRecordingStatus = "Starting diagnostic recording...";
@@ -399,6 +399,18 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
 
     @Override
     public String recordingStatus() { return diagnosticRecordingStatus; }
+
+    @Override
+    public String controlledSpacecraftDescription() {
+        if (assignment == null) return "unassigned";
+        for (EntitySnapshot entity : getEntitySnapshots()) {
+            if (entity.identity().id() == assignment.spacecraftId()) {
+                ShipSnapshot ship = entity.component(ShipSnapshot.class).orElse(null);
+                if (ship != null) return entity.identity().name() + (ship.wreck() ? " (wrecked)" : "");
+            }
+        }
+        return "ship #" + assignment.spacecraftId() + " (waiting for snapshot)";
+    }
 
     /** {@return the local requested multiplier, independent of the authoritative rate} */
     public float getRequestedAcceleration() {

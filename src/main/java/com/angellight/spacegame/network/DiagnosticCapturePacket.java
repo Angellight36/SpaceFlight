@@ -7,7 +7,7 @@ import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** Starts or stops one local authoritative diagnostic recording. */
-public record DiagnosticCapturePacket(Action action, Target target, long bodyId, int categoryMask) implements GameplayPacket<DiagnosticCapturePacket> {
+public record DiagnosticCapturePacket(Action action, Target target, long targetEntityId, int categoryMask) implements GameplayPacket<DiagnosticCapturePacket> {
     static final SerializationCodec<DiagnosticCapturePacket> CODEC = new Codec();
 
     public static final int KINEMATICS = 1;
@@ -19,7 +19,7 @@ public record DiagnosticCapturePacket(Action action, Target target, long bodyId,
     /** Describes whether this request starts a session or ends the active session. */
     public enum Action { START, STOP }
 
-    /** Selects one persistent body or follows the authenticated player's spacecraft assignment. */
+    /** Selects one snapshot entity identity or follows the authenticated player's spacecraft assignment. */
     public enum Target { FIXED_BODY, CONTROLLED_SPACECRAFT }
 
     /** Validates the target and category selection before the request reaches the server. */
@@ -30,20 +30,20 @@ public record DiagnosticCapturePacket(Action action, Target target, long bodyId,
             if (categoryMask == 0 || (categoryMask & ~ALL_CATEGORIES) != 0) {
                 throw new IllegalArgumentException("A recording requires at least one supported diagnostic category");
             }
-            if (target == Target.FIXED_BODY && bodyId < 0) {
-                throw new IllegalArgumentException("Fixed-body recording requires a nonnegative body ID");
+            if (target == Target.FIXED_BODY && targetEntityId < 0) {
+                throw new IllegalArgumentException("Fixed-target recording requires a nonnegative entity ID");
             }
-            if (target == Target.CONTROLLED_SPACECRAFT && bodyId != -1) {
+            if (target == Target.CONTROLLED_SPACECRAFT && targetEntityId != -1) {
                 throw new IllegalArgumentException("Controlled-spacecraft recording does not accept a body ID");
             }
-        } else if (bodyId != -1 || categoryMask != 0) {
+        } else if (targetEntityId != -1 || categoryMask != 0) {
             throw new IllegalArgumentException("Stop requests do not carry a body or category selection");
         }
     }
 
-    /** Creates a fixed-body recording request from the current inspection selection. */
-    public static DiagnosticCapturePacket startFixed(long bodyId, int categoryMask) {
-        return new DiagnosticCapturePacket(Action.START, Target.FIXED_BODY, bodyId, categoryMask);
+    /** Creates a fixed-target recording request from the current inspection selection. */
+    public static DiagnosticCapturePacket startFixed(long targetEntityId, int categoryMask) {
+        return new DiagnosticCapturePacket(Action.START, Target.FIXED_BODY, targetEntityId, categoryMask);
     }
 
     /** Creates a recording request that follows the sending player's assigned spacecraft. */
@@ -64,7 +64,7 @@ public record DiagnosticCapturePacket(Action action, Target target, long bodyId,
             SerializationBuffer data = new SerializationBuffer();
             data.put("Action", packet.action());
             data.put("Target", packet.target());
-            data.put("BodyID", packet.bodyId());
+            data.put("BodyID", packet.targetEntityId());
             data.put("CategoryMask", packet.categoryMask());
             return data;
         }

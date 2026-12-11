@@ -66,7 +66,7 @@ public final class DiagnosticRecorder implements AutoCloseable, StructuralDamage
             openedStructures = selected(DiagnosticCapturePacket.STRUCTURE) ? openCsv("structure.csv", "event_id,tick,subdivision,solver_segment,event,body_id,simulation_seconds,elapsed_seconds,source,applied_sustained_stress_pa,previous_stress_before_pa,previous_stress_after_pa,excursion_baseline_before_pa,excursion_baseline_after_pa,excursion_qualified_before,excursion_qualified_after,new_stress_pa,expired_stress_pa,total_stress_before_pa,candidate_total_stress_pa,total_stress_after_damage_pa,total_stress_after_expiry_pa,fatigue_damage,sustained_overload_damage,instantaneous_impact_damage,damage_applied,integrity_before,integrity_after,yield_strength_used_pa,ultimate_strength_used_pa,yield_strength_after_pa,ultimate_strength_after_pa,force_magnitude_n,torque_magnitude_nm,characteristic_length_m,effective_area_m2,failure_mechanism,failure_simulation_seconds") : null;
             openedLoads = selected(DiagnosticCapturePacket.STRUCTURE) ? openCsv("load_contributions.csv", "event_id,body_id,kind,source,other_body_id,force_magnitude_n,torque_magnitude_nm,normal_force_n,tangential_force_n,stress_pa,impact_duration_s,contact_area_m2,load_start_offset_s,load_end_offset_s") : null;
             openedContacts = selected(DiagnosticCapturePacket.CONTACTS) ? RigidContactTrace.open(directory.resolve("contacts.csv"), true) : null;
-            Files.writeString(directory.resolve("metadata.json"), metadata(request, Instant.now()), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            Files.writeString(directory.resolve("metadata.json"), metadata(request, ownerPlayerId, initialBodyId, Instant.now()), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (IOException | RuntimeException failure) {
             closeQuietly(openedContacts);
             closeQuietly(openedLoads);
@@ -122,7 +122,13 @@ public final class DiagnosticRecorder implements AutoCloseable, StructuralDamage
         long previousBodyId = trackedBodyId;
         trackedBodyId = newBodyId;
         if (contacts != null) contacts.setBodyFilter(newBodyId);
-        recordEvent("IDENTITY_TRANSITION", Instant.now(), updateIndex, simulationSeconds, previousBodyId, newBodyId, reason, "");
+        String detail = "respawn".equals(reason) ? "new ship" : "";
+        recordEvent("IDENTITY_TRANSITION", Instant.now(), updateIndex, simulationSeconds, previousBodyId, newBodyId, reason, detail);
+    }
+
+    /** Records spacecraft destruction without ending the capture, leaving respawn following active. */
+    public void recordShipDestroyed(long bodyId, long spacecraftId, double simulationSeconds) {
+        recordEvent("SHIP_DESTROYED", Instant.now(), updateIndex, simulationSeconds, bodyId, bodyId, "wrecked", "spacecraft_id=" + spacecraftId);
     }
 
     /** Captures the selected body's authoritative state once at the end of each server update. */
@@ -269,8 +275,8 @@ public final class DiagnosticRecorder implements AutoCloseable, StructuralDamage
         }
     }
 
-    private static String metadata(DiagnosticCapturePacket request, Instant created) {
-        return "{\n  \"created_utc\": \"" + created + "\",\n  \"target\": \"" + request.target() + "\",\n  \"body_id\": " + request.bodyId() + ",\n  \"category_mask\": " + request.categoryMask() + "\n}\n";
+    private static String metadata(DiagnosticCapturePacket request, long ownerPlayerId, long initialBodyId, Instant created) {
+        return "{\n  \"created_utc\": \"" + created + "\",\n  \"target\": \"" + request.target() + "\",\n  \"target_entity_id\": " + request.targetEntityId() + ",\n  \"initial_physical_body_id\": " + initialBodyId + ",\n  \"owner_player_id\": " + ownerPlayerId + ",\n  \"category_mask\": " + request.categoryMask() + "\n}\n";
     }
 
     private static SpaceShip spacecraftFor(GameState state, PhysicalBody body) {

@@ -23,11 +23,15 @@ import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 import com.angellight.spacegame.ship.SpaceShipIntent;
+import com.angellight.spacegame.ship.SpaceShip;
 import com.angellight.spacegame.physics.CollisionResolutionException;
 import com.angellight.spacegame.serialization.SaveStorage;
 import com.angellight.spacegame.snapshot.SnapshotContext;
 import com.angellight.spacegame.snapshot.SnapshotGenerator;
 import com.angellight.spacegame.combat.StarterProjectileLauncher;
+import com.angellight.spacegame.combat.Projectile;
+import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.StarSystem;
 
 /** Owns the authoritative simulation and its transport associations on the server update thread. */
 public final class ServerLoop implements Engine.SimulationUpdate {
@@ -65,6 +69,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private CollisionResolutionException simulationFault;
     private DiagnosticRecorder diagnosticRecorder;
     private long diagnosticRecorderOwnerConnection = -1;
+    private long diagnosticRecorderReportedWreckBodyId = -1;
     private static final long MINIMUM_FIRE_PACKET_INTERVAL_NANOS = 50_000_000L;
 
     /**
@@ -469,7 +474,6 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             LOGGER.log(System.Logger.Level.WARNING, "Respawn unavailable: " + unavailable.getMessage());
             return;
         }
-        refreshRecorderTarget(player, "respawn");
         intents.remove(player.id());
         acceptedSequences.remove(previousShip);
         appliedSequences.remove(previousShip);
@@ -482,6 +486,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         } else {
             publishForNewPeer = true;
         }
+        refreshRecorderTarget(player, "respawn");
     }
 
     /** Stores a representable per-player multiplier request; server policy chooses the effective rate later. */
@@ -594,16 +599,20 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             sendCaptureStatus(message.connectionId(), false, "A diagnostic recording is already active.", diagnosticRecorder.relativePath());
             return;
         }
-        long initialBodyId = request.target() == DiagnosticCapturePacket.Target.CONTROLLED_SPACECRAFT ? player.spacecraft().physicalBody.getID() : request.bodyId();
-        if (bodyById(initialBodyId) == null) {
-            sendCaptureStatus(message.connectionId(), false, "The selected physical body is no longer available.", "");
+        PhysicalBody initialBody = request.target() == DiagnosticCapturePacket.Target.CONTROLLED_SPACECRAFT ? player.spacecraft().physicalBody : physicalBodyForTargetId(request.targetEntityId());
+        if (initialBody == null) {
+            sendCaptureStatus(message.connectionId(), false, "The selected target is no longer available.", "");
             return;
         }
+        long initialBodyId = initialBody.getID();
         try {
             diagnosticRecorder = DiagnosticRecorder.open(request, player.id(), initialBodyId);
             diagnosticRecorderOwnerConnection = message.connectionId();
+            SpaceShip initialShip = spacecraftForBody(initialBody);
+            diagnosticRecorderReportedWreckBodyId = initialShip != null && initialShip.isWreck() ? initialBodyId : -1;
             bindRecorder(simulation);
-            sendCaptureStatus(message.connectionId(), true, "Recording started.", diagnosticRecorder.relativePath());
+            String status = initialShip != null && initialShip.isWreck() ? "Recording started on a wreck; follow mode will continue with its replacement." : "Recording started; capture continues until you stop it.";
+            sendCaptureStatus(message.connectionId(), true, status, diagnosticRecorder.relativePath());
         } catch (IOException | IllegalArgumentException failure) {
             LOGGER.log(System.Logger.Level.WARNING, "Could not start diagnostic recording: {0}", failure.getMessage());
             sendCaptureStatus(message.connectionId(), false, "Could not start recording: " + failure.getMessage(), "");
@@ -614,7 +623,14 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private void recordDiagnosticUpdate(boolean paused) {
         DiagnosticRecorder recorder = diagnosticRecorder;
         if (recorder == null) return;
-        recorder.recordUpdate(simulation.getState().getSimulationSeconds(), paused, bodyById(recorder.trackedBodyId()), simulation.getState());
+        PhysicalBody trackedBody = bodyById(recorder.trackedBodyId());
+        SpaceShip trackedShip = spacecraftForBody(trackedBody);
+        if (trackedShip != null && trackedShip.isWreck() && trackedBody.getID() != diagnosticRecorderReportedWreckBodyId) {
+            recorder.recordShipDestroyed(trackedBody.getID(), trackedShip.getID(), simulation.getState().getSimulationSeconds());
+            diagnosticRecorderReportedWreckBodyId = trackedBody.getID();
+            sendCaptureStatus(diagnosticRecorderOwnerConnection, true, "Ship destroyed: SHIP #" + trackedShip.getID() + ". Recording continues.", recorder.relativePath());
+        }
+        recorder.recordUpdate(simulation.getState().getSimulationSeconds(), paused, trackedBody, simulation.getState());
         String failure = recorder.failureMessage();
         if (failure != null) {
             long owner = diagnosticRecorderOwnerConnection;
@@ -639,7 +655,13 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     private void refreshRecorderTarget(GameState.Player player, String reason) {
         if (diagnosticRecorder != null && diagnosticRecorder.followsControlledSpacecraft() && diagnosticRecorder.ownerPlayerId() == player.id()) {
-            diagnosticRecorder.transitionTarget(player.spacecraft().physicalBody.getID(), reason, simulation.getState().getSimulationSeconds());
+            long oldBodyId = diagnosticRecorder.trackedBodyId();
+            long newBodyId = player.spacecraft().physicalBody.getID();
+            diagnosticRecorder.transitionTarget(newBodyId, reason, simulation.getState().getSimulationSeconds());
+            if (oldBodyId != newBodyId) {
+                diagnosticRecorderReportedWreckBodyId = player.spacecraft().isWreck() ? newBodyId : -1;
+                sendCaptureStatus(diagnosticRecorderOwnerConnection, true, "New ship: SHIP #" + player.spacecraft().getID() + ". Recording continues.", diagnosticRecorder.relativePath());
+            }
         }
     }
 
@@ -662,6 +684,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         DiagnosticRecorder closing = diagnosticRecorder;
         diagnosticRecorder = null;
         diagnosticRecorderOwnerConnection = -1;
+        diagnosticRecorderReportedWreckBodyId = -1;
         try {
             closing.close(reason);
             return null;
@@ -682,6 +705,24 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         for (PhysicalBody body : simulation.getState().physics.bodies) {
             if (body.getID() == bodyId) return body;
         }
+        return null;
+    }
+
+    /** Resolves the stable entity identity exposed by snapshots to its authoritative physical body. */
+    private PhysicalBody physicalBodyForTargetId(long targetId) {
+        if (targetId < 0) return null;
+        GameState state = simulation.getState();
+        for (SpaceShip ship : state.spacecraft) if (ship.getID() == targetId) return ship.physicalBody;
+        for (StarSystem system : state.universe.starSystems) {
+            for (CelestialBody body : system.bodies) if (body.getID() == targetId) return body.physicalBody;
+        }
+        for (Projectile projectile : state.projectiles) if (projectile.getID() == targetId) return projectile.getPhysicalBody();
+        return bodyById(targetId);
+    }
+
+    private SpaceShip spacecraftForBody(PhysicalBody body) {
+        if (body == null) return null;
+        for (SpaceShip ship : simulation.getState().spacecraft) if (ship.physicalBody == body) return ship;
         return null;
     }
 

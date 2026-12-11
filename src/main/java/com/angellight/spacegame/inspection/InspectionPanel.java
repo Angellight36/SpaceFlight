@@ -28,7 +28,7 @@ import com.angellight.spacegame.ui.UIRegistry;
 public final class InspectionPanel extends Panel {
     private static final int LEFT = 12;
     private static final int INSET = 12;
-    private static final int HEADER_HEIGHT = 176;
+    private static final int HEADER_HEIGHT = 218;
     private static final Choice AUTOMATIC = new Choice("Automatic nearest celestial", EntityInspection.ReferenceMode.AUTOMATIC, 0);
     private static final Choice UNIVERSE = new Choice("Universe", EntityInspection.ReferenceMode.UNIVERSE, 0);
 
@@ -55,7 +55,9 @@ public final class InspectionPanel extends Panel {
     private List<Choice> referenceChoices = List.of(AUTOMATIC, UNIVERSE);
     private int viewportWidth = 800;
     private int viewportHeight = 600;
-    private boolean followControlledSpacecraft;
+    private boolean followControlledSpacecraft = true;
+    private boolean recordingFollowsControlledSpacecraft = true;
+    private String fixedRecordingTargetName = "";
     private boolean captureKinematics = true;
     private boolean captureForces;
     private boolean captureContacts;
@@ -273,11 +275,16 @@ public final class InspectionPanel extends Panel {
         super.drawScreen(graphics, width, height);
         Label.drawIn(graphics, "Observed body", LEFT + INSET, 18, width() - 2 * INSET, 18);
         Label.drawIn(graphics, "Reference body", LEFT + INSET, 62, width() - 2 * INSET, 18);
+        if (recordingControl != null) {
+            int targetY = details.isSelected() ? 370 : 174;
+            int statusY = details.isSelected() ? 390 : 194;
+            Label.drawIn(graphics, recordingTargetDescription(), LEFT + INSET, targetY, width() - 2 * INSET, 18);
+            Label.drawIn(graphics, recordingControl.recordingStatus(), LEFT + INSET, statusY, width() - 2 * INSET, 18);
+        }
         if (details.isSelected()) {
             Label.drawIn(graphics, "Diagnostic refresh", LEFT + INSET, 174, width() - 2 * INSET, 18);
             Label.drawIn(graphics, "Velocity display axes", LEFT + INSET, 220, width() - 2 * INSET, 18);
             Label.drawIn(graphics, "Capture categories", LEFT + INSET, 280, width() - 2 * INSET, 18);
-            if (recordingControl != null) Label.drawIn(graphics, recordingControl.recordingStatus(), LEFT + INSET, 390, width() - 2 * INSET, 18);
         }
     }
 
@@ -331,6 +338,17 @@ public final class InspectionPanel extends Panel {
     private void setContactsCategory(boolean selected) { captureContacts = selected; }
     private void setStructureCategory(boolean selected) { captureStructure = selected; }
 
+    String recordingTargetDescription() {
+        boolean recordingTargetActive = recordingControl.isRecording() || recordingControl.isRecordingRequestPending();
+        if (recordingTargetActive) {
+            if (recordingFollowsControlledSpacecraft) return "Recording target: follow " + recordingControl.controlledSpacecraftDescription();
+            return "Recording target: fixed " + fixedRecordingTargetName;
+        }
+        if (followControlledSpacecraft) return "Next target: follow " + recordingControl.controlledSpacecraftDescription();
+        EntitySnapshot selected = inspection.get();
+        return selected == null ? "Next target: selected body unavailable" : "Next target: fixed " + selected.identity().name();
+    }
+
     private void toggleRecording() {
         if (recordingControl == null || recordingControl.isRecordingRequestPending()) return;
         if (recordingControl.isRecording()) {
@@ -338,7 +356,12 @@ public final class InspectionPanel extends Panel {
             return;
         }
         int categories = (captureKinematics ? DiagnosticCapturePacket.KINEMATICS : 0) | (captureForces ? DiagnosticCapturePacket.FORCES : 0) | (captureContacts ? DiagnosticCapturePacket.CONTACTS : 0) | (captureStructure ? DiagnosticCapturePacket.STRUCTURE : 0);
-        if (categories != 0) recordingControl.startRecording(inspection.getObservedId(), followControlledSpacecraft, categories);
+        if (categories != 0) {
+            recordingFollowsControlledSpacecraft = followControlledSpacecraft;
+            EntitySnapshot selected = inspection.get();
+            fixedRecordingTargetName = selected == null ? "selected body" : selected.identity().name();
+            recordingControl.startRecording(inspection.getObservedId(), followControlledSpacecraft, categories);
+        }
     }
 
     /** Clips one row to the visible panel bottom. */

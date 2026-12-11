@@ -25,7 +25,9 @@ import com.angellight.spacegame.math.Vec2;
 /** Owns the spacecraft's physical body and mounted propulsion. */
 public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceShip> {
     /** Default local hull shape used by new spacecraft. */
-    public static final Geometry STARTER_GEOMETRY = new OrientedBox(0.5, 0.3);
+    public static final Geometry STARTER_GEOMETRY = new OrientedBox(3.0, 1.5);
+    /** Nominal mass of the starter spacecraft in kilograms. */
+    public static final double STARTER_MASS_KILOGRAMS = 5_000;
     /** Nominal forward thrust of the starter spacecraft in newtons. */
     public static final double MAX_THRUST_NEWTONS = 5;
     private static final Codec CODEC = new Codec();
@@ -42,7 +44,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
     private double structuralThrustMagnitude;
     private double structuralTorqueMagnitude;
     private double preparedPropulsionTorque;
-    /** Placeholder mass is 1 kg until construction determines the ship's actual mass. */
+    /** Physical body carrying the starter spacecraft's mass and shape. */
     public final PhysicalBody physicalBody;
 
     /** Derived client view of this ship's physical state; not authoritative state to serialize. */
@@ -55,7 +57,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
      * @param physicsRegistry registry of physical bodies in the current simulation
      */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry) {
-        this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, 1), true, FlightController.Configuration.STARTER);
+        this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, STARTER_MASS_KILOGRAMS), true, FlightController.Configuration.STARTER);
     }
 
     /**
@@ -66,7 +68,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
      * @param renderables optional local registry used when this ship registers its renderable
      */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
-        this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, 1), true, FlightController.Configuration.STARTER);
+        this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, STARTER_MASS_KILOGRAMS), true, FlightController.Configuration.STARTER);
     }
 
     /**
@@ -77,7 +79,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
      * @param controllerConfiguration immutable tuning for the ship's server-side heading controller
      */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, FlightController.Configuration controllerConfiguration) {
-        this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, 1), true, controllerConfiguration);
+        this(identification, physicsRegistry, null, identification.nextID(), new PhysicalBody(identification, STARTER_MASS_KILOGRAMS), true, controllerConfiguration);
     }
 
     /**
@@ -89,7 +91,7 @@ public class SpaceShip implements SpaceShipView, Identification, Storable<SpaceS
      * @param controllerConfiguration immutable tuning for the ship's server-side heading controller
      */
     public SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, FlightController.Configuration controllerConfiguration) {
-        this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, 1), true, controllerConfiguration);
+        this(identification, physicsRegistry, renderables, identification.nextID(), new PhysicalBody(identification, STARTER_MASS_KILOGRAMS), true, controllerConfiguration);
     }
 
     private SpaceShip(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, long id, PhysicalBody physicalBody, boolean defaultCollider, FlightController.Configuration controllerConfiguration) {

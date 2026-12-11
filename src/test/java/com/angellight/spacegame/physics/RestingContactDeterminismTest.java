@@ -149,6 +149,26 @@ class RestingContactDeterminismTest {
     }
 
     @Test
+    void smallRockingDisturbanceStaysBoundedAndDoesNotDepleteTheHull() {
+        DeterministicPhysicsScenario scenario = DeterministicPhysicsScenario.create(config(20261207, 0.37, 0, 0, 0, 0, 1e-6, SpaceShipIntent.NONE));
+        PhysicalBody hull = scenario.ship().physicalBody;
+        double peakRocking = 0;
+        long impacts = 0;
+        for (int tick = 0; tick < 12 * TICKS_PER_SECOND; tick++) {
+            scenario.advanceTicks(1);
+            Vec2 position = hull.getPosition();
+            Vec2 center = scenario.planet().getPosition();
+            double angle = hull.getHeading().getTheta() - Math.atan2(position.y - center.y, position.x - center.x);
+            peakRocking = Math.max(peakRocking, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))));
+            impacts += scenario.simulation().rigidCollisionWork().impactEvents();
+        }
+        assertEquals(12, scenario.state().getSimulationSeconds(), 1e-10);
+        assertEquals(hull.getStructuralIntegrity().maxIntegrity(), hull.getStructuralIntegrity().integrity(), 0);
+        assertTrue(peakRocking < 2e-8, "peak surface-relative rocking in radians=" + peakRocking);
+        assertEquals(0, impacts);
+    }
+
+    @Test
     void headfirstImpactWithoutInputRecordsAnImpactAndKeepsAdvancing() {
         DeterministicPhysicsScenario scenario = DeterministicPhysicsScenario.create(config(101, 0.4, 0.05, Math.PI, -0.001, 0, 0, SpaceShipIntent.NONE));
         long impacts = 0;

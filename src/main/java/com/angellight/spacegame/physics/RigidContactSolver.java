@@ -10,6 +10,10 @@ import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.Set;
 
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.ConvexPolygon;
+import com.angellight.spacegame.geometry.OrientedBox;
+import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.snapshot.CollisionSnapshot;
@@ -27,6 +31,7 @@ final class RigidContactSolver {
     private static final double NORMAL_SPEED_TOLERANCE = 1e-9;
     private static final double STATIC_SPEED_TOLERANCE = 0.05;
     private static final double ACCELERATION_TOLERANCE = 1e-10;
+    private static final double FACE_NORMAL_TOLERANCE = 1e-8;
     private static final RigidContactTrace.Reaction NO_REACTION = new RigidContactTrace.Reaction(0, 0);
     private final RigidCollisionWork work;
     private final RigidCollisionDetector detector;
@@ -151,17 +156,175 @@ final class RigidContactSolver {
         }
         contacts = contactsAtRestingNormalSpeed(persistentContacts(contacts, persistentPairs));
         List<ConstraintRow> supportRows = accelerationRows(contacts);
-        solveForces(supportRows, false);
+        solveForces(supportRows, ForcePass.FIRST);
         applyVelocityConstraints(registry, contacts, supportRows, segmentDuration);
 
         contacts = detector.contactsAtCurrentState(registry);
         persistentPairs.retainAll(pairs(contacts));
         contacts = contactsAtRestingNormalSpeed(persistentContacts(contacts, persistentPairs));
         List<ConstraintRow> rows = accelerationRows(contacts);
-        solveForces(rows, true);
+        solveForces(rows, ForcePass.FINAL);
         PreparedLoads prepared = applyReactionForces(registry, rows, segmentDuration);
         recordPreparedContacts(contacts, segmentDuration);
         return prepared;
+    }
+
+    /**
+     * Predicts the support at the end of the existing sweep using its frozen trajectories.
+     * Only a supported circle and face that stay continuous throughout the step are eligible.
+     * Neither this prediction nor its optional force solve writes body state.
+     */
+    EndpointCorrection endpointCorrection(PhysicsRegistry registry, PreparedLoads start, double seconds) {
+        if (start.rows.isEmpty()) return null;
+        List<ConstraintRow> endpointRows = new ArrayList<>(start.rows.size());
+        for (ConstraintRow normal : start.rows) {
+            if (normal.normalPartner() != null) continue;
+            if (!allowsEndpointCorrection(normal)) return null;
+            RigidCollisionDetector.Contact contact = normal.contact();
+            PhysicalBody a = contact.a();
+            PhysicalBody b = contact.b();
+            MotionTrajectory motionA = MotionTrajectory.capture(a);
+            MotionTrajectory motionB = MotionTrajectory.capture(b);
+            MotionTrajectory.State endA = motionA.at(seconds);
+            MotionTrajectory.State endB = motionB.at(seconds);
+            work.trajectoryCheck();
+            EndpointContact end = continuousFaceEndpoint(normal, motionA.at(0), motionB.at(0), endA, endB, seconds, detector.spatialTolerance(a, b));
+            if (end == null) return null;
+
+            Vec2 accelerationA = endpointPointAcceleration(a, endA, end.armA(), start.reactions.get(a));
+            Vec2 accelerationB = endpointPointAcceleration(b, endB, end.armB(), start.reactions.get(b));
+            double tangentSpeed = relativeTangentSpeed(endA, end.armA(), endB, end.armB(), end.nx(), end.ny());
+            ConstraintRow endpointNormal = addAccelerationRows(endpointRows, contact, end.armA(), end.armB(), end.nx(), end.ny(), accelerationB.x - accelerationA.x, accelerationB.y - accelerationA.y, tangentSpeed);
+            endpointNormal.setLambda(normal.lambda());
+            if (endpointNormal.tangentPartner() != null) {
+                if (endpointNormal.tangentPartner().isKinetic()) return null;
+                endpointNormal.tangentPartner().setLambda(normal.tangentPartner().lambda());
+            }
+        }
+        if (!solveForces(endpointRows, ForcePass.ENDPOINT)) return null;
+        for (ConstraintRow row : endpointRows) {
+            if (row.normalPartner() == null && !allowsEndpointCorrection(row)) return null;
+        }
+        IdentityHashMap<PhysicalBody, LoadAccumulator> impulses = emptyLoads(registry);
+        IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> structural = new IdentityHashMap<>();
+        addEndpointSample(start.rows, impulses, structural, -seconds / 2);
+        addEndpointSample(endpointRows, impulses, structural, seconds / 2);
+        return new EndpointCorrection(impulses, structuralLoadSnapshots(structural));
+    }
+
+    private static boolean allowsEndpointCorrection(ConstraintRow normal) {
+        ConstraintRow tangent = normal.tangentPartner();
+        return normal.lambda() > 0 && (tangent == null || !tangent.isKinetic());
+    }
+
+    private static void addEndpointSample(List<ConstraintRow> rows, IdentityHashMap<PhysicalBody, LoadAccumulator> impulses, IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> structural, double impulseSeconds) {
+        for (ConstraintRow row : rows) {
+            if (row.lambda() == 0) continue;
+            accumulateContactLoad(impulses, row, impulseSeconds * row.lambda());
+            accumulateStructuralMagnitude(structural, row, row.lambda() / 2);
+        }
+    }
+
+    private static double relativeTangentSpeed(MotionTrajectory.State a, Vec2 armA, MotionTrajectory.State b, Vec2 armB, double nx, double ny) {
+        double vx = b.velocityX() - a.velocityX() + a.angularVelocity() * armA.y - b.angularVelocity() * armB.y;
+        double vy = b.velocityY() - a.velocityY() - a.angularVelocity() * armA.x + b.angularVelocity() * armB.x;
+        return -ny * vx + nx * vy;
+    }
+
+    /** Removes the start reaction from the frozen acceleration before solving for its endpoint replacement. */
+    private static Vec2 endpointPointAcceleration(PhysicalBody body, MotionTrajectory.State state, Vec2 arm, LoadAccumulator initialReaction) {
+        double alpha = state.angularAcceleration() - initialReaction.torque / body.getMomentOfInertia();
+        double omegaSquared = state.angularVelocity() * state.angularVelocity();
+        double ax = state.accelerationX() - initialReaction.x / body.getMass() - alpha * arm.y - omegaSquared * arm.x;
+        double ay = state.accelerationY() - initialReaction.y / body.getMass() + alpha * arm.x - omegaSquared * arm.y;
+        return new Vec2(ax, ay);
+    }
+
+    /**
+     * Certifies that the circle center keeps projecting inside the same polygon edge and
+     * that the gap stays within support tolerance throughout the frozen drift.
+     */
+    private static EndpointContact continuousFaceEndpoint(ConstraintRow start, MotionTrajectory.State startA, MotionTrajectory.State startB, MotionTrajectory.State endA, MotionTrajectory.State endB, double h, double tolerance) {
+        RigidCollisionDetector.Contact contact = start.contact();
+        boolean circleIsA = contact.a().getCollider().getGeometry() instanceof Circle;
+        PhysicalBody circleBody = circleIsA ? contact.a() : contact.b();
+        PhysicalBody faceBody = circleIsA ? contact.b() : contact.a();
+        if (!(circleBody.getCollider().getGeometry() instanceof Circle circle) || circle.radius() <= tolerance) return null;
+        Point circleCenter = circleBody.getCenterOfMass();
+        if (circleCenter.x() != 0 || circleCenter.y() != 0) return null;
+        var geometry = faceBody.getCollider().getGeometry();
+        List<Point> vertices;
+        if (geometry instanceof OrientedBox box) vertices = box.vertices();
+        else if (geometry instanceof ConvexPolygon polygon) vertices = polygon.vertices();
+        else return null;
+
+        MotionTrajectory.State circleStart = circleIsA ? startA : startB;
+        MotionTrajectory.State faceStart = circleIsA ? startB : startA;
+        MotionTrajectory.State circleEnd = circleIsA ? endA : endB;
+        MotionTrajectory.State faceEnd = circleIsA ? endB : endA;
+        double normalSign = circleIsA ? -1 : 1;
+        double faceCos = Math.cos(faceStart.heading());
+        double faceSin = Math.sin(faceStart.heading());
+        double localNX = normalSign * (faceCos * contact.normalX() + faceSin * contact.normalY());
+        double localNY = normalSign * (faceCos * contact.normalY() - faceSin * contact.normalX());
+        Point faceCenter = faceBody.getCenterOfMass();
+        double dx = circleStart.x() - faceStart.x();
+        double dy = circleStart.y() - faceStart.y();
+        double localX = faceCos * dx + faceSin * dy + faceCenter.x();
+        double localY = faceCos * dy - faceSin * dx + faceCenter.y();
+
+        double relativeSpeed = Math.hypot(circleStart.velocityX() - faceStart.velocityX(), circleStart.velocityY() - faceStart.velocityY());
+        double relativeAcceleration = Math.hypot(circleStart.accelerationX() - faceStart.accelerationX(), circleStart.accelerationY() - faceStart.accelerationY());
+        double travel = h * (relativeSpeed + h * relativeAcceleration / 2);
+        double span = Math.hypot(dx, dy) + travel;
+        double alpha = Math.abs(faceStart.angularAcceleration());
+        double omega = Math.abs(faceStart.angularVelocity()) + h * alpha;
+        double speedBound = relativeSpeed + h * relativeAcceleration;
+        double witnessTravel = travel + h * omega * span;
+        for (int i = 0; i < vertices.size(); i++) {
+            Point first = vertices.get(i);
+            Point second = vertices.get((i + 1) % vertices.size());
+            double length = Math.hypot(second.x() - first.x(), second.y() - first.y());
+            double tx = (second.x() - first.x()) / length;
+            double ty = (second.y() - first.y()) / length;
+            if (Math.abs(ty - localNX) > FACE_NORMAL_TOLERANCE || Math.abs(-tx - localNY) > FACE_NORMAL_TOLERANCE) continue;
+            double along = (localX - first.x()) * tx + (localY - first.y()) * ty;
+            if (!(along > witnessTravel && length - along > witnessTravel)) continue;
+
+            double endCos = Math.cos(faceEnd.heading());
+            double endSin = Math.sin(faceEnd.heading());
+            double nx = endCos * ty + endSin * tx;
+            double ny = endSin * ty - endCos * tx;
+            double endX = circleEnd.x() - faceEnd.x();
+            double endY = circleEnd.y() - faceEnd.y();
+            double faceOffset = ty * (first.x() - faceCenter.x()) - tx * (first.y() - faceCenter.y());
+            double gap = nx * endX + ny * endY - faceOffset - circle.radius();
+            double startingGap = (localX - first.x()) * ty - (localY - first.y()) * tx - circle.radius();
+            double startArm = (first.x() - faceCenter.x()) * tx + (first.y() - faceCenter.y()) * ty;
+            double tangentBound = Math.max(Math.abs(startArm), Math.abs(startArm + length));
+            // Bound the deviation of the rotating-plane gap from linear interpolation at the endpoints.
+            double curvature = relativeAcceleration + 2 * omega * speedBound + alpha * tangentBound + omega * omega * span;
+            double maxGap = Math.max(Math.abs(startingGap), Math.abs(gap)) + curvature * h * h / 8;
+            if (!(maxGap <= tolerance)) return null;
+
+            if (start.tangentPartner() != null) {
+                // The common witness stays on the face. Bound the change in its slip
+                // speed using the two normal arms and the rotation of the tangent.
+                double circleAlpha = Math.abs(circleStart.angularAcceleration());
+                double circleOmega = Math.abs(circleStart.angularVelocity()) + h * circleAlpha;
+                double gapRate = speedBound + omega * tangentBound;
+                double slipAcceleration = relativeAcceleration + omega * speedBound + circleAlpha * (circle.radius() + maxGap / 2)
+                        + alpha * (Math.abs(faceOffset) + maxGap / 2) + (circleOmega + omega) * gapRate / 2;
+                double slip = relativeTangentSpeed(startA, start.armA, startB, start.armB, contact.normalX(), contact.normalY());
+                if (!(Math.abs(slip) + h * slipAcceleration <= STATIC_SPEED_TOLERANCE)) return null;
+            }
+
+            double witnessRadius = circle.radius() + gap / 2;
+            Vec2 circleArm = new Vec2(-nx * witnessRadius, -ny * witnessRadius);
+            Vec2 faceArm = new Vec2(endX + circleArm.x, endY + circleArm.y);
+            return new EndpointContact(circleIsA ? circleArm : faceArm, circleIsA ? faceArm : circleArm, normalSign * nx, normalSign * ny);
+        }
+        return null;
     }
 
     private static Map<PhysicalBody, ExternalLoad> captureExternalLoads(PhysicsRegistry registry) {
@@ -332,17 +495,18 @@ final class RigidContactSolver {
 
     /** Applies all solved contact impulses while preserving unaffected child world velocities. */
     private static void applyConstraintImpulses(PhysicsRegistry registry, List<ConstraintRow> rows) {
-        IdentityHashMap<PhysicalBody, LoadAccumulator> impulses = new IdentityHashMap<>();
-        for (PhysicalBody body : registry.bodies) {
-            impulses.put(body, new LoadAccumulator());
-        }
+        IdentityHashMap<PhysicalBody, LoadAccumulator> impulses = emptyLoads(registry);
         for (ConstraintRow row : rows) {
             double magnitude = row.lambda();
             if (magnitude == 0) {
                 continue;
             }
-            accumulateContactLoad(impulses, row.contact(), row.axisX(), row.axisY(), magnitude);
+            accumulateContactLoad(impulses, row, magnitude);
         }
+        applyImpulses(registry, impulses);
+    }
+
+    private static void applyImpulses(PhysicsRegistry registry, IdentityHashMap<PhysicalBody, LoadAccumulator> impulses) {
         List<BodyMotion> motions = new ArrayList<>();
         for (PhysicalBody body : registry.bodies) {
             LoadAccumulator impulse = impulses.get(body);
@@ -571,24 +735,25 @@ final class RigidContactSolver {
             Vec2 armB = arm(contact, contact.b());
             Vec2 accelerationA = pointAcceleration(contact.a(), armA);
             Vec2 accelerationB = pointAcceleration(contact.b(), armB);
-            double relativeX = accelerationB.x - accelerationA.x;
-            double relativeY = accelerationB.y - accelerationA.y;
-            ConstraintRow normal = new ConstraintRow(contact, contact.normalX(), contact.normalY(), relativeX * contact.normalX() + relativeY * contact.normalY());
-            rows.add(normal);
-
             double tangentSpeed = relativePointVelocity(contact, armA, armB, -contact.normalY(), contact.normalX());
-            double staticCoefficient = combinedFriction(contact, true);
-            double kineticCoefficient = combinedFriction(contact, false);
-            if (staticCoefficient > 0 || kineticCoefficient > 0) {
-                ConstraintRow tangent = new ConstraintRow(contact, -contact.normalY(), contact.normalX(), relativeX * -contact.normalY() + relativeY * contact.normalX());
-                boolean kinetic = Math.abs(tangentSpeed) > STATIC_SPEED_TOLERANCE;
-                double direction = kinetic ? Math.signum(tangentSpeed) : 0;
-                normal.setTangentPartner(tangent);
-                tangent.setNormalPartner(normal, staticCoefficient, kineticCoefficient, kinetic, direction);
-                rows.add(tangent);
-            }
+            addAccelerationRows(rows, contact, armA, armB, contact.normalX(), contact.normalY(), accelerationB.x - accelerationA.x, accelerationB.y - accelerationA.y, tangentSpeed);
         }
         return rows;
+    }
+
+    private static ConstraintRow addAccelerationRows(List<ConstraintRow> rows, RigidCollisionDetector.Contact contact, Vec2 armA, Vec2 armB, double nx, double ny, double relativeX, double relativeY, double tangentSpeed) {
+        ConstraintRow normal = new ConstraintRow(contact, armA, armB, nx, ny, relativeX * nx + relativeY * ny);
+        rows.add(normal);
+        double staticCoefficient = combinedFriction(contact, true);
+        double kineticCoefficient = combinedFriction(contact, false);
+        if (staticCoefficient > 0 || kineticCoefficient > 0) {
+            ConstraintRow tangent = new ConstraintRow(contact, armA, armB, -ny, nx, relativeX * -ny + relativeY * nx);
+            boolean kinetic = Math.abs(tangentSpeed) > STATIC_SPEED_TOLERANCE;
+            normal.setTangentPartner(tangent);
+            tangent.setNormalPartner(normal, staticCoefficient, kineticCoefficient, kinetic, kinetic ? Math.signum(tangentSpeed) : 0);
+            rows.add(tangent);
+        }
+        return normal;
     }
 
     /** Combines a collider friction pair by geometric mean, matching the material convention. */
@@ -614,13 +779,14 @@ final class RigidContactSolver {
     }
 
     /** Solves unilateral normal and Coulomb-bounded tangent support with projected Gauss-Seidel iterations. */
-    private void solveForces(List<ConstraintRow> rows, boolean finalPass) {
+    private boolean solveForces(List<ConstraintRow> rows, ForcePass pass) {
         double[][] matrix = inverseMassMatrix(rows);
         double relaxation = frictionRelaxation(rows);
+        boolean friction = hasFrictionRows(rows);
         for (int iteration = 0; iteration < MAX_CONSTRAINT_ITERATIONS; iteration++) {
             int iterations = iteration + 1;
             work.constraintIteration();
-            if (hasFrictionRows(rows)) {
+            if (friction) {
                 work.frictionIteration();
             }
             for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
@@ -646,15 +812,17 @@ final class RigidContactSolver {
             transitionSaturatedStaticRows(rows, matrix);
             double residual = maximumAccelerationViolation(rows, matrix);
             if (residual <= ACCELERATION_TOLERANCE) {
-                storeForceStats(finalPass, iterations, residual);
-                return;
+                if (pass != ForcePass.ENDPOINT) storeForceStats(pass == ForcePass.FINAL, iterations, residual);
+                return true;
             }
             if (iteration == MAX_CONSTRAINT_ITERATIONS - 1) {
+                if (pass == ForcePass.ENDPOINT) return false;
                 work.convergenceFailure();
-                storeForceStats(finalPass, iterations, residual);
+                storeForceStats(pass == ForcePass.FINAL, iterations, residual);
                 throw new CollisionResolutionException("Persistent contact force constraints did not converge; residual=" + residual);
             }
         }
+        return false;
     }
 
     private void storeForceStats(boolean finalPass, int iterations, double residual) {
@@ -764,13 +932,10 @@ final class RigidContactSolver {
 
     /** Applies solved equal-and-opposite contact forces temporarily for one trajectory segment. */
     private PreparedLoads applyReactionForces(PhysicsRegistry registry, List<ConstraintRow> rows, double segmentDuration) {
-        IdentityHashMap<PhysicalBody, LoadAccumulator> loads = new IdentityHashMap<>();
+        IdentityHashMap<PhysicalBody, LoadAccumulator> loads = emptyLoads(registry);
         IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> structuralLoads = null;
         Map<RigidCollisionDetector.BodyPair, LoadAccumulator> pairForces = new HashMap<>();
         Map<RigidCollisionDetector.BodyPair, ReactionAccumulator> pairReactions = trace == null ? null : new HashMap<>();
-        for (PhysicalBody body : registry.bodies) {
-            loads.put(body, new LoadAccumulator());
-        }
         for (ConstraintRow row : rows) {
             RigidCollisionDetector.BodyPair pair = null;
             if (pairReactions != null) {
@@ -787,12 +952,12 @@ final class RigidContactSolver {
                 }
             }
             if (row.lambda() != 0) {
-                accumulateContactLoad(loads, row.contact(), row.axisX(), row.axisY(), row.lambda());
+                accumulateContactLoad(loads, row, row.lambda());
                 if (row.contact().a().getStructuralIntegrity() != null || row.contact().b().getStructuralIntegrity() != null) {
                     if (structuralLoads == null) {
                         structuralLoads = new IdentityHashMap<>();
                     }
-                    accumulateStructuralMagnitude(structuralLoads, row.contact(), row.axisX(), row.axisY(), row.lambda());
+                    accumulateStructuralMagnitude(structuralLoads, row, row.lambda());
                 }
                 if (pair == null) {
                     pair = pair(row.contact());
@@ -834,22 +999,21 @@ final class RigidContactSolver {
             prepared.add(new PreparedLoad(body, forceBefore, torqueBefore));
         }
         List<StructuralLoad> damageLoads = structuralLoads == null ? List.of() : structuralLoadSnapshots(structuralLoads);
-        return new PreparedLoads(prepared, nextKineticTransition(rows, segmentDuration), damageLoads);
+        return new PreparedLoads(prepared, nextKineticTransition(rows, segmentDuration), damageLoads, rows, loads);
     }
 
     /** Retains the magnitude of each solved contact row instead of allowing opposing supports to cancel. */
-    private static void accumulateStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, RigidCollisionDetector.Contact contact, double axisX, double axisY, double magnitude) {
-        addStructuralMagnitude(loads, contact.a(), contact, -magnitude, axisX, axisY);
-        addStructuralMagnitude(loads, contact.b(), contact, magnitude, axisX, axisY);
+    private static void accumulateStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, ConstraintRow row, double magnitude) {
+        double forceX = row.axisX() * magnitude;
+        double forceY = row.axisY() * magnitude;
+        addStructuralMagnitude(loads, row.contact().a(), row.armA, forceX, forceY);
+        addStructuralMagnitude(loads, row.contact().b(), row.armB, forceX, forceY);
     }
 
-    private static void addStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, PhysicalBody body, RigidCollisionDetector.Contact contact, double magnitude, double axisX, double axisY) {
+    private static void addStructuralMagnitude(IdentityHashMap<PhysicalBody, StructuralLoadAccumulator> loads, PhysicalBody body, Vec2 arm, double forceX, double forceY) {
         if (body.getStructuralIntegrity() == null) {
             return;
         }
-        double forceX = axisX * magnitude;
-        double forceY = axisY * magnitude;
-        Vec2 arm = arm(contact, body);
         StructuralLoadAccumulator load = loads.get(body);
         if (load == null) {
             load = new StructuralLoadAccumulator();
@@ -893,19 +1057,25 @@ final class RigidContactSolver {
     }
 
     /** Adds an axis-aligned contact load to both bodies with its center-of-mass torques. */
-    private static void accumulateContactLoad(IdentityHashMap<PhysicalBody, LoadAccumulator> loads, RigidCollisionDetector.Contact contact, double axisX, double axisY, double magnitude) {
-        double forceX = axisX * magnitude;
-        double forceY = axisY * magnitude;
-        Vec2 armA = arm(contact, contact.a());
-        Vec2 armB = arm(contact, contact.b());
-        LoadAccumulator loadA = loads.get(contact.a());
-        LoadAccumulator loadB = loads.get(contact.b());
+    private static void accumulateContactLoad(IdentityHashMap<PhysicalBody, LoadAccumulator> loads, ConstraintRow row, double magnitude) {
+        double forceX = row.axisX() * magnitude;
+        double forceY = row.axisY() * magnitude;
+        LoadAccumulator loadA = loads.get(row.contact().a());
+        LoadAccumulator loadB = loads.get(row.contact().b());
         loadA.x -= forceX;
         loadA.y -= forceY;
-        loadA.torque -= armA.x * forceY - armA.y * forceX;
+        loadA.torque -= row.armA.x * forceY - row.armA.y * forceX;
         loadB.x += forceX;
         loadB.y += forceY;
-        loadB.torque += armB.x * forceY - armB.y * forceX;
+        loadB.torque += row.armB.x * forceY - row.armB.y * forceX;
+    }
+
+    private static IdentityHashMap<PhysicalBody, LoadAccumulator> emptyLoads(PhysicsRegistry registry) {
+        IdentityHashMap<PhysicalBody, LoadAccumulator> loads = new IdentityHashMap<>();
+        for (PhysicalBody body : registry.bodies) {
+            loads.put(body, new LoadAccumulator());
+        }
+        return loads;
     }
 
     /** Computes force-driven point acceleration, including angular and centripetal terms. */
@@ -938,8 +1108,8 @@ final class RigidContactSolver {
             return 0;
         }
         double dot = first.axisX() * second.axisX() + first.axisY() * second.axisY();
-        Vec2 firstArm = arm(first.contact(), body);
-        Vec2 secondArm = arm(second.contact(), body);
+        Vec2 firstArm = first.arm(body);
+        Vec2 secondArm = second.arm(body);
         double firstMoment = firstArm.x * first.axisY() - firstArm.y * first.axisX();
         double secondMoment = secondArm.x * second.axisY() - secondArm.y * second.axisX();
         return firstSign * secondSign * (dot / body.getMass() + firstMoment * secondMoment / body.getMomentOfInertia());
@@ -1016,18 +1186,21 @@ final class RigidContactSolver {
         }
     }
 
-    /** A contact constraint failed to converge and advancement must not continue unchecked. */
     /** Temporary force and torque additions that must be removed after one integration segment. */
     static final class PreparedLoads implements AutoCloseable {
         private final List<PreparedLoad> loads;
         private final double nextKineticTransitionSeconds;
         private final List<StructuralLoad> structuralLoads;
+        private final List<ConstraintRow> rows;
+        private final IdentityHashMap<PhysicalBody, LoadAccumulator> reactions;
         private boolean closed;
 
-        private PreparedLoads(List<PreparedLoad> loads, double nextKineticTransitionSeconds, List<StructuralLoad> structuralLoads) {
+        private PreparedLoads(List<PreparedLoad> loads, double nextKineticTransitionSeconds, List<StructuralLoad> structuralLoads, List<ConstraintRow> rows, IdentityHashMap<PhysicalBody, LoadAccumulator> reactions) {
             this.loads = loads;
             this.nextKineticTransitionSeconds = nextKineticTransitionSeconds;
             this.structuralLoads = structuralLoads;
+            this.rows = rows;
+            this.reactions = reactions;
         }
 
         double nextKineticTransitionSeconds() { return nextKineticTransitionSeconds; }
@@ -1050,6 +1223,24 @@ final class RigidContactSolver {
 
     private record PreparedLoad(PhysicalBody body, Vec2 forceBefore, double torqueBefore) { }
     private record BodyMotion(PhysicalBody body, Vec2 velocity, double angularVelocity) { }
+    private record EndpointContact(Vec2 armA, Vec2 armB, double nx, double ny) { }
+
+    /** Carries the second half of the support impulse and the corresponding average structural loads. */
+    static final class EndpointCorrection {
+        private final IdentityHashMap<PhysicalBody, LoadAccumulator> impulses;
+        private final List<StructuralLoad> structuralLoads;
+
+        private EndpointCorrection(IdentityHashMap<PhysicalBody, LoadAccumulator> impulses, List<StructuralLoad> structuralLoads) {
+            this.impulses = impulses;
+            this.structuralLoads = structuralLoads;
+        }
+
+        List<StructuralLoad> structuralLoads() { return structuralLoads; }
+
+        void apply(PhysicsRegistry registry) { applyImpulses(registry, impulses); }
+    }
+
+    private enum ForcePass { FIRST, FINAL, ENDPOINT }
 
     private static final class LoadAccumulator {
         private double x;
@@ -1073,6 +1264,8 @@ final class RigidContactSolver {
 
     private static final class ConstraintRow {
         private final RigidCollisionDetector.Contact contact;
+        private final Vec2 armA;
+        private final Vec2 armB;
         private final double axisX;
         private final double axisY;
         private final double baseValue;
@@ -1086,13 +1279,20 @@ final class RigidContactSolver {
         private boolean kinetic;
 
         private ConstraintRow(RigidCollisionDetector.Contact contact, double axisX, double axisY, double baseValue) {
+            this(contact, RigidContactSolver.arm(contact, contact.a()), RigidContactSolver.arm(contact, contact.b()), axisX, axisY, baseValue);
+        }
+
+        private ConstraintRow(RigidCollisionDetector.Contact contact, Vec2 armA, Vec2 armB, double axisX, double axisY, double baseValue) {
             this.contact = contact;
+            this.armA = armA;
+            this.armB = armB;
             this.axisX = axisX;
             this.axisY = axisY;
             this.baseValue = baseValue;
         }
 
         private RigidCollisionDetector.Contact contact() { return contact; }
+        private Vec2 arm(PhysicalBody body) { return body == contact.a() ? armA : armB; }
         private double axisX() { return axisX; }
         private double axisY() { return axisY; }
         private double baseValue() { return baseValue; }

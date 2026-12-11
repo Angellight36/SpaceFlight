@@ -35,6 +35,8 @@ public final class RigidCollisionAdvancer {
     public interface StructuralEventHandler {
         /**
          * Limits one proposed solver segment to the earliest predicted continuous structural failure.
+         * The solver can preview alternative loads before selecting the segment to advance.
+         * Only {@link #completeEvent} commits damage.
          *
          * @param elapsedOffsetSeconds simulated seconds already advanced within this caller-sized interval
          * @param proposedSeconds duration of the proposed segment in simulated seconds
@@ -218,10 +220,7 @@ public final class RigidCollisionAdvancer {
                 double stepTime = proposedTime;
                 boolean structuralCut = false;
                 if (structuralEvents != null && proposedTime > 0) {
-                    double predicted = structuralEvents.limitSegmentSeconds(elapsed, proposedTime, contactLoads.structuralLoads());
-                    if (!Double.isFinite(predicted) || predicted < 0 || predicted > proposedTime) {
-                        throw new IllegalStateException("Structural event handler returned a segment outside the proposed interval");
-                    }
+                    double predicted = limitStructuralSegment(structuralEvents, elapsed, proposedTime, contactLoads.structuralLoads());
                     stepTime = predicted;
                     structuralCut = predicted < proposedTime;
                     if (structuralCut && stepTime == 0) {
@@ -244,13 +243,23 @@ public final class RigidCollisionAdvancer {
                     if (!structuralCut && stepTime == proposedTime && remaining - stepTime == remaining) {
                         stepTime = remaining - Math.nextDown(remaining);
                     }
+                    List<StructuralLoad> segmentLoads = contactLoads.structuralLoads();
+                    RigidContactSolver.EndpointCorrection correction = null;
+                    if (!structuralCut && !frictionFirst && next.isEmpty()) {
+                        correction = contactSolver.endpointCorrection(physics, contactLoads, stepTime);
+                        // A correction spanning a new structural boundary would use the wrong end contact.
+                        if (correction != null && structuralEvents != null && limitStructuralSegment(structuralEvents, elapsed, stepTime, correction.structuralLoads()) < stepTime) {
+                            correction = null;
+                        }
+                        if (correction != null) segmentLoads = correction.structuralLoads();
+                    }
                     work.integrationSegment();
-                    integratePrepared(stepTime, !structuralCut && !frictionFirst && !next.isEmpty() ? next : List.of());
-                    recordStructuralLoads(contactLoads.structuralLoads(), elapsed, elapsed + stepTime);
+                    integratePrepared(stepTime, !structuralCut && !frictionFirst && !next.isEmpty() ? next : List.of(), correction);
+                    recordStructuralLoads(segmentLoads, elapsed, elapsed + stepTime);
                     remaining -= stepTime;
                     elapsed += stepTime;
                     segmentDuration = stepTime;
-                    completedContactLoads = contactLoads.structuralLoads();
+                    completedContactLoads = segmentLoads;
                     if (!structuralCut && !frictionFirst && !next.isEmpty()) {
                         ignoredPairs.clear();
                     }
@@ -308,11 +317,19 @@ public final class RigidCollisionAdvancer {
         }
     }
 
+    private static double limitStructuralSegment(StructuralEventHandler structuralEvents, double elapsed, double proposedSeconds, List<StructuralLoad> loads) {
+        double predicted = structuralEvents.limitSegmentSeconds(elapsed, proposedSeconds, loads);
+        if (!Double.isFinite(predicted) || predicted < 0 || predicted > proposedSeconds) {
+            throw new IllegalStateException("Structural event handler returned a segment outside the proposed interval");
+        }
+        return predicted;
+    }
+
     /** Integrates one already prepared segment and records exact signed gaps for observed pairs. */
-    private void integratePrepared(double seconds, List<RigidCollisionDetector.Contact> eventCandidates) {
+    private void integratePrepared(double seconds, List<RigidCollisionDetector.Contact> eventCandidates, RigidContactSolver.EndpointCorrection correction) {
         boolean sampleIntegration = diagnosticContext != null && diagnosticContext.sampleContact() || !eventCandidates.isEmpty();
         if (trace == null || !sampleIntegration) {
-            physics.advancePrepared(seconds, false);
+            advanceWithEndpoint(seconds, correction);
             return;
         }
         Map<RigidCollisionDetector.BodyPair, RigidCollisionDetector.Contact> before = new java.util.LinkedHashMap<>();
@@ -325,17 +342,25 @@ public final class RigidCollisionAdvancer {
                 before.put(pair, traceDetector.contactAtCurrentState(candidate.a(), candidate.b()));
             }
         }
-        physics.advancePrepared(seconds, false);
+        advanceWithEndpoint(seconds, correction);
         RigidContactTrace.Context afterContext = contextAfter(seconds);
+        String note = correction == null ? "prepared loads include temporary contact reactions" : "loads include start reactions and velocities include the endpoint correction";
         for (RigidCollisionDetector.Contact contactBefore : before.values()) {
             RigidCollisionDetector.Contact contactAfter = traceDetector.contactAtCurrentState(contactBefore.a(), contactBefore.b());
             double afterSeparation = contactAfter == null ? Double.NaN : contactAfter.separation();
             double tolerance = traceDetector.spatialTolerance(contactBefore.a(), contactBefore.b());
             RigidContactTrace.Reaction reaction = contactSolver.reactionFor(contactBefore);
-            trace.record("INTEGRATION", afterContext, contactBefore, tolerance, RigidContactTrace.captureCurrentLoads(contactBefore.a()), RigidContactTrace.captureCurrentLoads(contactBefore.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contactBefore.separation(), afterSeparation, seconds, "prepared loads include temporary contact reactions");
+            trace.record("INTEGRATION", afterContext, contactBefore, tolerance, RigidContactTrace.captureCurrentLoads(contactBefore.a()), RigidContactTrace.captureCurrentLoads(contactBefore.b()), RigidContactTrace.SolverStats.empty(), reaction.normal(), reaction.friction(), Double.NaN, null, null, contactBefore.separation(), afterSeparation, seconds, note);
         }
         diagnosticContext = afterContext;
         contactSolver.setDiagnosticContext(afterContext);
+    }
+
+    private void advanceWithEndpoint(double seconds, RigidContactSolver.EndpointCorrection correction) {
+        physics.advancePrepared(seconds, false);
+        // The frozen trajectory already used the start reaction for the whole interval.
+        // Replacing its last half-kick leaves swept positions intact.
+        if (correction != null) correction.apply(physics);
     }
 
     private RigidContactTrace.Context contextAfter(double seconds) {

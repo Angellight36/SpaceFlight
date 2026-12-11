@@ -1,9 +1,13 @@
 package com.angellight.spacegame.physics;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -16,6 +20,122 @@ import com.angellight.spacegame.math.Vec2;
 
 /** Verifies persistent rigid support forces, static-friction constraints and overlap handling. */
 class RigidPersistentContactTest {
+    private static final double ENDPOINT_STEP = 1e-4;
+
+    @Test
+    void endpointSolveIsReadOnlyAndTheCorrectedStepConservesPairMomentum() {
+        World world = new World();
+        PhysicalBody circle = world.circle(20, 0, 0, 5);
+        PhysicalBody box = world.box(2, 6, 0, 1, 1);
+        prepareRockingPair(world, circle, box);
+
+        RigidContactSolver solver = new RigidContactSolver(new RigidCollisionWork());
+        try (var loads = solver.prepare(world.registry, new HashSet<>(), ENDPOINT_STEP)) {
+            var beforeCircle = MotionTrajectory.capture(circle).at(0);
+            var beforeBox = MotionTrajectory.capture(box).at(0);
+            double angularMomentum = angularMomentum(circle) + angularMomentum(box);
+            var correction = solver.endpointCorrection(world.registry, loads, ENDPOINT_STEP);
+            assertNotNull(correction);
+            assertEquals(beforeCircle, MotionTrajectory.capture(circle).at(0));
+            assertEquals(beforeBox, MotionTrajectory.capture(box).at(0));
+
+            world.registry.advancePrepared(ENDPOINT_STEP, false);
+            double heldSpin = box.getAngularVelocity();
+            correction.apply(world.registry);
+            assertNotEquals(heldSpin, box.getAngularVelocity());
+            assertEquals(0, circle.getMass() * circle.getVelocity().x + box.getMass() * box.getVelocity().x, 1e-12);
+            assertEquals(0, circle.getMass() * circle.getVelocity().y + box.getMass() * box.getVelocity().y, 1e-12);
+            assertEquals(angularMomentum, angularMomentum(circle) + angularMomentum(box), 1e-12);
+        }
+    }
+
+    @Test
+    void aFaceToCornerTransitionDoesNotReceiveAnEndpointCorrection() {
+        World world = new World();
+        PhysicalBody circle = world.circle(20, 0, 0, 5);
+        PhysicalBody box = world.box(2, 6, 0.999999, 1, 1);
+        prepareRockingPair(world, circle, box);
+        box.setAngularVelocity(0);
+        box.setVelocity(0, 0.02);
+        RigidContactSolver solver = new RigidContactSolver(new RigidCollisionWork());
+        try (var loads = solver.prepare(world.registry, new HashSet<>(), ENDPOINT_STEP)) {
+            assertTrue(box.getAccumulatedForce().x > -39, "The initial face should carry a positive normal reaction");
+            assertNull(solver.endpointCorrection(world.registry, loads, ENDPOINT_STEP));
+        }
+    }
+
+    @Test
+    void slidingSupportDoesNotReceiveAnEndpointCorrection() {
+        World world = new World();
+        PhysicalBody circle = world.circle(20, 0, 0, 5);
+        PhysicalBody box = world.box(2, 6, 0, 1, 1);
+        prepareRockingPair(world, circle, box);
+        circle.getCollider().setFriction(0.7, 0.5);
+        box.getCollider().setFriction(0.7, 0.5);
+        box.setVelocity(0, 0.2);
+        RigidContactSolver solver = new RigidContactSolver(new RigidCollisionWork());
+        try (var loads = solver.prepare(world.registry, new HashSet<>(), ENDPOINT_STEP)) {
+            assertTrue(box.getAccumulatedForce().y < 0, "The initial contact should apply kinetic friction");
+            assertNull(solver.endpointCorrection(world.registry, loads, ENDPOINT_STEP));
+        }
+    }
+
+    @Test
+    void structuralPredictionAndDamageUseTheAppliedReaction() {
+        assertCompletedStructuralLoad(false);
+        assertCompletedStructuralLoad(true);
+    }
+
+    private static void assertCompletedStructuralLoad(boolean rejectsCorrection) {
+        World world = new World();
+        PhysicalBody circle = world.circle(20, 0, 0, 5);
+        PhysicalBody box = world.box(2, 6, 0, 1, 1);
+        prepareRockingPair(world, circle, box);
+        StructuralMaterials.configureSpacecraft(box);
+        StructuralPreview preview = new StructuralPreview(rejectsCorrection);
+        world.advancer.advance(ENDPOINT_STEP, preview);
+        assertEquals(2, preview.predicted.size());
+        assertNotEquals(preview.predicted.get(0), preview.predicted.get(1));
+        assertEquals(preview.predicted.get(rejectsCorrection ? 0 : 1), preview.completed);
+        assertEquals(ENDPOINT_STEP, preview.completedTime, 0);
+    }
+
+    private static void prepareRockingPair(World world, PhysicalBody circle, PhysicalBody box) {
+        circle.getCollider().setFriction(0, 0);
+        box.getCollider().setFriction(0, 0);
+        circle.addForce(40, 0);
+        box.addForce(-40, 0);
+        box.setAngularVelocity(0.02);
+        world.add(circle, box);
+    }
+
+    private static double angularMomentum(PhysicalBody body) {
+        Vec2 position = body.getPosition();
+        Vec2 velocity = body.getVelocity();
+        return body.getMomentOfInertia() * body.getAngularVelocity() + body.getMass() * (position.x * velocity.y - position.y * velocity.x);
+    }
+
+    private static final class StructuralPreview implements RigidCollisionAdvancer.StructuralEventHandler {
+        private final boolean rejectsCorrection;
+        private final List<List<StructuralLoad>> predicted = new ArrayList<>();
+        private List<StructuralLoad> completed;
+        private double completedTime;
+
+        private StructuralPreview(boolean rejectsCorrection) { this.rejectsCorrection = rejectsCorrection; }
+
+        @Override
+        public double limitSegmentSeconds(double elapsed, double proposed, List<StructuralLoad> contactLoads) {
+            predicted.add(contactLoads);
+            return rejectsCorrection && predicted.size() == 2 ? proposed / 2 : proposed;
+        }
+
+        @Override
+        public void completeEvent(double start, double end, List<StructuralLoad> contactLoads, List<MechanicalImpact> impacts) {
+            completed = contactLoads;
+            completedTime = end;
+        }
+    }
+
     @Test
     void gravityRestRemainsStableAcrossASeparateRotatingReferenceFrame() {
         World world = new World();

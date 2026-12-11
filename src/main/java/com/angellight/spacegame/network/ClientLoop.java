@@ -82,6 +82,7 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
     private CompletableFuture<Void> localLoad;
     private boolean diagnosticRecordingActive;
     private boolean diagnosticRecordingPending;
+    private DiagnosticCapturePacket diagnosticRecordingRequest;
     private String diagnosticRecordingStatus = "Recording is local-development only.";
 
     /**
@@ -278,6 +279,7 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
                 } else if (packet instanceof DiagnosticCaptureStatusPacket captureStatus) {
                     diagnosticRecordingActive = captureStatus.active();
                     diagnosticRecordingPending = false;
+                    if (!diagnosticRecordingActive) diagnosticRecordingRequest = null;
                     diagnosticRecordingStatus = captureStatus.message() + (captureStatus.relativePath().isEmpty() ? "" : " " + captureStatus.relativePath());
                 }
             }
@@ -373,6 +375,7 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
         }
         DiagnosticCapturePacket request = followControlledSpacecraft ? DiagnosticCapturePacket.startFollowing(categoryMask) : DiagnosticCapturePacket.startFixed(observedEntityId, categoryMask);
         if (send(request)) {
+            diagnosticRecordingRequest = request;
             diagnosticRecordingPending = true;
             diagnosticRecordingStatus = "Starting diagnostic recording...";
         } else {
@@ -396,6 +399,9 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
 
     @Override
     public boolean isRecordingRequestPending() { return diagnosticRecordingPending; }
+
+    @Override
+    public DiagnosticCapturePacket recordingRequest() { return diagnosticRecordingRequest; }
 
     @Override
     public String recordingStatus() { return diagnosticRecordingStatus; }
@@ -495,6 +501,7 @@ public final class ClientLoop implements SimulationLoop, DiagnosticRecordingCont
         respawnRequestSpacecraftId = null;
         diagnosticRecordingActive = false;
         diagnosticRecordingPending = false;
+        diagnosticRecordingRequest = null;
         diagnosticRecordingStatus = "Disconnected; local recording has stopped.";
         clearWorld();
         networkDiagnostics.disconnected();

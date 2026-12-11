@@ -1,5 +1,7 @@
 package com.angellight.spacegame.inspection;
 
+import com.angellight.spacegame.network.DiagnosticCapturePacket;
+
 /** Narrow client boundary used by the inspection UI to control authoritative diagnostic capture. */
 public interface DiagnosticRecordingControl {
     /** Requests a recording for the observed entity or the local player's current and future spacecraft. */
@@ -13,6 +15,13 @@ public interface DiagnosticRecordingControl {
 
     /** {@return whether a start or stop request is awaiting a server response} */
     boolean isRecordingRequestPending();
+
+    /**
+     * The active status acknowledges the exact start request that the server used to open the recorder.
+     *
+     * @return the sent start request while awaiting acknowledgment or recording, or {@code null} otherwise
+     */
+    DiagnosticCapturePacket recordingRequest();
 
     /** {@return the latest concise server response and output path} */
     String recordingStatus();

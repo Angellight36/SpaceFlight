@@ -15,6 +15,7 @@ public class ActionButton extends Button {
     private String caption;
     private final Runnable action;
     private boolean visible = true;
+    private boolean enabled = true;
     private boolean pendingPress;
 
     /**
@@ -55,6 +56,13 @@ public class ActionButton extends Button {
         this.visible = visible;
     }
 
+    /** Enables pointer activation while preserving the button's visibility. */
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    @Override public boolean acceptsButton(MouseButton button) { return enabled && super.acceptsButton(button); }
+
     /** Moves both the interaction rectangle and caption together. */
     @Override
     public void setPosition(double x, double y) {
@@ -83,12 +91,12 @@ public class ActionButton extends Button {
         pendingPress = true;
     }
 
-    /** Runs the action once if the queued press is still active and visible. */
+    /** Runs the action once if the queued press is still active, visible and enabled. */
     @Override
     public void update() {
         boolean pressed = pendingPress;
         pendingPress = false;
-        if (visible && pressed && buttonIsActive()) {
+        if (visible && enabled && pressed && buttonIsActive()) {
             activate();
         }
     }

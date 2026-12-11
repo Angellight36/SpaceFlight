@@ -1,10 +1,14 @@
 package com.angellight.spacegame.network;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -13,20 +17,87 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import com.angellight.engine.input.KeyboardState;
+import com.angellight.engine.input.MouseButton;
+import com.angellight.engine.input.MouseInput;
+import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.inspection.InspectionPanel;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.TcpTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 import com.angellight.spacegame.network.transport.TransportOptions;
+import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class DiagnosticCaptureIntegrationTest {
+    @Test
+    void inspectionCheckboxesMatchEveryCategorySentToTheServer() throws Exception {
+        try (InProcessTransport server = InProcessTransport.listen(TransportOptions.DEFAULT); Transport transport = server.connect(); RecordingScene scene = new RecordingScene(server, transport)) {
+            scene.click(205, 202); // Select all in the compact panel.
+            BufferedImage all = scene.paint();
+            scene.click(205, 202); // Deselect all.
+            BufferedImage none = scene.paint();
+            scene.click(60, 286);
+            assertNull(scene.client.recordingRequest());
+            assertFalse(scene.client.isRecordingRequestPending());
+
+            for (Checkbox checkbox : Checkbox.values()) {
+                assertFalse(Arrays.equals(checkbox.mark(all), checkbox.mark(none)), "The check mark must be visible for " + checkbox);
+                scene.click(checkbox.x, checkbox.y);
+                assertCheckboxes(scene.paint(), all, none, checkbox.bit);
+                scene.start(DiagnosticCapturePacket.startFollowing(checkbox.bit));
+                assertCheckboxes(scene.paint(), all, none, checkbox.bit);
+                scene.stop();
+                scene.click(checkbox.x, checkbox.y);
+                assertCheckboxes(scene.paint(), all, none, 0);
+            }
+
+            scene.click(205, 202);
+            scene.click(210, 156); // Choose fixed-body mode.
+            BufferedImage fixed = scene.paint();
+            assertFalse(Arrays.equals(symbol(all, 30, 144), symbol(fixed, 30, 144)));
+            assertFalse(Arrays.equals(symbol(all, 194, 144), symbol(fixed, 194, 144)));
+            scene.click(210, 156); // Selecting the same radio leaves it selected.
+            var inspection = scene.client.getInspection();
+            long shipId = inspection.getObservedId();
+            for (var entity : inspection.getEntities()) {
+                if (entity.identity().id() != shipId) {
+                    inspection.observe(entity.identity().id());
+                    break;
+                }
+            }
+            long observedId = inspection.getObservedId();
+            assertNotEquals(shipId, observedId);
+            scene.start(DiagnosticCapturePacket.startFixed(observedId, DiagnosticCapturePacket.ALL_CATEGORIES));
+            BufferedImage before = scene.paint();
+            inspection.observe(shipId);
+            scene.click(60, 156);
+            scene.click(205, 202);
+            scene.click(60, 230);
+            BufferedImage active = scene.paint();
+            assertArrayEquals(symbol(fixed, 30, 144), symbol(active, 30, 144));
+            assertArrayEquals(symbol(fixed, 194, 144), symbol(active, 194, 144));
+            assertArrayEquals(before.getRGB(24, 170, 256, 18, null, 0, 256), active.getRGB(24, 170, 256, 18, null, 0, 256), "The fixed recording target must survive changes to the inspected body");
+            assertCheckboxes(active, all, none, DiagnosticCapturePacket.ALL_CATEGORIES);
+            scene.stop();
+            assertCheckboxes(scene.paint(), all, none, DiagnosticCapturePacket.ALL_CATEGORIES);
+            assertArrayEquals(symbol(fixed, 194, 144), symbol(scene.paint(), 194, 144));
+        }
+    }
+
     @Test
     void localCaptureCanStartBeforeRespawnAndFollowReplacementIdentity() throws Exception {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
@@ -147,6 +218,117 @@ class DiagnosticCaptureIntegrationTest {
             assertFalse(status.active());
             assertEquals("Recording is available only in the local desktop development environment.", status.message());
             assertTrue(status.relativePath().isEmpty());
+        }
+    }
+
+    private static void assertCheckboxes(BufferedImage frame, BufferedImage all, BufferedImage none, int mask) {
+        for (Checkbox checkbox : Checkbox.values()) {
+            BufferedImage expected = (mask & checkbox.bit) == 0 ? none : all;
+            assertArrayEquals(checkbox.mark(expected), checkbox.mark(frame), "Visible state for " + checkbox);
+        }
+    }
+
+    private static int[] symbol(BufferedImage image, int x, int rowTop) {
+        int[] pixels = image.getRGB(x, rowTop, 12, 24, null, 0, 12);
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = (pixels[i] & 0xff) > 127 ? 1 : 0;
+        }
+        return pixels;
+    }
+
+    private enum Checkbox {
+        KINEMATICS(30, 230, DiagnosticCapturePacket.KINEMATICS, "kinematics.csv"),
+        FORCES(161, 230, DiagnosticCapturePacket.FORCES, "forces.csv"),
+        CONTACTS(30, 258, DiagnosticCapturePacket.CONTACTS, "contacts.csv"),
+        STRUCTURE(161, 258, DiagnosticCapturePacket.STRUCTURE, "structure.csv");
+
+        private final int x;
+        private final int y;
+        private final int bit;
+        private final String file;
+
+        Checkbox(int x, int y, int bit, String file) {
+            this.x = x;
+            this.y = y;
+            this.bit = bit;
+            this.file = file;
+        }
+
+        private int[] mark(BufferedImage image) { return symbol(image, x, y - 12); }
+    }
+
+    private static final class RecordingScene implements AutoCloseable {
+        private final ServerLoop server;
+        private final UIRegistry ui = new UIRegistry();
+        private final ClientLoop client;
+        private final List<Path> outputs = new ArrayList<>();
+
+        private RecordingScene(InProcessTransport listener, Transport connection) {
+            server = new ServerLoop(GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET), listener, 1);
+            RenderableRegistry renderables = new RenderableRegistry();
+            client = new ClientLoop(connection, renderables, new Camera(renderables, new WorldScale(1)), ui);
+            new InspectionPanel(ui, client.getInspection(), client);
+            for (int i = 0; i < 16 && client.getLatestSnapshot().isEmpty(); i++) exchange();
+            assertTrue(client.getLatestSnapshot().isPresent());
+            paint();
+        }
+
+        private void click(int x, int y) {
+            client.step(1d / 240, new KeyboardState(), new MouseInput(true, 0, 0, x, y, Set.of(MouseButton.PRIMARY)));
+            client.step(1d / 240, new KeyboardState(), new MouseInput(true, 0, 0, x, y, Set.of()));
+            paint();
+        }
+
+        private void exchange() {
+            server.update(1d / 240);
+            client.step(1d / 240, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
+        }
+
+        private BufferedImage paint() {
+            BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = image.createGraphics();
+            try {
+                ui.prepareFrame();
+                ui.drawScreen(graphics, image.getWidth(), image.getHeight());
+            } finally {
+                graphics.dispose();
+            }
+            return image;
+        }
+
+        private void start(DiagnosticCapturePacket expected) throws IOException {
+            click(60, 286);
+            assertTrue(client.isRecordingRequestPending());
+            assertFalse(client.isRecording());
+            assertEquals(expected, client.recordingRequest());
+            exchange();
+            assertTrue(client.isRecording(), client.recordingStatus());
+            assertEquals(expected, client.recordingRequest());
+            String status = client.recordingStatus();
+            int pathStart = status.indexOf(" build/investigations/diagnostic-recordings/");
+            assertTrue(pathStart >= 0, status);
+            Path path = Path.of(status.substring(pathStart + 1));
+            outputs.add(path);
+            String metadata = Files.readString(path.resolve("metadata.json"));
+            assertTrue(metadata.contains("\"category_mask\": " + expected.categoryMask() + "\n"), metadata);
+            assertTrue(metadata.contains("\"target\": \"" + expected.target() + "\""), metadata);
+            assertTrue(metadata.contains("\"target_entity_id\": " + expected.targetEntityId() + ","), metadata);
+            for (Checkbox checkbox : Checkbox.values()) {
+                assertEquals((expected.categoryMask() & checkbox.bit) != 0, Files.exists(path.resolve(checkbox.file)), checkbox.file);
+            }
+        }
+
+        private void stop() {
+            click(60, 286);
+            exchange();
+            assertFalse(client.isRecording(), client.recordingStatus());
+            assertNull(client.recordingRequest());
+            paint();
+        }
+
+        @Override public void close() throws IOException {
+            server.stopDiagnosticRecording();
+            for (Path output : outputs) deleteTree(output);
         }
     }
 

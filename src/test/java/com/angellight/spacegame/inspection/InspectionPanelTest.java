@@ -42,16 +42,6 @@ class InspectionPanelTest {
     }
 
     @Test
-    void recordingDefaultsToTheControlledSpacecraftAndIdentifiesItsTarget() {
-        RecordingControl control = new RecordingControl();
-        Scene scene = new Scene(SimulationEnvironment.SOLAR_SYSTEM, control);
-        scene.click(60, 156);
-        assertTrue(control.startRequested);
-        assertTrue(control.followControlledSpacecraft);
-        assertEquals("Recording target: follow SHIP #12", scene.panel.recordingTargetDescription());
-    }
-
-    @Test
     void detailsUseTheDiagnosticCacheAndFrequencyAndKeepMouseInputOutOfFlight() {
         Scene scene = new Scene(SimulationEnvironment.SOLAR_SYSTEM);
         double scale = scene.loop.getCamera().getWorldScale().getPixelsPerWorldUnit();
@@ -68,9 +58,9 @@ class InspectionPanelTest {
         scene.paint();
         assertEquals(count + 1, scene.inspection.getDiagnosticCalculationCount());
 
-        scene.tick(90, 185, -10);
+        scene.tick(90, 206, -10);
         assertEquals(20, scene.inspection.getDiagnosticRefreshHz());
-        scene.tick(140, 185, 0, MouseButton.PRIMARY);
+        scene.tick(140, 206, 0, MouseButton.PRIMARY);
         scene.tick(850, 200, 0, MouseButton.PRIMARY);
         assertEquals(0, scene.loop.getPlayerThrust().x);
         scene.tick(850, 200, 0);
@@ -93,13 +83,8 @@ class InspectionPanelTest {
         private final Clock clock = new Clock();
         private final GameLoop loop;
         private final EntityInspection inspection;
-        private final InspectionPanel panel;
 
         private Scene(SimulationEnvironment environment) {
-            this(environment, null);
-        }
-
-        private Scene(SimulationEnvironment environment, DiagnosticRecordingControl recordingControl) {
             loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), ui, new PlayerControls(), 10);
             var bodies = loop.getState().universe.starSystems.get(0).bodies.iterator();
             bodies.next();
@@ -111,7 +96,7 @@ class InspectionPanelTest {
             shipBody.setVelocity(planet.physicalBody.getVelocityRef());
             shipBody.getHeadingRef().setAngle(0);
             inspection = new EntityInspection(loop::getEntitySnapshots, loop.getPlayerSnapshot().identity(), clock);
-            panel = new InspectionPanel(ui, inspection, recordingControl);
+            new InspectionPanel(ui, inspection);
             paint();
         }
 
@@ -156,23 +141,5 @@ class InspectionPanelTest {
     private static final class Clock implements LongSupplier {
         private long now;
         @Override public long getAsLong() { return now; }
-    }
-
-    private static final class RecordingControl implements DiagnosticRecordingControl {
-        private boolean startRequested;
-        private boolean followControlledSpacecraft;
-        private boolean requestPending;
-
-        @Override public void startRecording(long observedEntityId, boolean followControlledSpacecraft, int categoryMask) {
-            startRequested = true;
-            this.followControlledSpacecraft = followControlledSpacecraft;
-            requestPending = true;
-        }
-
-        @Override public void stopRecording() { }
-        @Override public boolean isRecording() { return false; }
-        @Override public boolean isRecordingRequestPending() { return requestPending; }
-        @Override public String recordingStatus() { return "Ready"; }
-        @Override public String controlledSpacecraftDescription() { return "SHIP #12"; }
     }
 }

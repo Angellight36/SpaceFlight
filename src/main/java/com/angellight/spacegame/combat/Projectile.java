@@ -1,5 +1,7 @@
 package com.angellight.spacegame.combat;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.util.Objects;
 
 import com.angellight.spacegame.IDGenerator;

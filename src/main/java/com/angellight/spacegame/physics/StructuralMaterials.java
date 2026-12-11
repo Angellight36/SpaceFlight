@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import com.angellight.spacegame.world.CelestialBody;
 
 /**

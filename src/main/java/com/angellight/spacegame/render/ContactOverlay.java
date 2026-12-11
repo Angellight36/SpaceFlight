@@ -1,5 +1,7 @@
 package com.angellight.spacegame.render;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;

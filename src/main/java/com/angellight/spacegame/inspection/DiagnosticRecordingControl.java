@@ -1,5 +1,7 @@
 package com.angellight.spacegame.inspection;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import com.angellight.spacegame.network.DiagnosticCapturePacket;
 
 /** Narrow client boundary used by the inspection UI to control authoritative diagnostic capture. */

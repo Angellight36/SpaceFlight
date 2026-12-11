@@ -1,5 +1,7 @@
 package com.angellight.spacegame.inspection;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.EnumMap;

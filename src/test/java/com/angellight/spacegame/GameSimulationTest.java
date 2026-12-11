@@ -1,5 +1,7 @@
 package com.angellight.spacegame;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.LinkedHashMap;
 import java.util.Map;

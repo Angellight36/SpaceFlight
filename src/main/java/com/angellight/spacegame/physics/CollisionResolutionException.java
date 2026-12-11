@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 /** Reports a numerical collision failure with the authoritative interval left uncommitted. */
 public final class CollisionResolutionException extends IllegalStateException {
     private static final long serialVersionUID = 1L;

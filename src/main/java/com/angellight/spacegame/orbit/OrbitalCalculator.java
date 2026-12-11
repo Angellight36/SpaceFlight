@@ -1,5 +1,7 @@
 package com.angellight.spacegame.orbit;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.util.Optional;
 import java.util.OptionalDouble;
 import com.angellight.spacegame.geometry.Circle;

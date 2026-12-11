@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.Locale;

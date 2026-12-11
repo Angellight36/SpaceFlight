@@ -1,5 +1,7 @@
 package com.angellight.spacegame.network;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

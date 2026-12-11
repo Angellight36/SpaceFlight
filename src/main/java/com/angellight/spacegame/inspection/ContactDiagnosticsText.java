@@ -1,5 +1,7 @@
 package com.angellight.spacegame.inspection;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.util.Formatter;
 import java.util.Locale;
 import java.util.OptionalDouble;

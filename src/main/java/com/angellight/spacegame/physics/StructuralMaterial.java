@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 /**
  * Immutable SI material strengths and mechanical damage tuning. Damage resistance values are
  * expressed per raw integrity point: Pa per point for instantaneous and accumulated damage,

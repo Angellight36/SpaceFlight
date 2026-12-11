@@ -1,5 +1,8 @@
 # SpaceFlight TODOs
 
+- TODO [DAMAGE-REWORK] Rework the damage system and review what collision
+  results should feed it. Search Java sources for the same marker to find
+  the calculation, event, persistence, diagnostic, and regression code.
 - Deferred: resolve rotating planet contact drift across migrating face and vertex
   contacts. See the rotating contact kinematics investigation for the deterministic
   probe and the support correction that produced re-impacts.

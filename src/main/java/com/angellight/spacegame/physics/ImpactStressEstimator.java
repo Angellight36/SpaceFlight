@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 /**
  * Estimates average hypothetical impact stress without changing rigid collision response.
  * The game collision geometry is two-dimensional, so configured effective areas represent an

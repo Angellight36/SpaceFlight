@@ -1,5 +1,7 @@
 package com.angellight.spacegame.physics;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;

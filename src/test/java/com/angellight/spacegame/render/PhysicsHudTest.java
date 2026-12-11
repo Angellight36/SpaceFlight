@@ -1,5 +1,7 @@
 package com.angellight.spacegame.render;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import com.angellight.spacegame.GameStateProvider;
 import com.angellight.spacegame.ui.UIRegistry;
 import com.angellight.spacegame.GameInitializer;

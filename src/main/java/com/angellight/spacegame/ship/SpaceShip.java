@@ -1,5 +1,7 @@
 package com.angellight.spacegame.ship;
 
+// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
+
 import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;

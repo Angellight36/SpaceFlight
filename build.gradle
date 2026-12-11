@@ -123,7 +123,7 @@ tasks.register('diagnosticBenchmark', JavaExec) {
     description = 'Measures inspection force diagnostics at 10 Hz, independently of rendering.'
     dependsOn tasks.named('benchmarkClasses')
     classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.inspection.ForceDiagnosticsBenchmark'
+    mainClass = 'com.angellight.spacegame.client.inspection.ForceDiagnosticsBenchmark'
     systemProperty 'java.awt.headless', 'true'
     args providers.gradleProperty('benchmarkFrames').getOrElse('2400'), providers.gradleProperty('benchmarkRepeats').getOrElse('5')
 }
@@ -131,7 +131,7 @@ tasks.register('runHeadless', JavaExec) {
     group = 'application'
     description = 'Runs the headless SpaceFlight simulation with options passed via --args.'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.HeadlessMain'
+    mainClass = 'com.angellight.spacegame.server.HeadlessMain'
     systemProperty 'java.awt.headless', 'true'
 }
 
@@ -139,7 +139,7 @@ tasks.register('probeNetworkLatency', JavaExec) {
     group = 'verification'
     description = 'Measures the SpaceFlight input and snapshot path with a paced off-screen client.'
     classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.network.NetworkLatencyProbe'
+    mainClass = 'com.angellight.spacegame.client.NetworkLatencyProbe'
     systemProperty 'java.awt.headless', 'true'
     systemProperty 'spaceflight.tcpNoDelay', providers.gradleProperty('tcpNoDelay').getOrElse('false')
     systemProperty 'spaceflight.snapshotHz', providers.gradleProperty('snapshotHz').getOrElse('30')
@@ -254,6 +254,6 @@ tasks.register('benchmarkPlanetTexture', JavaExec) {
     description = 'Measures viewport-clipped planet texture cost at orbital and close zoom.'
     dependsOn tasks.named('benchmarkClasses')
     classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.render.PlanetTextureBenchmark'
+    mainClass = 'com.angellight.spacegame.client.render.PlanetTextureBenchmark'
     systemProperty 'java.awt.headless', 'true'
 }

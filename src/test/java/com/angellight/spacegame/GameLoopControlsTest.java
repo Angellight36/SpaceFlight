@@ -1,6 +1,6 @@
 package com.angellight.spacegame;
 
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -16,14 +16,14 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ship.PlayerControls;
-import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.client.render.RenderableRegistry;
+import com.angellight.spacegame.client.input.PlayerControls;
+import com.angellight.spacegame.client.input.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
-import com.angellight.spacegame.ui.InteractiveUIComponent;
-import com.angellight.spacegame.ui.Button;
-import com.angellight.spacegame.ui.MousePosition;
+import com.angellight.spacegame.client.ui.InteractiveUIComponent;
+import com.angellight.spacegame.client.ui.Button;
+import com.angellight.spacegame.client.ui.MousePosition;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class GameLoopControlsTest {

@@ -8,7 +8,7 @@ import com.angellight.spacegame.physics.OrbitalBody;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.physics.StarterMaterials;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /**
  * Populates new-game contents before simulation begins; adopting existing state

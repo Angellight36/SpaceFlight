@@ -7,7 +7,7 @@ import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;

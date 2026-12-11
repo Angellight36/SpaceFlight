@@ -951,10 +951,10 @@ world anchoring, distant clipped views, overlay order, zoom/target changes, and
 one toggle per held W press with unchanged simulation input. The desktop smoke
 test also checks the grid toggle through Engine's actual keyboard listeners.
 Tests run headlessly by default. To run the real-window input and cleanup smoke
-test, use `./gradlew.bat test --tests com.angellight.spacegame.camera.CameraDesktopTest -Pheadless=false`.
+test, use `./gradlew.bat test --tests com.angellight.spacegame.client.camera.CameraDesktopTest -Pheadless=false`.
 The launcher smoke test verifies that both the custom inspection panel and the HUD paint in the Engine's view.
 Run it with
-`./gradlew.bat test --tests com.angellight.spacegame.inspection.InspectionDesktopTest -Pheadless=false`.
+`./gradlew.bat test --tests com.angellight.spacegame.client.inspection.InspectionDesktopTest -Pheadless=false`.
 
 ```powershell
 .\build.ps1

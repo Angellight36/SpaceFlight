@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Protects nearest-surface selection across hierarchy levels and live physical geometry. */
 class NearestBodyTest {

@@ -19,18 +19,18 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.Renderable;
-import com.angellight.spacegame.inspection.EntityInspection;
-import com.angellight.spacegame.inspection.InspectionPanel;
-import com.angellight.spacegame.render.Frame;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.inspection.EntityInspection;
+import com.angellight.spacegame.client.inspection.InspectionPanel;
+import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
-import com.angellight.spacegame.ship.PlayerControls;
+import com.angellight.spacegame.client.input.PlayerControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
-import com.angellight.spacegame.ui.InteractiveUIComponent;
-import com.angellight.spacegame.ui.MousePosition;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.InteractiveUIComponent;
+import com.angellight.spacegame.client.ui.MousePosition;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class GameStateReplacementTest {

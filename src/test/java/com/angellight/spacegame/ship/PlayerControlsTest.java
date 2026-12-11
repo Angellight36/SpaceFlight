@@ -18,13 +18,14 @@ import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
+import com.angellight.spacegame.client.input.PlayerControls;
 import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.Frame;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.RenderableRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 
 /** Protects captured gesture mapping, zoom independence, release and time controls. */
 class PlayerControlsTest {

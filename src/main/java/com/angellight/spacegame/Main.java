@@ -5,19 +5,19 @@ import java.nio.file.Path;
 import com.angellight.engine.Engine;
 import com.angellight.engine.EngineConfig;
 import com.angellight.engine.render.transform.WorldScale;
-import com.angellight.spacegame.camera.Camera;
-import com.angellight.spacegame.inspection.InspectionPanel;
-import com.angellight.spacegame.render.Frame;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.camera.Camera;
+import com.angellight.spacegame.client.inspection.InspectionPanel;
+import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SaveStorage;
-import com.angellight.spacegame.network.ClientLoop;
-import com.angellight.spacegame.network.LocalSaves;
-import com.angellight.spacegame.network.ServerLoop;
+import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.server.LocalSaves;
+import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
-import com.angellight.spacegame.ui.UIRegistry;
-import com.angellight.spacegame.ui.SaveLoadPanel;
+import com.angellight.spacegame.client.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.SaveLoadPanel;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Starts the desktop client and a separately scheduled in-process server. */

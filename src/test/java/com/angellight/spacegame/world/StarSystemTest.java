@@ -14,8 +14,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.BodyRenderable;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.BodyRenderable;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Protects system ownership and the registration changes made by spawning. */
 class StarSystemTest {

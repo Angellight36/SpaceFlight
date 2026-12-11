@@ -1,7 +1,8 @@
 package com.angellight.spacegame.ship;
 
+import com.angellight.spacegame.client.input.SpaceShipControls;
 import com.angellight.spacegame.GameStateProvider;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.IDGenerator;
 
 import com.angellight.spacegame.world.SimulationEnvironment;
@@ -25,13 +26,13 @@ import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
 import com.angellight.spacegame.GameLoop;
-import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.Frame;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Protects force-driven movement, substep input handling, and the visible prototype marker. */
 class SpaceShipTest {

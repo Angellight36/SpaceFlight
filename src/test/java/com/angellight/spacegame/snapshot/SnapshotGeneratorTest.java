@@ -1,7 +1,7 @@
 package com.angellight.spacegame.snapshot;
 
 import com.angellight.spacegame.GameStateProvider;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.IDGenerator;
 
 import com.angellight.spacegame.GameInitializer;
@@ -21,9 +21,9 @@ import com.angellight.spacegame.physics.CircleCollider;
 import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShip;
-import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.client.input.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
 import com.angellight.spacegame.world.BodyFactory;

@@ -84,7 +84,7 @@ try {
     $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
     $candidateLauncher = Join-Path $target 'run.ps1'
     $classpath = Join-Path $target 'lib/*'
-    & java.exe "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' '-cp' $classpath 'com.angellight.spacegame.network.ServerMain' '--help'
+    & java.exe "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' '-cp' $classpath 'com.angellight.spacegame.server.ServerMain' '--help'
     if ($LASTEXITCODE -ne 0) { throw "The uploaded server failed its Java startup check (exit $LASTEXITCODE)." }
 
     [IO.File]::Copy($candidateLauncher, $launcherTemp)

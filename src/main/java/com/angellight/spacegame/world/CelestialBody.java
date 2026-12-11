@@ -11,7 +11,7 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.CircleCollider;
 import com.angellight.spacegame.physics.StructuralMaterials;
-import com.angellight.spacegame.render.BodyRenderable;
+import com.angellight.spacegame.client.render.BodyRenderable;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;

@@ -1,5 +1,7 @@
 package com.angellight.spacegame.network;
 
+import com.angellight.spacegame.server.LocalSaves;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -15,15 +17,17 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.GameInitializer;
-import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SaveStorage;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class LocalSavesTest {

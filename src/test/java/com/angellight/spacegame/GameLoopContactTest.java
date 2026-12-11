@@ -2,7 +2,7 @@ package com.angellight.spacegame;
 
 // TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
 
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,9 +18,9 @@ import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.math.VectorMath;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.ship.SpaceShip;
-import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.client.input.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
 

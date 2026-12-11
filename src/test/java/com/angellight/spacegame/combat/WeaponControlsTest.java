@@ -1,5 +1,7 @@
 package com.angellight.spacegame.combat;
 
+import com.angellight.spacegame.client.input.WeaponControls;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

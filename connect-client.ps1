@@ -28,7 +28,7 @@ $classPath = Join-Path $lib '*'
 Write-Host "Connecting to ${ServerHost}:$Port"
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' $classPath 'com.angellight.spacegame.network.ClientMain' $ServerHost $Port
+    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' $classPath 'com.angellight.spacegame.client.ClientMain' $ServerHost $Port
     if ($LASTEXITCODE -ne 0) { throw "SpaceFlight client exited with code $LASTEXITCODE." }
 } finally {
     Pop-Location

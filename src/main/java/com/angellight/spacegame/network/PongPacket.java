@@ -6,10 +6,10 @@ import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** Echoes a probe with server-side counters and a local monotonic timestamp. */
-record PongPacket(long sequence, ServerTelemetry telemetry, Transport.Statistics transport, long serverQueueNanos, Long serverNanos) implements Packet<PongPacket> {
+public record PongPacket(long sequence, ServerTelemetry telemetry, Transport.Statistics transport, long serverQueueNanos, Long serverNanos) implements Packet<PongPacket> {
     static final SerializationCodec<PongPacket> CODEC = new Codec();
 
-    PongPacket {
+    public PongPacket {
         if (sequence <= 0 || serverQueueNanos < 0) {
             throw new IllegalArgumentException("Invalid pong probe data");
         }

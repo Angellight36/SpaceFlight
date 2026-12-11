@@ -62,7 +62,7 @@ public final class PacketSerializer {
      * Reads the canonical snapshot header without parsing its entities. A negative result
      * sends noncanonical input through the full decoder. This is only a selection hint.
      */
-    static long snapshotUpdateHint(String text) {
+    public static long snapshotUpdateHint(String text) {
         if (!text.startsWith(SNAPSHOT_UPDATE_PREFIX)) {
             return -1;
         }
@@ -79,7 +79,7 @@ public final class PacketSerializer {
     }
 
     /** Decodes only the packet types that connected clients may send to the server. */
-    static GameplayPacket<?> deserializeGameplay(String text) {
+    public static GameplayPacket<?> deserializeGameplay(String text) {
         return (GameplayPacket<?>) deserialize(text, true);
     }
 

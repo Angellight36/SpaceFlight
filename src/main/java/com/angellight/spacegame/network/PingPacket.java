@@ -5,10 +5,10 @@ import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
 
 /** A client-generated RTT probe. Only the originating client needs its send time. */
-record PingPacket(long sequence) implements GameplayPacket<PingPacket> {
+public record PingPacket(long sequence) implements GameplayPacket<PingPacket> {
     static final SerializationCodec<PingPacket> CODEC = new Codec();
 
-    PingPacket {
+    public PingPacket {
         if (sequence <= 0) {
             throw new IllegalArgumentException("Ping sequence must be positive");
         }

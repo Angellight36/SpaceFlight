@@ -27,7 +27,7 @@ try {
     $null = [IO.Directory]::CreateDirectory($diagnostics)
     $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
     Write-Host "Connecting to ${ServerHost}:$Port"
-    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' (Join-Path $lib '*') 'com.angellight.spacegame.network.ClientMain' $ServerHost $Port
+    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' (Join-Path $lib '*') 'com.angellight.spacegame.client.ClientMain' $ServerHost $Port
     if ($LASTEXITCODE -ne 0) { throw "SpaceFlight client exited with code $LASTEXITCODE. Check the server address and whether it is running." }
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

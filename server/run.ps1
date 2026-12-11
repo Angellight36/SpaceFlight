@@ -67,7 +67,7 @@ if (-not $PSBoundParameters.ContainsKey('PhysicsSubsteps') -and $config.Contains
 $physicsOptions = @()
 if ($PhysicsSubsteps -gt 0) { $physicsOptions += "-Dspaceflight.physicsSubsteps=$PhysicsSubsteps" }
 if (-not $java) { throw 'Java 17 or newer is required. Put java.exe on the remote PATH.' }
-$entryPoint = 'com.angellight.spacegame.network.ServerMain'
+$entryPoint = 'com.angellight.spacegame.server.ServerMain'
 $classpath = Join-Path $lib '*'
 if ($Check) {
     & $java.Source "-XX:ErrorFile=$errorFile" '-Djava.awt.headless=true' '-cp' $classpath $entryPoint '--help'

@@ -14,15 +14,17 @@ import org.junit.jupiter.api.Test;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
+import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.GameInitializer;
-import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.TcpTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 import com.angellight.spacegame.network.transport.TransportOptions;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class HandshakeIntegrationTest {

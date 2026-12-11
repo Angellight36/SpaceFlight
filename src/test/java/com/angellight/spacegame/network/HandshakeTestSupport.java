@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Assertions;
 
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
+import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 
@@ -14,7 +16,7 @@ import com.angellight.spacegame.network.transport.TransportEvent;
 public final class HandshakeTestSupport {
     private HandshakeTestSupport() { }
 
-    static long connected(Transport client) throws InterruptedException {
+    public static long connected(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
             if (event instanceof TransportEvent.Connected connected) {
@@ -24,7 +26,7 @@ public final class HandshakeTestSupport {
         throw new AssertionError("Missing connection event");
     }
 
-    static HandshakeChallengePacket challenge(Transport client) throws InterruptedException {
+    public static HandshakeChallengePacket challenge(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
             if (event instanceof TransportEvent.Message message) {
@@ -37,7 +39,7 @@ public final class HandshakeTestSupport {
         throw new AssertionError("Missing handshake challenge");
     }
 
-    static void respond(Transport client, long connectionId, HandshakeChallengePacket challenge) {
+    public static void respond(Transport client, long connectionId, HandshakeChallengePacket challenge) {
         HandshakeResponsePacket response = new HandshakeResponsePacket(challenge.challenge(), HandshakeChallengePacket.PROTOCOL_VERSION);
         Assertions.assertTrue(client.send(connectionId, PacketSerializer.serialize(response)));
     }
@@ -58,7 +60,7 @@ public final class HandshakeTestSupport {
         client.step(halfSeconds, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
     }
 
-    static PlayerAssignmentPacket assignment(Transport client) throws InterruptedException {
+    public static PlayerAssignmentPacket assignment(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
             if (event instanceof TransportEvent.Message message) {

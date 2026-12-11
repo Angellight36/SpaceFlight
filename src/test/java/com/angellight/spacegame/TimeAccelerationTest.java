@@ -1,6 +1,6 @@
 package com.angellight.spacegame;
 
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.util.Set;
@@ -8,13 +8,13 @@ import org.junit.jupiter.api.Test;
 import com.angellight.engine.input.KeyboardKey;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
-import com.angellight.spacegame.camera.Camera;
+import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ship.SpaceShipControls;
+import com.angellight.spacegame.client.render.RenderableRegistry;
+import com.angellight.spacegame.client.input.SpaceShipControls;
 import com.angellight.spacegame.ship.SpaceShipIntent;
 import com.angellight.spacegame.ship.SpaceShipView;
-import com.angellight.spacegame.ship.PlayerControls;
+import com.angellight.spacegame.client.input.PlayerControls;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Protects scaled simulation time, real-time camera input, safe pause/resume and validation of custom control rates. */

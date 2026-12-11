@@ -18,7 +18,7 @@ import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
+import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Checks hierarchical orbit setup, drift removal, and unchanged registration and geometry. */
 class UniverseGeneratorTest {

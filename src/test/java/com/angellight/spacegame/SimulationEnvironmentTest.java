@@ -1,6 +1,6 @@
 package com.angellight.spacegame;
 
-import com.angellight.spacegame.ui.UIRegistry;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,8 +12,8 @@ import com.angellight.engine.input.MouseInput;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.render.RenderableRegistry;
-import com.angellight.spacegame.ship.PlayerControls;
+import com.angellight.spacegame.client.render.RenderableRegistry;
+import com.angellight.spacegame.client.input.PlayerControls;
 import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.Universe;
 import com.angellight.spacegame.world.UniverseGenerator;

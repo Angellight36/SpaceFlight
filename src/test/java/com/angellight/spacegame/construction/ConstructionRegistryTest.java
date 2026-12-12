@@ -167,6 +167,61 @@ class ConstructionRegistryTest {
     }
 
     @Test
+    void creatingAnActiveConnectionRequiresCoincidentAttachmentPointsWithoutAllocatingOnFailure() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalComponent first = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        PhysicalComponent second = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        second.setPosition(new Vec2(2, 0));
+        state.construction.registerForPhysics(first);
+        state.construction.registerForPhysics(second);
+        long nextIDBeforeInvalidCreation = state.identification.getCurrentCount();
+
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() {
+                state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 0), new Vec2(0, 0), 100);
+            }
+        });
+
+        assertEquals(nextIDBeforeInvalidCreation, state.identification.getCurrentCount());
+        assertEquals(0, state.construction.connectionCount());
+        assertTrue(state.physics.contains(first));
+        assertTrue(state.physics.contains(second));
+    }
+
+    @Test
+    void enablingPhysicsRejectsSeparatedDescriptiveConnectionsBeforeRegistration() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalComponent first = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        PhysicalComponent second = state.construction.createPhysicalComponent(new Circle(1), 3, new Vec2(0, 0), 1);
+        second.setPosition(new Vec2(2, 0));
+        Connection firstConnection = state.construction.createConnection(first.getID(), second.getID(), new Vec2(-1, 0), new Vec2(-1, 0), 100);
+        Connection secondConnection = state.construction.createConnection(first.getID(), second.getID(), new Vec2(1, 0), new Vec2(1, 0), 100);
+        assertTrue(state.construction.registerForPhysics(first));
+        Vec2 originalSecondPosition = second.getPosition();
+
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() {
+                state.construction.registerForPhysics(second);
+            }
+        });
+
+        assertTrue(state.physics.contains(first));
+        assertFalse(state.physics.contains(second));
+        assertSame(first, state.construction.getComponent(first.getID()));
+        assertSame(second, state.construction.getComponent(second.getID()));
+        assertSame(firstConnection, state.construction.getConnection(firstConnection.getID()));
+        assertSame(secondConnection, state.construction.getConnection(secondConnection.getID()));
+        assertEquals(originalSecondPosition.x, second.getPosition().x, 0);
+        assertEquals(originalSecondPosition.y, second.getPosition().y, 0);
+
+        second.setPosition(new Vec2(0, 0));
+        assertTrue(state.construction.registerForPhysics(second));
+        assertTrue(state.physics.contains(second));
+    }
+
+    @Test
     void registeredPhysicalComponentsRespondIndependentlyToForceAndTorque() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         PhysicalComponent translating = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);

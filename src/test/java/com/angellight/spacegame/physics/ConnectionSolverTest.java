@@ -2,10 +2,9 @@ package com.angellight.spacegame.physics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.function.Executable;
 
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
@@ -278,27 +277,66 @@ class ConnectionSolverTest {
         assertEquals(0.125, first.getPosition().x, 1e-10);
         assertEquals(2.125, second.getPosition().x, 1e-10);
         assertPointCoincidence(state, first, new Vec2(1, 0), second, new Vec2(-1, 0), 1e-8);
+        second.addPosition(new Vec2(0.5, 0));
+        assertEquals(0.5, attachmentGap(state, first, new Vec2(1, 0), second, new Vec2(-1, 0)), 1e-9);
     }
 
     @Test
-    void rejectsIncompatiblePointGeometryWithoutLeavingPartialPoseCorrections() {
+    void poseCorrectionPreservesCenterOfMassMotionAndConservationState() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        PhysicalComponent first = createBody(state, 1, 1, new Vec2(0, 0));
-        PhysicalComponent second = createBody(state, 1, 1, new Vec2(0, 0));
-        state.construction.createConnection(first.getID(), second.getID(), new Vec2(-1, 0), new Vec2(-2, 0), 100);
-        state.construction.createConnection(first.getID(), second.getID(), new Vec2(1, 0), new Vec2(2, 0), 100);
-        Vec2 firstPosition = first.getPosition();
-        Vec2 secondPosition = second.getPosition();
+        PhysicalComponent first = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0.8, 0.4), 5);
+        PhysicalComponent second = state.construction.createPhysicalComponent(new Circle(1), 3, new Vec2(-0.5, 0.9), 7);
+        state.construction.registerForPhysics(first);
+        state.construction.registerForPhysics(second);
+        first.setAngularVelocity(2);
+        second.setAngularVelocity(-1.5);
+        first.setAngularAcceleration(0.5);
+        second.setAngularAcceleration(-0.25);
+        setCenterOfMassVelocity(first, new Vec2(3, -2));
+        setCenterOfMassVelocity(second, new Vec2(3, -2));
+        setCenterOfMassAcceleration(first, new Vec2(0.2, 0.7));
+        setCenterOfMassAcceleration(second, new Vec2(0.2, 0.7));
+        Vec2 attachment = new Vec2(0.2, 1.3);
+        state.construction.createConnection(first.getID(), second.getID(), attachment, attachment, 100);
+        ConnectionSolver connections = new ConnectionSolver(state.construction, state.physics, state.identities);
+        first.setPosition(new Vec2(1e-4, -2e-4));
+        Vec2 firstCenterVelocity = first.getCenterOfMassVelocity();
+        Vec2 secondCenterVelocity = second.getCenterOfMassVelocity();
+        Vec2 firstCenterAcceleration = first.getCenterOfMassAcceleration();
+        Vec2 secondCenterAcceleration = second.getCenterOfMassAcceleration();
+        double firstAngularVelocity = first.getAngularVelocity();
+        double secondAngularVelocity = second.getAngularVelocity();
+        double firstAngularAcceleration = first.getAngularAcceleration();
+        double secondAngularAcceleration = second.getAngularAcceleration();
+        double firstHeading = first.getOrientation().getTheta();
+        double secondHeading = second.getOrientation().getTheta();
+        Vec2 momentumBefore = totalLinearMomentum(first, second);
+        double angularMomentumBefore = totalAngularMomentum(first, second);
+        double energyBefore = kineticEnergy(first, second);
 
-        assertThrows(IllegalStateException.class, new Executable() {
-            @Override
-            public void execute() {
-                new ConnectionSolver(state.construction, state.physics, state.identities).correctConstraints();
-            }
-        });
+        connections.correctPositionConstraints();
 
-        assertVector(first.getPosition(), firstPosition.x, firstPosition.y, 0);
-        assertVector(second.getPosition(), secondPosition.x, secondPosition.y, 0);
+        assertNotEquals(firstHeading, first.getOrientation().getTheta());
+        assertNotEquals(secondHeading, second.getOrientation().getTheta());
+        assertVector(first.getCenterOfMassVelocity(), firstCenterVelocity.x, firstCenterVelocity.y, 1e-10);
+        assertVector(second.getCenterOfMassVelocity(), secondCenterVelocity.x, secondCenterVelocity.y, 1e-10);
+        assertVector(first.getCenterOfMassAcceleration(), firstCenterAcceleration.x, firstCenterAcceleration.y, 1e-10);
+        assertVector(second.getCenterOfMassAcceleration(), secondCenterAcceleration.x, secondCenterAcceleration.y, 1e-10);
+        assertEquals(firstAngularVelocity, first.getAngularVelocity(), 0);
+        assertEquals(secondAngularVelocity, second.getAngularVelocity(), 0);
+        assertEquals(firstAngularAcceleration, first.getAngularAcceleration(), 0);
+        assertEquals(secondAngularAcceleration, second.getAngularAcceleration(), 0);
+        assertVector(first.getVelocity(), originVelocityForCenterMotion(first, firstCenterVelocity, firstAngularVelocity), 1e-10);
+        assertVector(second.getVelocity(), originVelocityForCenterMotion(second, secondCenterVelocity, secondAngularVelocity), 1e-10);
+        assertVector(first.getAcceleration(), originAccelerationForCenterMotion(first, firstCenterAcceleration, firstAngularVelocity, firstAngularAcceleration), 1e-10);
+        assertVector(second.getAcceleration(), originAccelerationForCenterMotion(second, secondCenterAcceleration, secondAngularVelocity, secondAngularAcceleration), 1e-10);
+        assertVector(totalLinearMomentum(first, second), momentumBefore.x, momentumBefore.y, 1e-10);
+        assertEquals(angularMomentumBefore, totalAngularMomentum(first, second), 1e-10);
+        assertEquals(energyBefore, kineticEnergy(first, second), 1e-10);
+        assertPointCoincidence(state, first, attachment, second, attachment, 1e-8);
+
+        connections.correctVelocityConstraints();
+        assertPointVelocityCoincidence(state, first, attachment, second, attachment, 1e-9);
     }
 
     @Test
@@ -379,17 +417,35 @@ class ConnectionSolverTest {
     }
 
     private static void assertPointCoincidence(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint, double tolerance) {
-        Vec2 firstPosition = ReferenceFrameTransform.transformPosition(first, state.universe, firstPoint, state.identities);
-        Vec2 secondPosition = ReferenceFrameTransform.transformPosition(second, state.universe, secondPoint, state.identities);
-        assertEquals(firstPosition.x, secondPosition.x, tolerance);
-        assertEquals(firstPosition.y, secondPosition.y, tolerance);
+        assertEquals(0, attachmentGap(state, first, firstPoint, second, secondPoint), tolerance);
     }
 
     private static void assertPointVelocityCoincidence(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint, double tolerance) {
-        Vec2 firstVelocity = ReferenceFrameTransform.transformVelocity(first, state.universe, firstPoint, new Vec2(0, 0), state.identities);
-        Vec2 secondVelocity = ReferenceFrameTransform.transformVelocity(second, state.universe, secondPoint, new Vec2(0, 0), state.identities);
+        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(state, first, second);
+        Vec2 firstVelocity = ReferenceFrameTransform.transformVelocity(first, commonFrame, firstPoint, new Vec2(0, 0), state.identities);
+        Vec2 secondVelocity = ReferenceFrameTransform.transformVelocity(second, commonFrame, secondPoint, new Vec2(0, 0), state.identities);
         assertEquals(firstVelocity.x, secondVelocity.x, tolerance);
         assertEquals(firstVelocity.y, secondVelocity.y, tolerance);
+    }
+
+    private static double attachmentGap(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint) {
+        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(state, first, second);
+        Vec2 firstPosition = ReferenceFrameTransform.transformPosition(first, commonFrame, firstPoint, state.identities);
+        Vec2 secondPosition = ReferenceFrameTransform.transformPosition(second, commonFrame, secondPoint, state.identities);
+        return Math.hypot(firstPosition.x - secondPosition.x, firstPosition.y - secondPosition.y);
+    }
+
+    private static ImmutableReferenceFrame nearestCommonAncestor(GameState state, PhysicalComponent first, PhysicalComponent second) {
+        List<ImmutableReferenceFrame> firstPath = ReferenceFrameTransform.pathToRoot(first, state.identities);
+        List<ImmutableReferenceFrame> secondPath = ReferenceFrameTransform.pathToRoot(second, state.identities);
+        for (ImmutableReferenceFrame candidate : firstPath) {
+            for (ImmutableReferenceFrame other : secondPath) {
+                if (candidate.getID().equals(other.getID())) {
+                    return candidate;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Test components must share a reference-frame root");
     }
 
     private static Vec2 totalLinearMomentum(PhysicalComponent first, PhysicalComponent second) {
@@ -408,9 +464,44 @@ class ConnectionSolverTest {
                 + secondPosition.x * second.getMass() * secondVelocity.y - secondPosition.y * second.getMass() * secondVelocity.x + second.getMomentOfInertia() * second.getAngularVelocity();
     }
 
+    private static double kineticEnergy(PhysicalComponent first, PhysicalComponent second) {
+        Vec2 firstVelocity = first.getCenterOfMassVelocity();
+        Vec2 secondVelocity = second.getCenterOfMassVelocity();
+        return 0.5 * first.getMass() * (firstVelocity.x * firstVelocity.x + firstVelocity.y * firstVelocity.y)
+                + 0.5 * first.getMomentOfInertia() * first.getAngularVelocity() * first.getAngularVelocity()
+                + 0.5 * second.getMass() * (secondVelocity.x * secondVelocity.x + secondVelocity.y * secondVelocity.y)
+                + 0.5 * second.getMomentOfInertia() * second.getAngularVelocity() * second.getAngularVelocity();
+    }
+
+    private static void setCenterOfMassVelocity(PhysicalComponent body, Vec2 centerVelocity) {
+        Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
+        double angularVelocity = body.getAngularVelocity();
+        body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
+    }
+
+    private static void setCenterOfMassAcceleration(PhysicalComponent body, Vec2 centerAcceleration) {
+        body.setAcceleration(originAccelerationForCenterMotion(body, centerAcceleration, body.getAngularVelocity(), body.getAngularAcceleration()));
+    }
+
+    private static Vec2 originVelocityForCenterMotion(PhysicalComponent body, Vec2 centerVelocity, double angularVelocity) {
+        Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
+        return new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x);
+    }
+
+    private static Vec2 originAccelerationForCenterMotion(PhysicalComponent body, Vec2 centerAcceleration, double angularVelocity, double angularAcceleration) {
+        Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
+        double angularVelocitySquared = angularVelocity * angularVelocity;
+        return new Vec2(centerAcceleration.x + angularAcceleration * centerOffset.y + angularVelocitySquared * centerOffset.x,
+                centerAcceleration.y - angularAcceleration * centerOffset.x + angularVelocitySquared * centerOffset.y);
+    }
+
     private static void assertVector(Vec2 actual, double x, double y, double tolerance) {
         assertEquals(x, actual.x, tolerance);
         assertEquals(y, actual.y, tolerance);
+    }
+
+    private static void assertVector(Vec2 actual, Vec2 expected, double tolerance) {
+        assertVector(actual, expected.x, expected.y, tolerance);
     }
 
     private static final class TestReferenceFrame implements ReferenceFrame {

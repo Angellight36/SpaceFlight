@@ -6,6 +6,9 @@ import com.angellight.spacegame.math.Vec2;
 
 /** Describes one rigid positional attachment between construction components without constraining relative orientation. */
 public interface Connection extends Identification {
+    /** Maximum accepted attachment-point separation when a connection becomes physically active, in meters. */
+    double ACTIVATION_TOLERANCE_METERS = 1e-8;
+
     ID getFirstComponentID();
 
     ID getSecondComponentID();

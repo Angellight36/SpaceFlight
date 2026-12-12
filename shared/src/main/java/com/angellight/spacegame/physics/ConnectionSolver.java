@@ -22,7 +22,7 @@ import com.angellight.spacegame.math.Vec2;
  * not parent another endpoint; load transfer through physical parent hierarchies is deferred.
  */
 public final class ConnectionSolver {
-    private static final double POSITION_TOLERANCE = 1e-8;
+    private static final double POSITION_TOLERANCE = Connection.ACTIVATION_TOLERANCE_METERS;
     private static final double VELOCITY_TOLERANCE = 1e-9;
     private static final double ACCELERATION_TOLERANCE = 1e-9;
     private static final double RELATIVE_RANK_TOLERANCE = 1e-12;
@@ -67,6 +67,30 @@ public final class ConnectionSolver {
             List<MotionState> originalStates = captureMotion(island.bodies);
             try {
                 correctPositions(island);
+                correctVelocities(island);
+            } catch (RuntimeException exception) {
+                restoreMotion(originalStates);
+                throw exception;
+            }
+        }
+    }
+
+    void correctPositionConstraints() {
+        for (Island island : activeIslands()) {
+            List<MotionState> originalStates = captureMotion(island.bodies);
+            try {
+                correctPositions(island);
+            } catch (RuntimeException exception) {
+                restoreMotion(originalStates);
+                throw exception;
+            }
+        }
+    }
+
+    void correctVelocityConstraints() {
+        for (Island island : activeIslands()) {
+            List<MotionState> originalStates = captureMotion(island.bodies);
+            try {
                 correctVelocities(island);
             } catch (RuntimeException exception) {
                 restoreMotion(originalStates);
@@ -321,6 +345,10 @@ public final class ConnectionSolver {
             }
             PhysicalBody body = correction.body;
             ImmutableReferenceFrame parent = identities.require(body.getParentID(), ImmutableReferenceFrame.class);
+            Vec2 centerVelocity = body.getCenterOfMassVelocity();
+            Vec2 centerAcceleration = body.getCenterOfMassAcceleration();
+            double angularVelocity = body.getAngularVelocity();
+            double angularAcceleration = body.getAngularAcceleration();
             Vec2 centerDeltaParent = ReferenceFrameTransform.transformDirection(island.commonFrame, parent, new Vec2(correction.centerX, correction.centerY), identities);
             Vec2 centerPosition = body.getCenterOfMassPosition();
             centerPosition.x += centerDeltaParent.x;
@@ -330,6 +358,12 @@ public final class ConnectionSolver {
             Vec2 centerOffset = orientation.rotate(body.getCenterOfMass());
             body.setPosition(new Vec2(centerPosition.x - centerOffset.x, centerPosition.y - centerOffset.y));
             body.setOrientation(orientation);
+            double angularVelocitySquared = angularVelocity * angularVelocity;
+            body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
+            body.setAngularVelocity(angularVelocity);
+            body.setAcceleration(new Vec2(centerAcceleration.x + angularAcceleration * centerOffset.y + angularVelocitySquared * centerOffset.x,
+                    centerAcceleration.y - angularAcceleration * centerOffset.x + angularVelocitySquared * centerOffset.y));
+            body.setAngularAcceleration(angularAcceleration);
         }
     }
 

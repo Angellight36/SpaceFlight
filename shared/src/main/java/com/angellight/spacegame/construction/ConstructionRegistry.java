@@ -71,6 +71,7 @@ public final class ConstructionRegistry {
         if (physicalBodies.contains(body)) {
             return false;
         }
+        validateConnectionsActivatedBy(body);
         body.spawn(physicalBodies);
         return true;
     }
@@ -196,12 +197,60 @@ public final class ConstructionRegistry {
 
     private void validateConnectionDefinition(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
         PointConnection.requireEndpoints(firstComponentID, secondComponentID);
-        if (getComponent(firstComponentID) == null || getComponent(secondComponentID) == null) {
+        Component firstComponent = getComponent(firstComponentID);
+        Component secondComponent = getComponent(secondComponentID);
+        if (firstComponent == null || secondComponent == null) {
             throw new IllegalArgumentException("Both connection endpoints must be registered components");
         }
-        PointConnection.copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
-        PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
+        Vec2 firstPoint = PointConnection.copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
+        Vec2 secondPoint = PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
         requirePositiveFinite(maximumForce, "maximumForce");
+        if (firstComponent instanceof PhysicalBody firstBody && secondComponent instanceof PhysicalBody secondBody
+                && physicalBodies.contains(firstBody) && physicalBodies.contains(secondBody)) {
+            requireCoincidentAttachmentPoints(firstBody, firstPoint, secondBody, secondPoint);
+        }
+    }
+
+    private void validateConnectionsActivatedBy(PhysicalBody component) {
+        for (Connection connection : connections) {
+            boolean isFirst = component.getID().equals(connection.getFirstComponentID());
+            boolean isSecond = component.getID().equals(connection.getSecondComponentID());
+            if (!isFirst && !isSecond) {
+                continue;
+            }
+            ID otherComponentID = isFirst ? connection.getSecondComponentID() : connection.getFirstComponentID();
+            Component otherComponent = getComponent(otherComponentID);
+            if (!(otherComponent instanceof PhysicalBody otherBody) || !physicalBodies.contains(otherBody)) {
+                continue;
+            }
+            Vec2 componentPoint = isFirst ? connection.getFirstAttachmentPoint() : connection.getSecondAttachmentPoint();
+            Vec2 otherPoint = isFirst ? connection.getSecondAttachmentPoint() : connection.getFirstAttachmentPoint();
+            requireCoincidentAttachmentPoints(component, componentPoint, otherBody, otherPoint);
+        }
+    }
+
+    private void requireCoincidentAttachmentPoints(PhysicalBody firstBody, Vec2 firstPoint, PhysicalBody secondBody, Vec2 secondPoint) {
+        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(firstBody, secondBody);
+        Vec2 firstPosition = ReferenceFrameTransform.transformPosition(firstBody, commonFrame, firstPoint, identities);
+        Vec2 secondPosition = ReferenceFrameTransform.transformPosition(secondBody, commonFrame, secondPoint, identities);
+        double separation = Math.hypot(firstPosition.x - secondPosition.x, firstPosition.y - secondPosition.y);
+        if (!Double.isFinite(separation) || separation > Connection.ACTIVATION_TOLERANCE_METERS) {
+            throw new IllegalArgumentException("Physically active connection endpoints must coincide within " + Connection.ACTIVATION_TOLERANCE_METERS
+                    + " meters; separation is " + separation + " meters");
+        }
+    }
+
+    private ImmutableReferenceFrame nearestCommonAncestor(ImmutableReferenceFrame first, ImmutableReferenceFrame second) {
+        List<ImmutableReferenceFrame> firstPath = ReferenceFrameTransform.pathToRoot(first, identities);
+        List<ImmutableReferenceFrame> secondPath = ReferenceFrameTransform.pathToRoot(second, identities);
+        for (ImmutableReferenceFrame candidate : firstPath) {
+            for (ImmutableReferenceFrame other : secondPath) {
+                if (candidate.getID().equals(other.getID())) {
+                    return candidate;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Connection endpoints must belong to one reference-frame root");
     }
 
     private void requireNoFrameChildren(Component component) {

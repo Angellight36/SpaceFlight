@@ -27,7 +27,7 @@ class GravitationalMassTest {
         double fy = Constants.GravitationalConstant * 0.672;
         assertVector(first.getAccumulatedForce(), fx, fy, 1e-22);
         assertVector(second.getAccumulatedForce(), -fx, -fy, 1e-22);
-        new PhysicsSolver(world.bodies, world.identities).update(0.5);
+        new PhysicsSolver(world.bodies).update(0.5);
         assertVector(first.getUniverseVelocity(), fx / 4, fy / 4, 1e-22);
         assertVector(second.getUniverseVelocity(), -fx / 10, -fy / 10, 1e-22);
         assertEquals(0, 2 * first.getUniverseVelocity().x + 5 * second.getUniverseVelocity().x, 1e-22);

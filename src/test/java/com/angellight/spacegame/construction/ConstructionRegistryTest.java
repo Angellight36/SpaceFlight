@@ -13,15 +13,12 @@ import org.junit.jupiter.api.function.Executable;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.MassProperties;
-import com.angellight.spacegame.construction.BasicComponent;
-import com.angellight.spacegame.construction.Component;
-import com.angellight.spacegame.construction.Connection;
-import com.angellight.spacegame.construction.PointConnection;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryMassProperties;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.PhysicsSolver;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
@@ -44,12 +41,10 @@ class ConstructionRegistryTest {
     }
 
     @Test
-    void registersComponentsAndPreservesTheirIdentity() {
+    void constructionCreationRegistersTheComponentWithOneStableIdentity() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        BasicComponent component = new BasicComponent(state.identification, state.universe.getID(), new Circle(1), 3, new Vec2(0, 0), 2);
+        BasicComponent component = state.construction.createComponent(new Circle(1), 3, new Vec2(0, 0), 2);
         ID componentID = component.getID();
-
-        state.construction.registerComponent(component);
 
         assertSame(component, state.construction.getComponent(componentID));
         assertSame(component, state.identities.get(componentID));
@@ -139,29 +134,87 @@ class ConstructionRegistryTest {
         assertNull(state.identities.get(upper.getID()));
         assertSame(lower, state.construction.getConnection(lower.getID()));
         assertEquals(1, state.construction.connectionCount());
-        assertThrows(IllegalArgumentException.class, new Executable() {
-            @Override
-            public void execute() {
-                state.construction.registerConnection(upper);
-            }
-        });
     }
 
     @Test
-    void removingComponentRetiresItsIdentityAndRemovesOnlyAttachedConnections() {
+    void physicalComponentsParticipateOnlyAfterExplicitPhysicsRegistration() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        Component removed = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        PhysicalComponent component = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        component.applyForce(new Vec2(2, 0));
+        PhysicsSolver solver = new PhysicsSolver(state.physics);
+
+        solver.update(1);
+        assertEquals(0, component.getPosition().x, 0);
+        assertEquals(2, component.getAccumulatedForce().x, 0);
+        assertFalse(state.physics.contains(component));
+
+        assertTrue(state.construction.registerForPhysics(component));
+        assertFalse(state.construction.registerForPhysics(component));
+        solver.update(1);
+        assertEquals(0.5, component.getPosition().x, 1e-12);
+        assertEquals(1, component.getVelocity().x, 1e-12);
+        assertEquals(0, component.getAccumulatedForce().x, 0);
+
+        assertTrue(state.construction.unregisterFromPhysics(component));
+        assertFalse(state.construction.unregisterFromPhysics(component));
+        component.setPosition(new Vec2(0, 0));
+        component.applyForce(new Vec2(4, 0));
+        solver.update(1);
+        assertEquals(0, component.getPosition().x, 0);
+        assertEquals(4, component.getAccumulatedForce().x, 0);
+        assertSame(component, state.construction.getComponent(component.getID()));
+        assertSame(component, state.identities.get(component.getID()));
+    }
+
+    @Test
+    void registeredPhysicalComponentsRespondIndependentlyToForceAndTorque() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalComponent translating = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        PhysicalComponent rotating = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 2);
+        state.construction.registerForPhysics(translating);
+        state.construction.registerForPhysics(rotating);
+        translating.applyForce(new Vec2(2, 0));
+        rotating.applyTorque(2);
+
+        new PhysicsSolver(state.physics).update(1);
+
+        assertEquals(0.5, translating.getPosition().x, 1e-12);
+        assertEquals(1, translating.getVelocity().x, 1e-12);
+        assertEquals(0, translating.getOrientation().getTheta(), 1e-12);
+        assertEquals(0.5, rotating.getOrientation().getTheta(), 1e-12);
+        assertEquals(1, rotating.getAngularVelocity(), 1e-12);
+        assertEquals(0, rotating.getPosition().x, 1e-12);
+    }
+
+    @Test
+    void removalCleansRegistriesConnectionsAndFrameRelationshipsWithoutRetiredIDHistory() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        PhysicalComponent removed = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        PhysicalComponent child = state.construction.createPhysicalComponent(removed.getID(), new Circle(1), 2, new Vec2(0, 0), 1);
         Component firstRemaining = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
         Component secondRemaining = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        state.construction.registerForPhysics(removed);
+        state.construction.registerForPhysics(child);
         Connection attachedFirst = state.construction.createConnection(removed.getID(), firstRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20, 50);
         Connection attachedSecond = state.construction.createConnection(removed.getID(), secondRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20, 50);
         Connection unrelated = state.construction.createConnection(firstRemaining.getID(), secondRemaining.getID(), new Vec2(1, 0), new Vec2(-1, 0), 20, 50);
 
-        assertTrue(state.construction.removeComponent(removed.getID()));
-        assertFalse(state.construction.removeComponent(removed.getID()));
+        assertThrows(IllegalStateException.class, new Executable() {
+            @Override
+            public void execute() {
+                state.construction.removeComponent(removed.getID());
+            }
+        });
+        assertSame(attachedFirst, state.construction.getConnection(attachedFirst.getID()));
+        child.changeParentID(state.universe.getID(), state.identities);
+        ID removedID = removed.getID();
+        assertTrue(state.construction.removeComponent(removedID));
 
-        assertNull(state.construction.getComponent(removed.getID()));
-        assertNull(state.identities.get(removed.getID()));
+        assertNull(state.construction.getComponent(removedID));
+        assertNull(state.identities.get(removedID));
+        assertFalse(state.physics.contains(removed));
+        assertSame(child, state.construction.getComponent(child.getID()));
+        assertTrue(state.physics.contains(child));
         assertNull(state.construction.getConnection(attachedFirst.getID()));
         assertNull(state.construction.getConnection(attachedSecond.getID()));
         assertNull(state.identities.get(attachedFirst.getID()));
@@ -170,30 +223,11 @@ class ConstructionRegistryTest {
         assertSame(firstRemaining, state.construction.getComponent(firstRemaining.getID()));
         assertSame(secondRemaining, state.construction.getComponent(secondRemaining.getID()));
 
-        Component replacement = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
-        assertTrue(replacement.getID().getValue() > removed.getID().getValue());
-        assertThrows(IllegalArgumentException.class, new Executable() {
-            @Override
-            public void execute() {
-                state.construction.registerComponent((Component) removed);
-            }
-        });
-    }
-
-    @Test
-    void componentCannotBeRemovedWhileItIsAnotherComponentsReferenceFrame() {
-        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        Component parent = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
-        BasicComponent child = new BasicComponent(state.identification, parent.getID(), new Circle(1), 2, new Vec2(0, 0), 1);
-        state.construction.registerComponent(child);
-
-        assertThrows(IllegalStateException.class, new Executable() {
-            @Override
-            public void execute() {
-                state.construction.removeComponent(parent.getID());
-            }
-        });
-        assertSame(parent, state.construction.getComponent(parent.getID()));
+        PhysicalComponent replacement = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
+        assertTrue(replacement.getID().getValue() > removedID.getValue());
+        assertTrue(state.construction.removeComponent(child.getID()));
+        assertFalse(state.physics.contains(child));
+        assertNull(state.identities.get(child.getID()));
     }
 
     private static final class CurvedGeometry implements Geometry {

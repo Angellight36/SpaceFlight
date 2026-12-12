@@ -23,7 +23,7 @@ public final class BasicComponent implements Component {
     private double angularVelocity;
     private double angularAcceleration;
 
-    public BasicComponent(IDGenerator identification, ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    BasicComponent(IDGenerator identification, ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
         Objects.requireNonNull(identification, "identification");
         this.geometry = Objects.requireNonNull(geometry, "geometry");
         requirePositiveFinite(mass, "mass");

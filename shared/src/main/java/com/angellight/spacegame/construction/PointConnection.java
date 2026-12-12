@@ -16,7 +16,7 @@ public final class PointConnection implements Connection {
     private final double maximumForce;
     private final double stiffness;
 
-    public PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
+    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
         Objects.requireNonNull(identification, "identification");
         requireEndpoints(firstComponentID, secondComponentID);
         this.firstAttachmentPoint = copyFinite(firstAttachmentPoint, "firstAttachmentPoint");

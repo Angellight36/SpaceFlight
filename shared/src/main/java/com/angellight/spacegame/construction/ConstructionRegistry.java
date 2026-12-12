@@ -1,10 +1,8 @@
 package com.angellight.spacegame.construction;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
@@ -12,69 +10,85 @@ import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.AbstractPhysicalBody;
 import com.angellight.spacegame.physics.ImmutableReferenceFrame;
+import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
 
-/** Owns component and connection registration without assigning construction or physics behavior. */
+/** Owns construction creation and lifecycle across component, connection, physics and identity registries. */
 public final class ConstructionRegistry {
     private final IDGenerator identification;
     private final IdentityRegistry identities;
     private final ImmutableReferenceFrame rootFrame;
     private final Registry<Component> components = new Registry<>(Component.class);
     private final Registry<Connection> connections = new Registry<>(Connection.class);
-    private final Set<ID> retiredIDs = new HashSet<>();
+    private final Registry<PhysicalBody> physicalBodies;
 
-    public ConstructionRegistry(IDGenerator identification, IdentityRegistry identities, ImmutableReferenceFrame rootFrame) {
+    public ConstructionRegistry(IDGenerator identification, IdentityRegistry identities, ImmutableReferenceFrame rootFrame, Registry<PhysicalBody> physicalBodies) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.rootFrame = Objects.requireNonNull(rootFrame, "rootFrame");
+        this.physicalBodies = Objects.requireNonNull(physicalBodies, "physicalBodies");
         if (identities.get(rootFrame.getID()) != rootFrame) {
             throw new IllegalArgumentException("Construction root frame must be registered in the identity registry");
         }
     }
 
-    /** Creates and registers a component in the simulation root frame. */
+    /** Creates a nonphysical construction component in the simulation root frame. */
     public BasicComponent createComponent(Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
-        BasicComponent component = new BasicComponent(identification, rootFrame.getID(), geometry, mass, centerOfMass, momentOfInertia);
-        registerComponent(component);
-        return component;
+        return createComponent(rootFrame.getID(), geometry, mass, centerOfMass, momentOfInertia);
     }
 
-    /** Validates frame, mass and identity state before using the object's standard spawn path. */
-    public Component registerComponent(Component component) {
+    /** Creates a nonphysical component in the supplied registered reference frame. */
+    public BasicComponent createComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+        validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
+        return registerComponent(new BasicComponent(identification, parentID, geometry, mass, centerOfMass, momentOfInertia));
+    }
+
+    /** Creates a physical-capable component in the simulation root frame without enrolling it in physics. */
+    public PhysicalComponent createPhysicalComponent(Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+        return createPhysicalComponent(rootFrame.getID(), geometry, mass, centerOfMass, momentOfInertia);
+    }
+
+    /** Creates a physical-capable component in the supplied frame; call {@link #registerForPhysics(Component)} to integrate it. */
+    public PhysicalComponent createPhysicalComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+        validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
+        PhysicalComponent component = new PhysicalComponent(identification, geometry, mass, centerOfMass, momentOfInertia);
+        component.setParentIDRaw(parentID);
+        return registerComponent(component);
+    }
+
+    /** Explicitly adds a registered physical component to the integration registry. */
+    public boolean registerForPhysics(Component component) {
         Objects.requireNonNull(component, "component");
-        ID componentID = Objects.requireNonNull(component.getID(), "component.id");
-        if (retiredIDs.contains(componentID)) {
-            throw new IllegalArgumentException("Retired construction ID cannot be reused: " + componentID);
+        if (getComponent(component.getID()) != component) {
+            throw new IllegalArgumentException("Register the component before enabling its physics participation");
         }
-        identification.requireIssued(componentID.getValue());
-        components.requireCompatible(component);
-        identities.requireAvailable(component);
-        validateComponent(component);
-        component.spawn(components);
-        identities.register(component);
-        return component;
+        if (!(component instanceof PhysicalBody body)) {
+            throw new IllegalArgumentException("Only components implementing PhysicalBody can participate in physics");
+        }
+        physicalBodies.requireCompatible(body);
+        if (physicalBodies.contains(body)) {
+            return false;
+        }
+        body.spawn(physicalBodies);
+        return true;
     }
 
-    /** Creates a separate point connection after checking both registered endpoints. */
+    /** Removes only physics participation; construction membership and identity remain active. */
+    public boolean unregisterFromPhysics(Component component) {
+        Objects.requireNonNull(component, "component");
+        if (getComponent(component.getID()) != component || !(component instanceof PhysicalBody body) || !physicalBodies.contains(body)) {
+            return false;
+        }
+        physicalBodies.remove(body);
+        return true;
+    }
+
+    /** Creates one independently identified point attachment between two registered components. */
     public PointConnection createConnection(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
         validateConnectionDefinition(firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce, stiffness);
         PointConnection connection = new PointConnection(identification, firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce, stiffness);
-        registerConnection(connection);
-        return connection;
-    }
-
-    /** Validates endpoint membership and physical properties before registering a connection. */
-    public Connection registerConnection(Connection connection) {
-        Objects.requireNonNull(connection, "connection");
-        ID connectionID = Objects.requireNonNull(connection.getID(), "connection.id");
-        if (retiredIDs.contains(connectionID)) {
-            throw new IllegalArgumentException("Retired construction ID cannot be reused: " + connectionID);
-        }
-        identification.requireIssued(connectionID.getValue());
-        connections.requireCompatible(connection);
-        identities.requireAvailable(connection);
-        validateConnectionDefinition(connection.getFirstComponentID(), connection.getSecondComponentID(), connection.getFirstAttachmentPoint(), connection.getSecondAttachmentPoint(), connection.getMaximumForce(), connection.getStiffness());
         connection.spawn(connections);
         identities.register(connection);
         return connection;
@@ -98,7 +112,7 @@ public final class ConstructionRegistry {
         return connection != null && connections.contains(connection) ? connection : null;
     }
 
-    /** Removes one connection and retires its ID without affecting other connections. */
+    /** Removes one connection without affecting other connections between the same components. */
     public boolean removeConnection(ID id) {
         Connection connection = getConnection(id);
         if (connection == null) {
@@ -106,21 +120,16 @@ public final class ConstructionRegistry {
         }
         connections.remove(connection);
         identities.remove(connection);
-        retiredIDs.add(connection.getID());
         return true;
     }
 
-    /** Removes a component and each attached connection, rejecting removal while it parents another component. */
+    /** Removes attached connections and all registrations after confirming no frame depends on this component. */
     public boolean removeComponent(ID id) {
         Component component = getComponent(id);
         if (component == null) {
             return false;
         }
-        for (Component candidate : components) {
-            if (candidate != component && id.equals(candidate.getParentID())) {
-                throw new IllegalStateException("Reparent child components before removing their reference frame");
-            }
-        }
+        requireNoFrameChildren(component);
         List<Connection> attached = new ArrayList<>();
         for (Connection connection : connections) {
             if (id.equals(connection.getFirstComponentID()) || id.equals(connection.getSecondComponentID())) {
@@ -130,9 +139,11 @@ public final class ConstructionRegistry {
         for (Connection connection : attached) {
             removeConnection(connection.getID());
         }
+        if (component instanceof PhysicalBody body) {
+            physicalBodies.remove(body);
+        }
         components.remove(component);
         identities.remove(component);
-        retiredIDs.add(component.getID());
         return true;
     }
 
@@ -154,12 +165,24 @@ public final class ConstructionRegistry {
         return connections.size();
     }
 
-    private void validateComponent(Component component) {
-        Objects.requireNonNull(component.getGeometry(), "component.geometry");
-        requirePositiveFinite(component.getMass(), "component.mass");
-        requirePositiveFinite(component.getMomentOfInertia(), "component.momentOfInertia");
-        PointConnection.copyFinite(component.getCenterOfMass(), "component.centerOfMass");
-        ID parentID = component.getParentID();
+    private <T extends Component> T registerComponent(T component) {
+        identification.requireIssued(component.getID().getValue());
+        components.requireCompatible(component);
+        identities.requireAvailable(component);
+        validateComponentDefinition(component.getParentID(), component.getGeometry(), component.getMass(), component.getCenterOfMass(), component.getMomentOfInertia());
+        if (component instanceof AbstractPhysicalBody body) {
+            body.bindIdentityRegistry(identities);
+        }
+        component.spawn(components);
+        identities.register(component);
+        return component;
+    }
+
+    private void validateComponentDefinition(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+        Objects.requireNonNull(geometry, "geometry");
+        requirePositiveFinite(mass, "mass");
+        PointConnection.copyFinite(centerOfMass, "centerOfMass");
+        requirePositiveFinite(momentOfInertia, "momentOfInertia");
         if (parentID == null) {
             throw new IllegalArgumentException("Construction components must have a registered reference-frame parent");
         }
@@ -180,6 +203,20 @@ public final class ConstructionRegistry {
         PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
         requirePositiveFinite(maximumForce, "maximumForce");
         requirePositiveFinite(stiffness, "stiffness");
+    }
+
+    private void requireNoFrameChildren(Component component) {
+        ID componentID = component.getID();
+        for (Component candidate : components) {
+            if (candidate != component && componentID.equals(candidate.getParentID())) {
+                throw new IllegalStateException("Reparent child components before removing their reference frame");
+            }
+        }
+        for (PhysicalBody body : physicalBodies) {
+            if (body != component && componentID.equals(body.getParentID())) {
+                throw new IllegalStateException("Reparent child physical bodies before removing their reference frame");
+            }
+        }
     }
 
     private static void requirePositiveFinite(double value, String property) {

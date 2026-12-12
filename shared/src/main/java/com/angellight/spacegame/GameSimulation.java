@@ -15,7 +15,7 @@ public final class GameSimulation {
     public GameSimulation(GameState state) {
         this.state = Objects.requireNonNull(state, "state");
         gravity = new GravitySolver(state.physics, state.identities);
-        physics = new PhysicsSolver(state.physics, state.identities);
+        physics = new PhysicsSolver(state.physics);
     }
 
     public GameState getState() { return state; }

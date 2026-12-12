@@ -34,7 +34,7 @@ public final class GameState implements Identification, Storable<GameState> {
         physics = new Registry<>(PhysicalBody.class);
         Registry<CelestialBody> celestialBodies = new Registry<>(CelestialBody.class);
         universe = new Universe(identification, identities, celestialBodies, physics);
-        construction = new ConstructionRegistry(identification, identities, universe);
+        construction = new ConstructionRegistry(identification, identities, universe, physics);
         identities.register(this);
         simulationSeconds = 0;
     }
@@ -45,7 +45,7 @@ public final class GameState implements Identification, Storable<GameState> {
         this.universe = Objects.requireNonNull(universe, "universe");
         this.environment = Objects.requireNonNull(environment, "environment");
         physics = universe.getPhysicalBodyRegistry();
-        construction = new ConstructionRegistry(identification, identities, universe);
+        construction = new ConstructionRegistry(identification, identities, universe, physics);
         if (!Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
             throw new IllegalArgumentException("Simulation time must be finite and nonnegative");
         }

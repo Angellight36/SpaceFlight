@@ -1,1 +1,2 @@
 rootProject.name = 'SpaceFlight'
+include 'shared', 'client', 'server'

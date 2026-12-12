@@ -56,28 +56,20 @@ Open this directory in VS Code. Install the recommended Java and Gradle extensio
 then wait for Java project import to finish. Gradle declares the source layout and
 attaches the selected engine's sources and Javadocs from `lib/repository`.
 
-Classes are grouped under `com.angellight.spacegame` by responsibility:
+Production code is organized into four Gradle projects:
 
-| Package | Contents |
+| Module | Responsibility |
 | --- | --- |
-| Root | `GameState`, `GameSimulation`, `GameInitializer`, and `Main`: authoritative ownership, physics, and startup |
-| `network` | Client and server loops, packets, TCP and in-process transport, and local save requests |
-| `math` | `Angle2D`, `Vec2`, and `VectorMath` |
-| `physics` | Physical state, integration, collision/gravity solvers, mass contracts, orbital aggregates, and hierarchical translating/rotating reference frames |
-| `world` | Universe hierarchy, celestial bodies, body factories, and world initialization |
-| `ship` | Spacecraft state, player controls, and ship intent |
-| `camera` | Camera state and camera controls |
-| `inspection` | Custom inspection panel, observed/reference selection, and force diagnostics |
-| `navigation` | Snapshot-only navigation measurements and interception estimates |
-| `combat` | Server-authoritative starter projectile requests and physical projectile entities |
-| `snapshot` | Immutable component observations, update stamps, frozen celestial references, and snapshot generation |
-| `orbit` | Pure instantaneous two-body orbital calculations and trajectory classification |
-| `render` | Frame supply, visual components, HUD, grid, adaptive orbit overlay, input handlers, and the renderable registry |
+| `app` (root project) | Desktop composition and launch, including the in-process server and local save UI |
+| `client` | Client loop, camera, inspection, rendering and UI |
+| `server` | Authoritative simulation loop, connection handling and headless runner |
+| `shared` | World state, physics, geometry, math, orbit calculations, packets, transport, serialization and snapshots |
 
-Tests mirror these packages. The entry point remains
-`com.angellight.spacegame.Main`, so existing launch scripts keep the same target.
-Related world and factory classes stay together to preserve package-private
-lifecycle boundaries.
+The module dependency direction is `app -> client, server, shared`, with both
+`client` and `server` depending on `shared`. Math, geometry, physics, networking,
+serialization and snapshots remain packages inside `shared`. The desktop entry
+point is `com.angellight.spacegame.app.Main`; launch scripts use that target.
+See [modularization boundaries and remaining work](docs/MODULARIZATION.md).
 
 `Main` starts an authoritative `ServerLoop` and a desktop `ClientLoop`
 connected in process. The server scheduler runs at 240 updates per second with

@@ -6,44 +6,55 @@ plugins {
 group = 'com.angellight'
 version = '0.1.0-SNAPSHOT'
 
-repositories {
-    exclusiveContent {
-        forRepository { maven { url = layout.projectDirectory.dir('lib/repository') } }
-        filter { includeGroup 'com.angellight' }
-    }
-    mavenCentral()
+subprojects {
+    apply plugin: 'java-library'
 }
+
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = rootProject.layout.projectDirectory.dir('lib/repository') } }
+            filter { includeGroup 'com.angellight' }
+        }
+        mavenCentral()
+    }
+    java {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-parameters', '-implicit:none']
+    }
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    def crashLogFile = layout.buildDirectory.file('diagnostics/hs_err_pid%p.log').get().asFile
+    tasks.withType(Test).configureEach {
+        jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
+        doFirst { crashLogFile.parentFile.mkdirs() }
+    }
+    tasks.withType(JavaExec).configureEach {
+        jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
+        doFirst { crashLogFile.parentFile.mkdirs() }
+    }
+}
+
 dependencies {
+    // TODO [MODULARIZATION]: Add module-info.java after Angellight Engine publishes a valid stable module name.
     implementation "com.angellight:angellight-engine:${engineVersion}"
+    implementation project(':shared')
+    implementation project(':client')
+    implementation project(':server')
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.1.3'
-}
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-tasks.withType(JavaCompile).configureEach {
-    options.release = 17
-    options.encoding = 'UTF-8'
-    options.compilerArgs += ['-parameters', '-implicit:none']
-}
-tasks.withType(AbstractArchiveTask).configureEach {
-    preserveFileTimestamps = false
-    reproducibleFileOrder = true
 }
 tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'java.awt.headless', providers.gradleProperty('headless').getOrElse('true')
     testLogging { events 'failed', 'skipped' }
-}
-def crashLogFile = layout.buildDirectory.file('diagnostics/hs_err_pid%p.log').get().asFile
-tasks.withType(Test).configureEach {
-    jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
-    doFirst { crashLogFile.parentFile.mkdirs() }
-}
-tasks.withType(JavaExec).configureEach {
-    jvmArgs "-XX:ErrorFile=${crashLogFile.absolutePath}"
-    doFirst { crashLogFile.parentFile.mkdirs() }
 }
 eclipse.classpath {
     downloadSources = true
@@ -51,7 +62,7 @@ eclipse.classpath {
     defaultOutputDir = layout.buildDirectory.dir('eclipse').get().asFile
 }
 application {
-    mainClass = 'com.angellight.spacegame.Main'
+    mainClass = 'com.angellight.spacegame.app.Main'
 }
 
 tasks.named('jar') {

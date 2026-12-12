@@ -1,4 +1,4 @@
-package com.angellight.spacegame.client.ui;
+package com.angellight.spacegame.app.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -23,8 +23,9 @@ import com.angellight.spacegame.GameState;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.app.LocalSaves;
 import com.angellight.spacegame.network.HandshakeTestSupport;
-import com.angellight.spacegame.server.LocalSaves;
+import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.TransportOptions;

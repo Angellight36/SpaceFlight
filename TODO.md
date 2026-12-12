@@ -1,5 +1,7 @@
 # SpaceFlight TODOs
 
+- TODO [MODULARIZATION] Add Java module descriptors after Angellight Engine
+  publishes a stable module name; see `docs/MODULARIZATION.md`.
 - TODO [DAMAGE-REWORK] Rework the damage system and review what collision
   results should feed it. Search Java sources for the same marker to find
   the calculation, event, persistence, diagnostic, and regression code.

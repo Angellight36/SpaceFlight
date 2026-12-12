@@ -1,6 +1,9 @@
 # Generated Gradle/distribution/IDE output.
 /.gradle/
 /build/
+/client/build/
+/server/build/
+/shared/build/
 /bin/
 /dist/
 /target/

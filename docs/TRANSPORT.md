@@ -175,7 +175,7 @@ The usual desktop launcher starts an independent Engine scheduler for
 the same serialized gameplay packets and complete snapshots as TCP. The
 client window closes both endpoints and stops the server scheduler.
 
-The Save games panel sends requests through `LocalSaves`, a local queue
+The App module's Save games panel sends requests through `LocalSaves`, a local queue
 accessible only to the in-process server. File reads, serialization and
 state replacement run between simulation advances on the server thread.
 Save listing stays local to the panel. The desktop can continue to draw

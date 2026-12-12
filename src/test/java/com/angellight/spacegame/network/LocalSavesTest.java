@@ -23,7 +23,7 @@ import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.serialization.SaveStorage;
-import com.angellight.spacegame.server.LocalSaves;
+import com.angellight.spacegame.app.LocalSaves;
 import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.world.SimulationEnvironment;
 

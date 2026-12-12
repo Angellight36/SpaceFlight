@@ -1,4 +1,4 @@
-package com.angellight.spacegame.client.ui;
+package com.angellight.spacegame.app.ui;
 
 import java.awt.Graphics2D;
 import java.io.IOException;
@@ -13,7 +13,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import com.angellight.engine.input.MouseButton;
-import com.angellight.spacegame.server.LocalSaves;
+import com.angellight.spacegame.app.LocalSaves;
+import com.angellight.spacegame.client.ui.ActionButton;
+import com.angellight.spacegame.client.ui.Dropdown;
+import com.angellight.spacegame.client.ui.Label;
+import com.angellight.spacegame.client.ui.MousePosition;
+import com.angellight.spacegame.client.ui.Panel;
+import com.angellight.spacegame.client.ui.ScrollableText;
+import com.angellight.spacegame.client.ui.UIRegistry;
 
 /** Screen-space save controls that queue operations on the locally hosted server. */
 public final class SaveLoadPanel extends Panel {

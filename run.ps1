@@ -11,6 +11,6 @@ $null = [IO.Directory]::CreateDirectory($diagnostics)
 $errorFile = Join-Path $diagnostics 'hs_err_pid%p.log'
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' $classPath 'com.angellight.spacegame.Main' @GameArguments
+    & $java.Source "-XX:ErrorFile=$errorFile" '-cp' $classPath 'com.angellight.spacegame.app.Main' @GameArguments
     if ($LASTEXITCODE -ne 0) { throw "Application exited with code $LASTEXITCODE." }
 } finally { Pop-Location }

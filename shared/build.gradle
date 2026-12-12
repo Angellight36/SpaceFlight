@@ -1,0 +1,8 @@
+dependencies {
+    // TODO [MODULARIZATION]: Add module-info.java after Angellight Engine publishes a valid stable module name.
+    api "com.angellight:angellight-engine:${engineVersion}"
+}
+
+tasks.named('jar') {
+    archiveBaseName = 'SpaceFlight-shared'
+}

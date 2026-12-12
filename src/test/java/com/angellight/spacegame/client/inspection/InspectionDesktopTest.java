@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
-import com.angellight.spacegame.Main;
+import com.angellight.spacegame.app.Main;
 
 class InspectionDesktopTest {
     @Test
@@ -61,7 +61,7 @@ class InspectionDesktopTest {
         private boolean hudVisible;
 
         private void open() {
-            Main.main(new String[] {"--environment=empty-space"});
+            Main.main(new String[] {"--environment=single-planet"});
             window = findGameWindow();
             assertNotNull(window, "SpaceFlight did not open its desktop window");
             assertEquals(0, window.getContentPane().getComponentCount(), "Inspection is drawn through the registry");
@@ -94,7 +94,7 @@ class InspectionDesktopTest {
         } finally {
             graphics.dispose();
         }
-        // The empty-space HUD's orange force origin is distinct from the ship at the view center.
+        // The selected celestial body's HUD displays its orange force origin.
         assertEquals(new Color(14, 18, 27).getRGB(), image.getRGB(15, 20));
         assertEquals(new Color(14, 18, 27).getRGB(), image.getRGB(width - 25, 20));
         double scale = Math.min(1, Math.min((width - 24d) / 346, (height - 24d) / 414));

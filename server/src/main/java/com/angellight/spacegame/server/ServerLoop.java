@@ -161,8 +161,17 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return simulation.getState();
     }
 
-    /** Queues a local save or load request for a server tick boundary. */
-    synchronized CompletableFuture<Void> enqueueLocal(SaveStorage storage, String filename, LocalOperation operation) {
+    /** Queues a local save request for a server tick boundary. */
+    public synchronized CompletableFuture<Void> requestLocalSave(SaveStorage storage, String filename, boolean overwrite) {
+        return enqueueLocal(storage, filename, overwrite ? LocalOperation.OVERWRITE : LocalOperation.SAVE);
+    }
+
+    /** Queues a local load request for a server tick boundary. */
+    public synchronized CompletableFuture<Void> requestLocalLoad(SaveStorage storage, String filename) {
+        return enqueueLocal(storage, filename, LocalOperation.LOAD);
+    }
+
+    private CompletableFuture<Void> enqueueLocal(SaveStorage storage, String filename, LocalOperation operation) {
         CompletableFuture<Void> completion = new CompletableFuture<>();
         if (!(transport instanceof InProcessTransport)) {
             completion.completeExceptionally(new IllegalStateException("Save operations require an in-process server"));
@@ -177,7 +186,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     }
 
     /** Rejects new local operations and fails requests that have not reached a tick boundary. */
-    synchronized void closeLocalCommands() {
+    public synchronized void closeLocalSaveRequests() {
         localCommandsClosed = true;
         LocalCommand command;
         while ((command = localCommands.pollFirst()) != null) {

@@ -143,7 +143,7 @@ not access live authoritative physical objects.
 
 ## Resuming and persistence
 
-The desktop Save games panel queues a `LocalSaves` request. The local server
+The App module's desktop Save games panel queues a `LocalSaves` request. The local server
 writes or reads the state between simulation advances, and a successful load
 reassigns the retained local player, clears old commands, and publishes the
 replacement world. The client then rebinds its camera and inspection. See

@@ -1,4 +1,4 @@
-package com.angellight.spacegame.server;
+package com.angellight.spacegame.app;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 import com.angellight.spacegame.client.ClientLoop;
+import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.serialization.SaveStorage;
 
 /** Desktop-only save requests delivered directly to the locally hosted server. */
@@ -47,7 +48,7 @@ public final class LocalSaves implements AutoCloseable {
      * @return future completed when server-side storage finishes, exceptionally if saving fails
      */
     public CompletableFuture<Void> save(String filename, boolean overwrite) {
-        return server.enqueueLocal(storage, filename, overwrite ? ServerLoop.LocalOperation.OVERWRITE : ServerLoop.LocalOperation.SAVE);
+        return server.requestLocalSave(storage, filename, overwrite);
     }
 
     /**
@@ -57,7 +58,7 @@ public final class LocalSaves implements AutoCloseable {
      * @return future completed after the server replaces its state, exceptionally if loading fails
      */
     public CompletableFuture<Void> load(String filename) {
-        CompletableFuture<Void> result = server.enqueueLocal(storage, filename, ServerLoop.LocalOperation.LOAD);
+        CompletableFuture<Void> result = server.requestLocalLoad(storage, filename);
         client.suspendGameplayUntil(result);
         return result;
     }
@@ -65,6 +66,6 @@ public final class LocalSaves implements AutoCloseable {
     /** Rejects new operations and resolves pending requests if the server stops. */
     @Override
     public void close() {
-        server.closeLocalCommands();
+        server.closeLocalSaveRequests();
     }
 }

@@ -112,8 +112,9 @@ even when an entity's body is currently absent from the physics registry. `Membe
 preserves the registry's iteration order for gravity and contact calculations.
 
 Celestial bodies and spacecraft store a `PhysicalBodyID` rather than embedding a
-second body definition. Star systems and spacecraft name the same registry ID;
-celestial bodies name their owning system; players store their own ID, state-local
+second body definition. The universe names its physics registry ID and owns its
+celestial body entries directly; each celestial body names its owning universe.
+Spacecraft name the same registry ID; players store their own ID, state-local
 control key and spacecraft ID. A body definition includes mass, optional collider,
 exact heading coefficients, position, velocity, acceleration, accumulated force,
 moment of inertia, angular velocity/acceleration and accumulated torque. `Collider:null`
@@ -161,7 +162,7 @@ history and diagnostic caches are client/transient data and are not restored.
 Attach a new client after loading if those views are needed. Client-generated
 renderables and customized colors are presentation data and are not preserved.
 Current built-in classes are supported. A custom `PhysicalBody`, `SpaceShip`,
-`CelestialBody`, `StarSystem`, `Universe` or `PhysicsRegistry` subclass may carry
+`CelestialBody`, `Universe` or `PhysicsRegistry` subclass may carry
 additional behavior or state; the built-in codec rejects it rather than silently
 loading it as a base type. Supporting it requires an explicitly designed/registered
 codec and a format path for that type; this implementation does not dynamically

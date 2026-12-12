@@ -36,7 +36,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
 
     private final Kind kind;
     private final double radius;
-    private StarSystem starSystem;
+    private Universe universe;
     /** Authoritative physical component owned by this celestial entity. */
     public final PhysicalBody physicalBody;
     /**
@@ -96,18 +96,18 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         return id;
     }
 
-    /** {@return the owning system, or null until this body is spawned} */
-    public StarSystem getStarSystem() {
-        return starSystem;
+    /** {@return the owning universe, or null until this body is spawned} */
+    public Universe getUniverse() {
+        return universe;
     }
 
-    /** Records ownership for StarSystem.spawn without permitting automatic transfers. */
-    void claimSystem(StarSystem starSystem) {
-        Objects.requireNonNull(starSystem, "starSystem cannot be null");
-        if (this.starSystem != null && this.starSystem != starSystem) {
-            throw new IllegalStateException("Celestial body already belongs to another star system.");
+    /** Records ownership for Universe.spawn without permitting automatic transfers. */
+    void claimUniverse(Universe universe) {
+        Objects.requireNonNull(universe, "universe cannot be null");
+        if (this.universe != null && this.universe != universe) {
+            throw new IllegalStateException("Celestial body already belongs to another universe.");
         }
-        this.starSystem = starSystem;
+        this.universe = universe;
     }
 
     /** {@return the geometric radius in meters} */
@@ -136,7 +136,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         return CODEC;
     }
 
-    /** Stores the entity and refers to its separately defined physical component and owning system. */
+    /** Stores the entity and refers to its separately defined physical component and owning universe. */
     public static final class Codec implements SerializationCodec<CelestialBody> {
         @Override
         public SerializationBuffer serialize(CelestialBody object) {
@@ -147,11 +147,11 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
             data.put("ID", object.id);
             data.put("Kind", object.kind);
             data.put("radius", object.radius);
-            if (object.starSystem == null) {
-                data.putNull("StarSystemID");
+            if (object.universe == null) {
+                data.putNull("UniverseID");
             }
             else {
-                data.put("StarSystemID", object.starSystem.getID());
+                data.put("UniverseID", object.universe.getID());
             }
             data.put("PhysicalBodyID", object.physicalBody.getID());
             return data;
@@ -165,8 +165,8 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
             IDGenerator identification = data.context().requireService(IDGenerator.class);
             CelestialBody body = new CelestialBody(identification, data.get("Kind").asEnum(Kind.class), physical, data.get("radius").asDouble(), identification.requireIssued(id));
             data.context().define(id, body);
-            if (!data.get("StarSystemID").isNull()) {
-                body.claimSystem(data.context().require(data.get("StarSystemID").asLong(), StarSystem.class));
+            if (!data.get("UniverseID").isNull()) {
+                body.claimUniverse(data.context().require(data.get("UniverseID").asLong(), Universe.class));
             }
             return body;
         }

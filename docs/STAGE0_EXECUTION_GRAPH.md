@@ -42,7 +42,6 @@ flowchart TD
         Observer[ObserverHandler.authenticated]
         Advance[GameSimulation.advance]
         Forces[Universe.updateForces]
-        SystemForces[StarSystem.updateForces]
         BodyForces[CelestialBody.updateForces]
         Gravity[GravitySolver.updateForces]
         Integrate[PhysicsRegistry.update]
@@ -56,7 +55,7 @@ flowchart TD
         ServerUpdate --> Route --> Complete --> Auth --> Observer
         Route --> Gameplay[MessageHandler.dispatchObserverRequest]
         Gameplay --> Time[ServerLoop.applyTimeAcceleration]
-        ServerUpdate --> Advance --> Forces --> SystemForces --> BodyForces
+        ServerUpdate --> Advance --> Forces --> BodyForces
         Advance --> Gravity --> Integrate
         ServerUpdate --> Publish --> Create --> Snapshot --> Orbit
         Create --> Serialize --> TransportOut
@@ -103,7 +102,7 @@ Each `GameSimulation.advance` substep prepares celestial forces, adds pairwise g
 ## Source map
 
 - [Main.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\src\main\java\com\angellight\spacegame\app\Main.java), [GameInitializer.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\GameInitializer.java), [GameSimulation.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\GameSimulation.java)
-- [UniverseGenerator.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\world\UniverseGenerator.java), [Universe.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\world\Universe.java), [StarSystem.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\world\StarSystem.java)
+- [UniverseGenerator.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\world\UniverseGenerator.java), [Universe.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\world\Universe.java)
 - [ServerLoop.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\server\src\main\java\com\angellight\spacegame\server\ServerLoop.java), [MessageHandler.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\server\src\main\java\com\angellight\spacegame\server\MessageHandler.java), [ConnectionManager.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\server\src\main\java\com\angellight\spacegame\server\ConnectionManager.java)
 - [GravitySolver.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\physics\GravitySolver.java), [PhysicsRegistry.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\physics\PhysicsRegistry.java), [SnapshotGenerator.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\snapshot\SnapshotGenerator.java)
 - [ClientLoop.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\client\src\main\java\com\angellight\spacegame\client\ClientLoop.java), [SnapshotPresentation.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\client\src\main\java\com\angellight\spacegame\client\render\SnapshotPresentation.java), [Frame.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\client\src\main\java\com\angellight\spacegame\client\render\Frame.java)

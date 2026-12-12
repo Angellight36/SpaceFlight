@@ -8,7 +8,6 @@ import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.serialization.SerializationRegistry;
 import com.angellight.spacegame.world.CelestialBody;
-import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
 
 /** Explicit registration of the known SpaceFlight codecs; no type discovery or executable metadata is used. */
@@ -19,7 +18,6 @@ public final class GameSerialization {
     private static final PhysicalBody.Codec BODY = new PhysicalBody.Codec();
     private static final PhysicsRegistry.Codec PHYSICS = new PhysicsRegistry.Codec();
     private static final CelestialBody.Codec CELESTIAL = new CelestialBody.Codec();
-    private static final StarSystem.Codec SYSTEM = new StarSystem.Codec();
     private static final Universe.Codec UNIVERSE = new Universe.Codec();
     private static final GameState.Codec STATE = new GameState.Codec();
 
@@ -39,7 +37,6 @@ public final class GameSerialization {
         registry.register(PhysicalBody.class, BODY);
         registry.register(PhysicsRegistry.class, PHYSICS);
         registry.register(CelestialBody.class, CELESTIAL);
-        registry.register(StarSystem.class, SYSTEM);
         registry.register(Universe.class, UNIVERSE);
         registry.register(GameState.class, STATE);
         return registry;

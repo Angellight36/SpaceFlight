@@ -15,7 +15,6 @@ import com.angellight.spacegame.snapshot.SnapshotContext;
 import com.angellight.spacegame.snapshot.SnapshotGenerator;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
 
 class IdentificationTest {
     @Test
@@ -44,11 +43,8 @@ class IdentificationTest {
         result.add(state);
         result.add(state.universe);
         result.add(state.physics);
-        for (StarSystem system : state.universe.starSystems) {
-            result.add(system);
-            for (CelestialBody body : system.bodies) {
-                result.add(body);
-            }
+        for (CelestialBody body : state.universe.bodies) {
+            result.add(body);
         }
         for (var body : state.physics.bodies) {
             result.add(body);

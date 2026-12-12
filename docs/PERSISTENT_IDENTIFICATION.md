@@ -14,12 +14,11 @@ the generator directly so they can create objects without depending on GameState
 | Type | Reason for an independent object ID |
 | --- | --- |
 | `GameState` | Authoritative root, clock and player/craft membership for one state instance. |
-| `Universe` | Referenced world container owning star-system membership; adopting it in a state retains its identity. |
-| `StarSystem` | Owns body membership and is referenced back by its celestial bodies. |
-| `CelestialBody` | Celestial entity with classification, geometry, system ownership and a physical component. |
+| `Universe` | Referenced world container owning celestial entities; adopting it in a state retains its identity. |
+| `CelestialBody` | Celestial entity with classification, geometry, universe ownership and a physical component. |
 | `SpaceShip` | Spacecraft entity referenced by player associations and state membership. |
 | `PhysicalBody` | Independently referenced by entities, the physical registry, orbital groupings and reference frames. |
-| `PhysicsRegistry` | Shared registration container referenced by the state, systems and spacecraft; those references must resolve to one registry instance. |
+| `PhysicsRegistry` | Shared registration container referenced by the state, universe and spacecraft; those references must resolve to one registry instance. |
 | `GameState.Player` | Independent logical player association retained by state and the local client adapter. |
 
 An entity and its physical component have **different IDs** because they are
@@ -93,7 +92,7 @@ unexpected domain-object construction visible without counting temporary vectors
 or snapshot allocations.
 
 Each state owns one generator, and the same generator must be supplied when
-constructing its universe, physics registry, systems, bodies and spacecraft.
+constructing its universe, physics registry, bodies and spacecraft.
 A generator cannot be claimed by two GameStates. Its codec stores the `NextID`
 watermark in a nested `Identification` section. Loading creates a fresh generator
 with that watermark and restores IDs without issuing replacements; the same codec

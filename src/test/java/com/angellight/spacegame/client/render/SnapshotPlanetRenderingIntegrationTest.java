@@ -27,7 +27,6 @@ import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
 
 /** Verifies published celestial appearance reaches the gameplay frame's textured-body renderer. */
 class SnapshotPlanetRenderingIntegrationTest {
@@ -103,9 +102,7 @@ class SnapshotPlanetRenderingIntegrationTest {
         List<LimbView> cases = List.of(new LimbView(0, 19.375, 32, 1.1, -0.87, 0.72), new LimbView(1e8, 500000, 32, 0, 0.23, 0.3), new LimbView(1e12, 500000.013, 276, 0.47, 0.23, 0.88), new LimbView(1e12, 6400000.125, 1000, -0.35, 2.6, -1.3));
         for (LimbView view : cases) {
             GameState state = new GameState(SimulationEnvironment.SINGLE_PLANET);
-            StarSystem system = new StarSystem(state.identification, state.physics);
-            state.universe.starSystems.add(system);
-            CelestialBody planet = BodyFactory.forSystem(state.identification, system).planet().radius(view.radius()).position(view.origin(), -view.origin()).spawn();
+            CelestialBody planet = BodyFactory.planet(state.identification).radius(view.radius()).position(view.origin(), -view.origin()).spawn(state.universe);
             planet.physicalBody.setHeading(new Angle2D(view.bodyAngle()));
             SnapshotGenerator generator = new SnapshotGenerator();
             generator.publish(state, new SnapshotContext(1, 0, 1, "single-planet"));
@@ -163,11 +160,9 @@ class SnapshotPlanetRenderingIntegrationTest {
 
     /** Finds the generated planet without depending on system body insertion order. */
     private static CelestialBody firstPlanet(com.angellight.spacegame.GameState state) {
-        for (var system : state.universe.starSystems) {
-            for (CelestialBody body : system.bodies) {
-                if (body.getKind() == CelestialBody.Kind.PLANET) {
-                    return body;
-                }
+        for (CelestialBody body : state.universe.bodies) {
+            if (body.getKind() == CelestialBody.Kind.PLANET) {
+                return body;
             }
         }
         throw new AssertionError("The single-planet scenario must publish a planet");

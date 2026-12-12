@@ -181,22 +181,16 @@ initialization, surface spawn and initial zoom.
 that world and spawns players as connections arrive.
 `UniverseGenerator` reuses the same starter planet preset.
 Single Planet applies no immobilization: the planet integrates forces and
-responds to contact normally. Empty Space has no star systems or celestial
+responds to contact normally. Empty Space has no celestial entities or
 registrations. All modes keep the same gravity solver, contact solver, physics
 substeps, camera, controls and renderer.
 
-The world hierarchy is `Universe` -> `StarSystem` -> `CelestialBody`. Each
-universe owns its `starSystems` registry, and each system exposes live, read-only
-iteration through `bodies`.
-All celestial objects use the same concrete `CelestialBody` class. `StarSystem`
-receives the shared physics registry when constructed. Its `spawn` method adds
-a body to the system and registers its physical component. It does not create or
-register client visuals. It records the body's owning system;
-`body.getStarSystem()` is null before spawning and returns that system afterward.
-Spawning into another system throws before any registration changes. Transfers
-and removal are deferred; use `spawn` rather than directly editing membership.
-Each `CelestialBody` owns its concrete `PhysicalBody`; the hierarchy containers
-delegate force preparation.
+The world hierarchy is `Universe` -> `CelestialBody`. A universe owns its
+celestial entities and exposes live, read-only iteration through `bodies`.
+Spawning a body claims it for that universe and registers its physical component
+with the shared physics registry. Spawning the same body into a different
+universe throws before registration changes. Each `CelestialBody` owns its
+concrete `PhysicalBody`; the universe delegates force preparation to its bodies.
 
 `PhysicalBody` stores the shared translational state as doubles and can own an
 optional `CircleCollider` component:
@@ -226,7 +220,7 @@ and finite; integration divides forces by `getMass()`.
 `GravitySolver` calculates each pair's gravitational force across the existing
 `PhysicsRegistry`, using only the two `getGravitationalMass()` values and adding
 equal and opposite forces. Ships, celestial bodies, and other registered physical
-bodies use the same path, including bodies owned by different star systems.
+bodies use the same path, including celestial bodies owned directly by the universe.
 Each unordered pair is processed once per substep. An interaction is skipped if
 either mass is zero or the positions coincide; other prepared forces remain untouched.
 The integrator and gravity code consume the getters without knowing how the
@@ -276,7 +270,7 @@ interpenetrating until motion separates it. The active path has no persistent re
 sustained contact under gravity can sink or separate between impacts.
 
 The active advancer checks attached colliders across the shared physical registry,
-independently of entity types or star-system ownership. Bare `PhysicalBody` instances have no
+independently of entity types or world ownership. Bare `PhysicalBody` instances have no
 collider and do not collide until one is attached. Celestial bodies receive a circle matching
 their geometric radius unless their supplied
 physical component already has a collider. The prototype ship uses a 1 m by
@@ -342,26 +336,18 @@ CelestialBody movingPlanet = BodyFactory.planet(identification).position(1000, 2
 preset call creates a fresh factory, and each `build` creates a new body that
 retains its own kind and radius, plus an independent physical component holding
 mass, position, and velocity. Position and velocity default to zero. Later factory
-edits do not change earlier bodies. Builds require finite, positive mass and radius and do not register or
-attach bodies to a system.
+edits do not change earlier bodies. Builds require finite, positive mass and
+radius and do not register or attach bodies to a universe.
 
-For construction tied to a system, select the same presets through a bound factory:
+Spawn a built body directly into the universe:
 
 ```java
-StarSystem starSystem = new StarSystem(state.identification, state.physics);
-var bodies = BodyFactory.forSystem(state.identification, starSystem);
-bodies.star().spawn();
-CelestialBody planet = bodies.planet().mass(20).position(1000, 2000).velocity(0, 5).spawn();
-bodies.moon().spawn();
+CelestialBody planet = BodyFactory.planet(state.identification).mass(20).position(1000, 2000).velocity(0, 5).spawn(state.universe);
 ```
 
-`SystemBodyFactory` delegates to the existing presets and returns the same
-`BodyFactory` builder, so defaults and construction have one implementation.
-`build()` always creates an unregistered body, even on a bound builder. `spawn()`
-creates a new body and registers it through the selected system; calling it on
-an unbound builder throws an error. Reusing a builder creates independent bodies.
-Spawning adds the body to the system hierarchy and its physical component to the
-physics registry. World objects do not construct or register client visuals.
+`build()` creates an unregistered body; `spawn(universe)` creates a new body and
+registers it with that universe and its physics registry. Reusing a builder
+creates independent bodies. World objects do not construct or register client visuals.
 
 The client creates visuals when `SnapshotPresentation` applies a world snapshot.
 It keys those visuals by stable entity identity, so camera tracking and celestial
@@ -391,7 +377,7 @@ members. Setting its velocity applies the difference from its current barycentri
 velocity to every member recursively, preserving relative velocities and internal
 orbital motion. Membership is fixed; empty groups and repeated bodies through
 overlapping branches are rejected. These groups are initialization views, separate
-from the simulation's `StarSystem` ownership containers. They create no physical
+from world ownership. They create no physical
 bodies, renderables, registrations, or additional gravitational forces.
 Their gravitational mass is the signed sum of member gravitational masses,
 including nested systems; it is not used as a barycentric weight.
@@ -420,7 +406,7 @@ gravitational masses are rejected before velocities change. It treats an
 aggregate as a point at its inertial barycenter using the aggregate's reported
 masses. Exotic orbital initialization is not implemented.
 
-The three-body starter generator uses this hierarchy with its existing masses,
+The three-body starter generator uses nested orbital aggregates with its existing masses,
 radii, and positions. At runtime, `GravitySolver` calculates pairwise gravity
 between all registered physical bodies. Orbital aggregates are not registered and
 add no extra gravitational interactions. Procedural generation remains deferred.
@@ -556,7 +542,7 @@ thrust are actual world-axis forces on the observed body; they do not include
 fictitious forces for an accelerating frame. Angular state stays universe-aligned.
 The signed collider-surface separation refers to the selected body too. The
 velocity label names that body's kind and persistent world-local ID. The default automatic
-reference scans all star systems using captured positions
+reference scans all registered celestial entities using captured positions
 and collider radii, falling back to geometric radius when a body's collider is
 disabled; it follows the nearest surface rather than the nearest center.
 Relative velocity is `observedVelocity - referenceVelocity` in world axes and excludes
@@ -729,7 +715,7 @@ Each simulation step follows this order:
    subdivision to `GameSimulation`. The local server defaults to 10 substeps;
    this is configurable through the `ServerLoop` constructor.
    Within each physics interval, registered spacecraft reapply explicit intents and
-   `Universe.updateForces` delegates through each star system for force preparation.
+   `Universe.updateForces` delegates to each owned celestial body for force preparation.
 3. `GravitySolver.updateForces` adds pairwise gravity over the shared physics
    registry. The optional final-substep observer reads the prepared external loads.
 4. `RigidCollisionAdvancer.advance` integrates through swept closing impacts,
@@ -879,7 +865,7 @@ Ship and universe code do not accept raw device input, and rendering does not ad
 simulation. No lambdas or anonymous callbacks are used.
 
 Construction, editable body presets, physical state storage, registration, force
-accumulation, hierarchy delegation, translational and rotational integration,
+accumulation, universe force preparation, translational and rotational integration,
 geometry-derived center of mass and inertia, rotation-aware contact response,
 and mounted, PD-allocated thrusters are wired. SpaceFlight publishes
 generic shape and thruster snapshots so clients render the authoritative hull

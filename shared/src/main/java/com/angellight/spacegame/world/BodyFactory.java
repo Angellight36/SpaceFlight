@@ -8,8 +8,8 @@ import com.angellight.spacegame.geometry.Circle;
  * Builds independent celestial bodies from editable presets. Each preset call
  * creates a fresh factory; defaults are placeholder SI values rather than
  * astronomical measurements. Building validates configuration and leaves
- * hierarchy ownership and registration unchanged. A system-bound factory also
- * supports spawn(), which registers a new body with that system.
+ * ownership and registration unchanged. spawn(universe) registers a
+ * new body directly with the supplied universe.
  */
 public final class BodyFactory {
     private final CelestialBody.Kind kind;
@@ -18,24 +18,11 @@ public final class BodyFactory {
     private double radius;
     private Vec2 position = new Vec2(0, 0);
     private Vec2 velocity = new Vec2(0, 0);
-    private StarSystem spawnDestination;
-
     private BodyFactory(IDGenerator identification, CelestialBody.Kind kind, double mass, double radius) {
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         this.kind = kind;
         this.mass = mass;
         this.radius = radius;
-    }
-
-    /**
-     * Selects a system for explicit spawning while reusing the standalone presets and builder.
-     *
-     * @param identification state-owned allocator for persistent IDs
-     * @param starSystem destination system for bodies spawned by the factory
-     * @return preset factory whose completed bodies can be registered with the selected system
-     */
-    public static SystemBodyFactory forSystem(IDGenerator identification, StarSystem starSystem) {
-        return new SystemBodyFactory(identification, starSystem);
     }
 
     /**
@@ -170,24 +157,12 @@ public final class BodyFactory {
     }
 
     /**
-     * Builds and registers a new body; requires a preset obtained through forSystem().
+     * Builds and registers a new body directly with the supplied universe.
      *
-     * @return the newly built body after registering it with the selected system
-     * @throws IllegalStateException if the builder has no destination system
+     * @param universe owner that registers the entity and its physical component
+     * @return the newly built body after registration
      */
-    public CelestialBody spawn() {
-        if (spawnDestination == null) {
-            throw new IllegalStateException("Use BodyFactory.forSystem(identification, starSystem) before calling spawn().");
-        }
-        return spawnDestination.spawn(build());
-    }
-
-    /** Selects the destination for a later spawn() call without registering a body. */
-    BodyFactory setSpawnDestination(StarSystem starSystem) {
-        if (starSystem.getIdentification() != identification) {
-            throw new IllegalArgumentException("Factory and system must share an IDGenerator");
-        }
-        spawnDestination = starSystem;
-        return this;
+    public CelestialBody spawn(Universe universe) {
+        return java.util.Objects.requireNonNull(universe, "universe").spawn(build());
     }
 }

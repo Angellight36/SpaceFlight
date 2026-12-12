@@ -19,7 +19,6 @@ import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.physics.ReferenceFrame;
 import com.angellight.spacegame.world.CelestialBody;
-import com.angellight.spacegame.world.StarSystem;
 
 /** Captures immutable observations of registered celestial bodies for clients and inspection. */
 public final class SnapshotGenerator {
@@ -100,10 +99,8 @@ public final class SnapshotGenerator {
     /** Finds celestial owners without introducing a second entity registry. */
     private static IdentityHashMap<PhysicalBody, CelestialBody> celestialBodies(GameState state) {
         IdentityHashMap<PhysicalBody, CelestialBody> result = new IdentityHashMap<>();
-        for (StarSystem system : state.universe.starSystems) {
-            for (CelestialBody body : system.bodies) {
-                result.put(body.physicalBody, body);
-            }
+        for (CelestialBody body : state.universe.bodies) {
+            result.put(body.physicalBody, body);
         }
         return result;
     }

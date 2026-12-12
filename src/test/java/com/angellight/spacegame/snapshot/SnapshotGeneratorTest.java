@@ -17,13 +17,13 @@ import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.ReferenceFrame;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
+import com.angellight.spacegame.world.Universe;
 
 class SnapshotGeneratorTest {
     @Test
     void celestialSnapshotsFreezePoseForcesAndIdentityAcrossLaterPublications() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        CelestialBody planet = bodyOfKind(state.universe.starSystems.iterator().next(), CelestialBody.Kind.PLANET);
+        CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
         PhysicalBody physical = planet.physicalBody;
         physical.setPosition(110.5, 0);
         physical.setVelocity(3, 4);
@@ -77,7 +77,7 @@ class SnapshotGeneratorTest {
             assertSame(entity, generator.snapshotOf(state.physics.bodies.get(entityIndex++)).orElseThrow());
         }
 
-        CelestialBody planet = bodyOfKind(state.universe.starSystems.iterator().next(), CelestialBody.Kind.PLANET);
+        CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
         EntitySnapshot snapshot = generator.snapshotOf(planet.physicalBody).orElseThrow();
         boolean hasStarReference = false;
         for (OrbitSnapshot orbit : snapshot.orbits()) {
@@ -94,8 +94,7 @@ class SnapshotGeneratorTest {
     @Test
     void inspectionUsesTheCapturedOrbitalReference() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        StarSystem system = state.universe.starSystems.iterator().next();
-        CelestialBody planet = bodyOfKind(system, CelestialBody.Kind.PLANET);
+        CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
         var generator = new SnapshotGenerator();
         generator.publish(state, context(1));
         EntitySnapshot original = generator.snapshotOf(planet.physicalBody).orElseThrow();
@@ -113,8 +112,8 @@ class SnapshotGeneratorTest {
         return new SnapshotContext(update, update * 0.1, 1, SimulationEnvironment.SOLAR_SYSTEM.getArgument());
     }
 
-    private static CelestialBody bodyOfKind(StarSystem system, CelestialBody.Kind kind) {
-        for (CelestialBody body : system.bodies) {
+    private static CelestialBody bodyOfKind(Universe universe, CelestialBody.Kind kind) {
+        for (CelestialBody body : universe.bodies) {
             if (body.getKind() == kind) {
                 return body;
             }

@@ -30,16 +30,14 @@ while simulation time follows server requests.
 
 ## Ownership and registration
 
-`GameState.universe` retains the existing `Universe -> StarSystem -> CelestialBody`
-hierarchy. Celestial bodies are not copied into a second flat entity collection.
-Each system still owns its members and each entity owns its `PhysicalBody`.
+`GameState.universe` directly owns celestial bodies. Each entity owns its
+`PhysicalBody`, and the universe registers that same component with physics.
 `GameState.physics` registers references to those **same components**, together
 with spacecraft components and any explicitly registered bare physical bodies.
 State does not maintain another position, velocity, mass or orientation model.
 
 `state.spacecraft` and `state.players` are live read-only membership views backed
-by Engine registries, following SpaceFlight's existing `StarSystem.bodies`
-convention. `registerSpacecraft(ship)` performs identity-idempotent physical and
+by Engine registries. `registerSpacecraft(ship)` performs identity-idempotent physical and
 entity registration. `addPlayer(id, ship)` also establishes the player association.
 Craft must target the same physical registry; a conflicting registry, player ID,
 or second controlling player for an already assigned craft is rejected before
@@ -54,19 +52,16 @@ For example, an empty custom state can be populated without any startup generati
 
 ```java
 GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-StarSystem system = new StarSystem(state.identification, state.physics);
-state.universe.starSystems.add(system);
-CelestialBody planet = BodyFactory.forSystem(state.identification, system).planet().mass(7e11).radius(100).position(300, 400).spawn();
+CelestialBody planet = BodyFactory.planet(state.identification).mass(7e11).radius(100).position(300, 400).spawn(state.universe);
 SpaceShip ship = new SpaceShip(state.identification, state.physics);
 ship.physicalBody.setPosition(999, 888);
 state.addPlayer(42, ship);
 ```
 
 `new GameState(identification, universe, physics, environment, elapsedSeconds)`
-instead adopts an existing hierarchy, registry and clock without generating or
-repositioning anything. The generator must match the one used by the hierarchy and
-registry, and cannot already belong to another GameState. Existing systems must
-target that registry. The loader rebuilds entities and associations with a fresh
+instead adopts an existing universe, registry and clock without generating or
+repositioning anything. The generator must match the one used by the universe and
+registry, and cannot already belong to another GameState. The loader rebuilds entities and associations with a fresh
 generator, preserving shared references and registration order, which affects pair
 summation/contact ordering.
 Direct mutation of the low-level universe/physical registries remains possible,
@@ -165,7 +160,7 @@ samples and diagnostic caches are transient. Snapshot identity comes from the
 persistent entity ID (or a bare body's ID). A newly attached client gets its
 first prepared-force sample after physics advances.
 
-`CelestialBody`, `StarSystem`, and `UniverseGenerator` contain no rendering
+`CelestialBody` and `UniverseGenerator` contain no rendering
 adapters or client-registry dependencies. `SnapshotPresentation` translates
 snapshot components into local renderables after a client receives a publication.
 The headless runner advances the same `GameSimulation` without creating client

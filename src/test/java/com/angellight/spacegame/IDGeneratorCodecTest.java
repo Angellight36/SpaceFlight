@@ -34,8 +34,8 @@ class IDGeneratorCodecTest {
         assertEquals(watermark, restored.nextID());
         assertEquals(watermark, original.identification.getCurrentCount());
 
-        Universe universe = new Universe(restored);
         PhysicsRegistry physics = new PhysicsRegistry(restored);
+        Universe universe = new Universe(restored, physics);
         GameState adopted = new GameState(restored, universe, physics, SimulationEnvironment.EMPTY_SPACE, 0);
         assertSame(restored, adopted.identification);
         assertEquals(watermark, original.identification.getCurrentCount());

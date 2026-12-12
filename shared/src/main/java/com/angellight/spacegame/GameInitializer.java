@@ -11,7 +11,7 @@ public final class GameInitializer {
 
     /** Creates a world using the supplied identity allocator and physical registry. */
     public static GameState createWorld(IDGenerator identification, PhysicsRegistry physics, SimulationEnvironment environment) {
-        return populateWorld(new GameState(identification, new Universe(identification), physics, environment, 0));
+        return populateWorld(new GameState(identification, new Universe(identification, physics), physics, environment, 0));
     }
 
     /** Creates a new celestial world without a controlled entity. */
@@ -20,7 +20,7 @@ public final class GameInitializer {
     }
 
     private static GameState populateWorld(GameState state) {
-        UniverseGenerator.generate(state.identification, state.universe, state.physics, state.getEnvironment());
+        UniverseGenerator.generate(state.identification, state.universe, state.getEnvironment());
         return state;
     }
 }

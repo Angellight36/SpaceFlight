@@ -6,7 +6,6 @@ import com.angellight.spacegame.math.VectorMath;
 import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalBody;
 import com.angellight.spacegame.physics.OrbitalSystem;
-import com.angellight.spacegame.physics.PhysicsRegistry;
 
 /**
  * Populates new-game contents before simulation begins; adopting existing state
@@ -19,52 +18,47 @@ public class UniverseGenerator {
         public static final double STARTER_PLANET_RADIUS = 5e5;
 
         /**
-         * Populates the selected startup hierarchy and registers its physical bodies.
+         * Populates the selected startup universe and registers its physical bodies.
          *
          * @param identification state-owned allocator for persistent IDs
-         * @param universe existing universe to populate with the startup hierarchy
-         * @param physicsRegistry authoritative registry in which celestial bodies are registered
+         * @param universe existing universe to populate with startup celestial bodies
          * @param environment startup contents to generate
-         * @throws IllegalArgumentException if the universe and physical registry do not share the supplied
-         *     allocator
+         * @throws IllegalArgumentException if the universe does not share the supplied allocator
          */
-        public static void generate(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, SimulationEnvironment environment) {
+        public static void generate(IDGenerator identification, Universe universe, SimulationEnvironment environment) {
                 java.util.Objects.requireNonNull(environment, "environment");
-                if (universe.getIdentification() != identification || physicsRegistry.getIdentification() != identification) {
-                    throw new IllegalArgumentException("Universe and physics registry must share the supplied IDGenerator");
+                if (universe.getIdentification() != identification) {
+                    throw new IllegalArgumentException("Universe must share the supplied IDGenerator");
                 }
                 if (environment == SimulationEnvironment.EMPTY_SPACE || environment == SimulationEnvironment.COMBAT_TEST) {
                         return;
                 }
-                // TODO Replace the starter system with complete universe generation.
-                StarSystem starSystem = new StarSystem(identification, physicsRegistry);
-                universe.starSystems.add(starSystem);
-                SystemBodyFactory bodies = BodyFactory.forSystem(identification, starSystem);
+                // TODO Replace the starter bodies with complete universe generation.
                 if (environment == SimulationEnvironment.SINGLE_PLANET) {
-                        spawnStarterPlanet(bodies, 0);
+                        spawnStarterPlanet(identification, universe, 0);
                         return;
                 }
-                CelestialBody star = bodies.star().mass(1e24).radius(1e7).spawn();
-                CelestialBody planet = spawnStarterPlanet(bodies, 1e8);
-                CelestialBody moon = bodies.moon().mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn();
+                CelestialBody star = BodyFactory.star(identification).mass(1e24).radius(1e7).spawn(universe);
+                CelestialBody planet = spawnStarterPlanet(identification, universe, 1e8);
+                CelestialBody moon = BodyFactory.moon(identification).mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn(universe);
                 configureRotation(star);
                 configureRotation(moon);
                 initOrbit(planet.physicalBody, moon.physicalBody);
                 OrbitalSystem planetMoonSystem = new OrbitalSystem(planet.physicalBody, moon.physicalBody);
                 initOrbit(star.physicalBody, planetMoonSystem);
-                OrbitalSystem wholeSystem = new OrbitalSystem(star.physicalBody, planetMoonSystem);
-                wholeSystem.setVelocity(new Vec2(0, 0));
+                OrbitalSystem wholeOrbit = new OrbitalSystem(star.physicalBody, planetMoonSystem);
+                wholeOrbit.setVelocity(new Vec2(0, 0));
                 planet.physicalBody.setReferenceFrame(star.physicalBody.getCoordinateFrame());
                 moon.physicalBody.setReferenceFrame(planet.physicalBody.getCoordinateFrame());
         }
 
-        private static CelestialBody spawnStarterPlanet(SystemBodyFactory bodies, double x) {
-                CelestialBody planet = bodies.planet().mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn();
+        private static CelestialBody spawnStarterPlanet(IDGenerator identification, Universe universe, double x) {
+                CelestialBody planet = BodyFactory.planet(identification).mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn(universe);
                 configureRotation(planet);
                 return planet;
         }
 
-        /** Preserves the starter system's disk inertia and one-day planet/moon spin. */
+        /** Preserves the starter body's disk inertia and one-day rotation period. */
         private static void configureRotation(CelestialBody body) {
                 double radius = body.getRadius();
                 body.physicalBody.setMomentOfInertia(0.5 * body.physicalBody.getMass() * radius * radius);

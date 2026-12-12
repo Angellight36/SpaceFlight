@@ -19,35 +19,34 @@ import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
 
-/** Checks hierarchical orbit setup, drift removal, and unchanged registration and geometry. */
+/** Checks direct universe ownership, orbital setup, drift removal, and physics registration. */
 class UniverseGeneratorTest {
     private static final IDGenerator TEST_IDS = new IDGenerator();
 
     @Test
-    void starterSystemUsesNestedBarycentersWithoutAddingSimulationObjectsOrDrift() {
-        Universe universe = new Universe(TEST_IDS);
+    void starterBodiesUseNestedBarycentersWithoutAddingSimulationObjectsOrDrift() {
         PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        UniverseGenerator.generate(TEST_IDS, universe, physics, SimulationEnvironment.SOLAR_SYSTEM);
-        assertEquals(1, universe.starSystems.size());
-        StarSystem system = universe.starSystems.get(0);
-        CelestialBody star = find(system, CelestialBody.Kind.STAR);
-        CelestialBody planet = find(system, CelestialBody.Kind.PLANET);
-        CelestialBody moon = find(system, CelestialBody.Kind.MOON);
+        Universe universe = new Universe(TEST_IDS, physics);
+        UniverseGenerator.generate(TEST_IDS, universe, SimulationEnvironment.SOLAR_SYSTEM);
+        assertEquals(3, physics.bodies.size());
+        CelestialBody star = find(universe, CelestialBody.Kind.STAR);
+        CelestialBody planet = find(universe, CelestialBody.Kind.PLANET);
+        CelestialBody moon = find(universe, CelestialBody.Kind.MOON);
         assertBody(star, 1e24, 1e7, 0);
         assertBody(planet, 1e21, 5e5, 1e8);
         assertBody(moon, 1e17, 1.5e5, 1.02e8);
-        assertIterableEquals(List.of(star, planet, moon), system.bodies);
+        assertIterableEquals(List.of(star, planet, moon), universe.bodies);
         assertIterableEquals(List.of(star.physicalBody, planet.physicalBody, moon.physicalBody), physics.bodies);
-        assertSame(system, planet.getStarSystem());
+        assertSame(universe, planet.getUniverse());
 
         OrbitalSystem planetMoon = new OrbitalSystem(planet.physicalBody, moon.physicalBody);
-        OrbitalSystem wholeSystem = new OrbitalSystem(star.physicalBody, planetMoon);
+        OrbitalSystem wholeOrbit = new OrbitalSystem(star.physicalBody, planetMoon);
         double innerSpeed = Math.sqrt(Constants.GravitationalConstant * (1e21 + 1e17) / 2e6);
         double barycenterX = 1e8 + 2e6 * (1e17 / (1e21 + 1e17));
         double outerSpeed = Math.sqrt(Constants.GravitationalConstant * (1e24 + 1e21 + 1e17) / barycenterX);
         assertVector(VectorMath.subtract(moon.physicalBody.getVelocity(), planet.physicalBody.getVelocity()), 0, innerSpeed);
         assertVector(VectorMath.subtract(planetMoon.getVelocity(), star.physicalBody.getVelocity()), 0, outerSpeed);
-        assertVector(wholeSystem.getVelocity(), 0, 0);
+        assertVector(wholeOrbit.getVelocity(), 0, 0);
         assertTrue(star.physicalBody.getVelocity().y < 0, "The star must share the final barycentric velocity correction");
         assertVector(star.physicalBody.getAccumulatedForce(), 0, 0);
         assertVector(planet.physicalBody.getAccumulatedForce(), 0, 0);
@@ -63,17 +62,17 @@ class UniverseGeneratorTest {
         UniverseGenerator.initOrbit(planet, moon);
         OrbitalSystem planetMoon = new OrbitalSystem(planet, moon);
         UniverseGenerator.initOrbit(star, planetMoon);
-        OrbitalSystem starSystem = new OrbitalSystem(star, planetMoon);
+        OrbitalSystem starAndPlanets = new OrbitalSystem(star, planetMoon);
         Vec2 innerRelative = VectorMath.subtract(moon.getVelocity(), planet.getVelocity());
         Vec2 outerRelative = VectorMath.subtract(planetMoon.getVelocity(), star.getVelocity());
 
-        UniverseGenerator.initOrbit(center, starSystem);
-        double distance = VectorMath.distance(center.getPosition(), starSystem.getPosition());
-        double speed = Math.sqrt(Constants.GravitationalConstant * (center.getMass() + starSystem.getMass()) / distance);
-        assertVector(VectorMath.subtract(starSystem.getVelocity(), center.getVelocity()), 0, speed);
+        UniverseGenerator.initOrbit(center, starAndPlanets);
+        double distance = VectorMath.distance(center.getPosition(), starAndPlanets.getPosition());
+        double speed = Math.sqrt(Constants.GravitationalConstant * (center.getMass() + starAndPlanets.getMass()) / distance);
+        assertVector(VectorMath.subtract(starAndPlanets.getVelocity(), center.getVelocity()), 0, speed);
         assertVector(center.getVelocity(), 10, 20);
-        new OrbitalSystem(center, starSystem).setVelocity(new Vec2(0, 0));
-        assertVector(new OrbitalSystem(center, starSystem).getVelocity(), 0, 0);
+        new OrbitalSystem(center, starAndPlanets).setVelocity(new Vec2(0, 0));
+        assertVector(new OrbitalSystem(center, starAndPlanets).getVelocity(), 0, 0);
         assertVector(VectorMath.subtract(moon.getVelocity(), planet.getVelocity()), innerRelative.x, innerRelative.y);
         assertVector(VectorMath.subtract(planetMoon.getVelocity(), star.getVelocity()), outerRelative.x, outerRelative.y);
     }
@@ -94,8 +93,8 @@ class UniverseGeneratorTest {
         assertVector(parent.getVelocity(), 0, 0);
     }
 
-    private static CelestialBody find(StarSystem system, CelestialBody.Kind kind) {
-        for (CelestialBody body : system.bodies) {
+    private static CelestialBody find(Universe universe, CelestialBody.Kind kind) {
+        for (CelestialBody body : universe.bodies) {
             if (body.getKind() == kind) {
                 return body;
             }

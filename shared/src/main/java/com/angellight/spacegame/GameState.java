@@ -14,7 +14,6 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
 import com.angellight.spacegame.world.Universe;
 
 /**
@@ -28,7 +27,7 @@ public final class GameState implements Identification, Storable<GameState> {
     /** Owns the persistent ID sequence for this state and its objects. */
     public final IDGenerator identification;
     private final long id;
-    /** Authoritative celestial and orbital hierarchy owned by this state. */
+    /** Authoritative celestial world owned by this state. */
     public final Universe universe;
     /** Registry of bodies that currently participate in authoritative physics. */
     public final PhysicsRegistry physics;
@@ -44,17 +43,17 @@ public final class GameState implements Identification, Storable<GameState> {
         identification = new IDGenerator();
         identification.claim();
         id = identification.nextID();
-        universe = new Universe(identification);
         physics = new PhysicsRegistry(identification);
+        universe = new Universe(identification, physics);
         this.environment = Objects.requireNonNull(environment, "environment");
         simulationSeconds = 0;
     }
 
     /**
-     * Adopts existing hierarchy, registry and clock; future loading can rebuild these same references without generation.
+     * Adopts an existing universe, registry and clock without generating contents.
      *
      * @param identification state-owned allocator for persistent IDs
-     * @param universe existing celestial hierarchy with the same state allocator
+     * @param universe existing celestial world with the same state allocator
      * @param physics shared body registry owned by the same ID allocator as the universe
      * @param environment scenario preset used to populate and identify the simulation world
      * @param simulationSeconds elapsed authoritative simulation time in seconds at adoption
@@ -69,8 +68,8 @@ public final class GameState implements Identification, Storable<GameState> {
         this.universe = Objects.requireNonNull(universe, "universe");
         this.physics = Objects.requireNonNull(physics, "physics");
         this.environment = Objects.requireNonNull(environment, "environment");
-        if (universe.getIdentification() != identification || physics.getIdentification() != identification) {
-            throw new IllegalArgumentException("State, universe and physics registry must share an IDGenerator");
+        if (universe.getIdentification() != identification || physics.getIdentification() != identification || universe.getPhysicsRegistry() != physics) {
+            throw new IllegalArgumentException("The universe must use the state's physics registry and all objects must share its IDGenerator");
         }
         if (!Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
             throw new IllegalArgumentException("Simulation time must be finite and nonnegative");
@@ -80,9 +79,20 @@ public final class GameState implements Identification, Storable<GameState> {
                 throw new IllegalArgumentException("Physical bodies must use the state's IDGenerator");
             }
         }
-        for (StarSystem system : universe.starSystems) {
-            if (system.getPhysicsRegistry() != physics || system.getIdentification() != identification) {
-                throw new IllegalArgumentException("Star systems must use the state's physical registry");
+        IdentityHashMap<PhysicalBody, Boolean> registeredBodies = new IdentityHashMap<>();
+        for (PhysicalBody body : physics.bodies) {
+            registeredBodies.put(body, Boolean.TRUE);
+        }
+        IdentityHashMap<PhysicalBody, Boolean> entityBodies = new IdentityHashMap<>();
+        for (CelestialBody body : universe.bodies) {
+            if (body.getIdentification() != identification || body.getUniverse() != universe) {
+                throw new IllegalArgumentException("Celestial entities must belong directly to this state universe");
+            }
+            if (!registeredBodies.containsKey(body.physicalBody)) {
+                throw new IllegalArgumentException("Celestial entities must be registered with the state's physical registry");
+            }
+            if (entityBodies.put(body.physicalBody, Boolean.TRUE) != null) {
+                throw new IllegalArgumentException("Physical bodies cannot have multiple celestial owners");
             }
         }
         if (restoredID != null) {
@@ -131,23 +141,22 @@ public final class GameState implements Identification, Storable<GameState> {
             List<PhysicalBody> bodies = new ArrayList<>();
             IdentityHashMap<PhysicalBody, Boolean> seen = new IdentityHashMap<>();
             for (PhysicalBody body : state.physics.bodies) addBody(body, bodies, seen);
+            IdentityHashMap<PhysicalBody, Boolean> registeredBodies = new IdentityHashMap<>();
+            for (PhysicalBody body : state.physics.bodies) {
+                registeredBodies.put(body, Boolean.TRUE);
+            }
             IdentityHashMap<PhysicalBody, Boolean> owners = new IdentityHashMap<>();
-            for (StarSystem system : state.universe.starSystems) {
-                if (system.getClass() != StarSystem.class) {
-                    throw new IllegalArgumentException("Unsupported StarSystem subtype in a GameState: " + system.getClass().getName());
+            for (CelestialBody body : state.universe.bodies) {
+                if (body.getClass() != CelestialBody.class) {
+                    throw new IllegalArgumentException("Unsupported CelestialBody subtype in a GameState: " + body.getClass().getName());
                 }
-                if (system.getPhysicsRegistry() != state.physics) {
-                    throw new IllegalStateException("Star system references a different physical registry");
+                if (body.getUniverse() != state.universe || !registeredBodies.containsKey(body.physicalBody)) {
+                    throw new IllegalStateException("Celestial body is detached from the state universe or physics registry");
                 }
-                for (CelestialBody body : system.bodies) {
-                    if (body.getClass() != CelestialBody.class) {
-                        throw new IllegalArgumentException("Unsupported CelestialBody subtype in a GameState: " + body.getClass().getName());
-                    }
-                    if (owners.put(body.physicalBody, Boolean.TRUE) != null) {
-                        throw new IllegalStateException("Physical body has multiple entity owners");
-                    }
-                    addBody(body.physicalBody, bodies, seen);
+                if (owners.put(body.physicalBody, Boolean.TRUE) != null) {
+                    throw new IllegalStateException("Physical body has multiple entity owners");
                 }
+                addBody(body.physicalBody, bodies, seen);
             }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", state.id);

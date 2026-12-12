@@ -20,15 +20,14 @@ import com.angellight.spacegame.snapshot.SnapshotGenerator;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
+import com.angellight.spacegame.world.Universe;
 
 class InspectionPanelTest {
     @Test
     void inspectionTracksCelestialPublicationAndDrawsWithoutSimulationOwnership() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        StarSystem system = state.universe.starSystems.iterator().next();
-        CelestialBody star = bodyOfKind(system, CelestialBody.Kind.STAR);
-        CelestialBody planet = bodyOfKind(system, CelestialBody.Kind.PLANET);
+        CelestialBody star = bodyOfKind(state.universe, CelestialBody.Kind.STAR);
+        CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
         SnapshotGenerator generator = new SnapshotGenerator();
         generator.publish(state, context(1));
         SnapshotSource source = new SnapshotSource(generator.snapshots());
@@ -46,7 +45,7 @@ class InspectionPanelTest {
         inspection.relativeToUniverse();
         assertTrue(inspection.get().component(InspectionSnapshot.class).orElseThrow().reference().isEmpty());
 
-        CelestialBody asteroid = BodyFactory.forSystem(system.getIdentification(), system).asteroid().mass(1e10).radius(5).position(1e8, 0).spawn();
+        CelestialBody asteroid = BodyFactory.asteroid(state.identification).mass(1e10).radius(5).position(1e8, 0).spawn(state.universe);
         generator.publish(state, context(2));
         source.replace(generator.snapshots());
         inspection.refresh();
@@ -70,8 +69,8 @@ class InspectionPanelTest {
         return new SnapshotContext(update, update * 0.1, 1, SimulationEnvironment.SOLAR_SYSTEM.getArgument());
     }
 
-    private static CelestialBody bodyOfKind(StarSystem system, CelestialBody.Kind kind) {
-        for (CelestialBody body : system.bodies) {
+    private static CelestialBody bodyOfKind(Universe universe, CelestialBody.Kind kind) {
+        for (CelestialBody body : universe.bodies) {
             if (body.getKind() == kind) {
                 return body;
             }

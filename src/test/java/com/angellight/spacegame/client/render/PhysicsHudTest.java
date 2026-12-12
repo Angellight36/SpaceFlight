@@ -21,14 +21,9 @@ class PhysicsHudTest {
     void drawsCelestialObservationWithoutAdvancingTheAuthoritativeWorld() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         CelestialBody planet = null;
-        for (var system : state.universe.starSystems) {
-            for (CelestialBody body : system.bodies) {
-                if (body.getKind() == CelestialBody.Kind.PLANET) {
-                    planet = body;
-                    break;
-                }
-            }
-            if (planet != null) {
+        for (CelestialBody body : state.universe.bodies) {
+            if (body.getKind() == CelestialBody.Kind.PLANET) {
+                planet = body;
                 break;
             }
         }

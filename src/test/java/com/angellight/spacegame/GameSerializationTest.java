@@ -12,7 +12,6 @@ import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.StarSystem;
 
 class GameSerializationTest {
     @Test
@@ -26,8 +25,8 @@ class GameSerializationTest {
         assertEquals(original.getEnvironment(), restored.getEnvironment());
         assertEquals(original.getSimulationSeconds(), restored.getSimulationSeconds());
         assertEquals(original.physics.bodies.size(), restored.physics.bodies.size());
-        assertEquals(original.universe.starSystems.size(), restored.universe.starSystems.size());
-        assertSame(restored.physics, restored.universe.starSystems.iterator().next().getPhysicsRegistry());
+        assertEquals(count(original.universe.bodies), count(restored.universe.bodies));
+        assertSame(restored.physics, restored.universe.getPhysicsRegistry());
         assertBodiesEqual(original, restored);
 
         new GameSimulation(original).advance(0.125, 4);
@@ -44,11 +43,9 @@ class GameSerializationTest {
             registered.put(body, Boolean.TRUE);
         }
         int count = 0;
-        for (StarSystem system : restored.universe.starSystems) {
-            for (CelestialBody body : system.bodies) {
-                assertTrue(registered.containsKey(body.physicalBody));
-                count++;
-            }
+        for (CelestialBody body : restored.universe.bodies) {
+            assertTrue(registered.containsKey(body.physicalBody));
+            count++;
         }
         assertEquals(restored.physics.bodies.size(), count);
     }
@@ -66,6 +63,14 @@ class GameSerializationTest {
             assertEquals(first.getUniverseVelocity().y, second.getUniverseVelocity().y, 1e-12);
             assertEquals(first.getAngularVelocity(), second.getAngularVelocity(), 1e-12);
         }
+    }
+
+    private static int count(Iterable<?> values) {
+        int count = 0;
+        for (Object value : values) {
+            count++;
+        }
+        return count;
     }
 
     private static String serialize(GameState state) {

@@ -1,355 +1,230 @@
 package com.angellight.spacegame.physics;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
-/** Static transformations between identified frames, including rotating-frame motion terms. */
+/** Resolves spatial and kinematic transforms between registered reference frames. */
 public final class ReferenceFrameTransform {
     private ReferenceFrameTransform() { }
 
-    /** Transforms a frame-local point into target-frame coordinates. */
-    public static Vec2 transformPosition(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, IdentityRegistry identities) {
-        Transform relative = relativeTransform(source, target, identities);
-        return relative.transformPosition(position.x, position.y);
-    }
-
-    /** Rotates a direction between frames without applying translation. */
-    public static Vec2 transformDirection(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 direction, IdentityRegistry identities) {
-        Transform relative = relativeTransform(source, target, identities);
-        return relative.rotation().rotate(direction);
-    }
-
-    /** Transforms an orientation between parent axes without converting through mutable world state. */
-    public static Angle2D transformOrientation(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Angle2D orientation, IdentityRegistry identities) {
-        Transform relative = relativeTransform(source, target, identities);
-        Angle2D result = new Angle2D(relative.rotation().getCos(), relative.rotation().getSin());
-        result.addHeading(orientation);
+    /** Resolves a new spatial transform from source coordinates into target coordinates. */
+    public static SpatialTransform resolveSpatial(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities) {
+        SpatialTransform result = new SpatialTransform();
+        resolveSpatial(source, target, identities, result);
         return result;
     }
 
-    /** Transforms point velocity, including translation and rotation of both frames. */
-    public static Vec2 transformVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, IdentityRegistry identities) {
-        Transform relative = relativeTransform(source, target, identities);
-        double rotatedPositionX = relative.rotation().rotateX(position.x, position.y);
-        double rotatedPositionY = relative.rotation().rotateY(position.x, position.y);
-        double rotatedVelocityX = relative.rotation().rotateX(velocity.x, velocity.y);
-        double rotatedVelocityY = relative.rotation().rotateY(velocity.x, velocity.y);
-        return new Vec2(relative.vx() + rotatedVelocityX - relative.angularVelocity() * rotatedPositionY,
-                relative.vy() + rotatedVelocityY + relative.angularVelocity() * rotatedPositionX);
+    /** Recalculates the caller's spatial transform using only position and orientation. */
+    public static void resolveSpatial(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities, SpatialTransform output) {
+        resolve(source, target, identities, output);
     }
 
-    /** Transforms point acceleration including Coriolis, angular acceleration, and centripetal terms. */
-    public static Vec2 transformAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, Vec2 acceleration, IdentityRegistry identities) {
-        Transform relative = relativeTransform(source, target, identities);
-        double rotatedPositionX = relative.rotation().rotateX(position.x, position.y);
-        double rotatedPositionY = relative.rotation().rotateY(position.x, position.y);
-        double rotatedVelocityX = relative.rotation().rotateX(velocity.x, velocity.y);
-        double rotatedVelocityY = relative.rotation().rotateY(velocity.x, velocity.y);
-        double rotatedAccelerationX = relative.rotation().rotateX(acceleration.x, acceleration.y);
-        double rotatedAccelerationY = relative.rotation().rotateY(acceleration.x, acceleration.y);
-        double angularVelocity = relative.angularVelocity();
-        double centripetal = angularVelocity * angularVelocity;
-        return new Vec2(relative.ax() + rotatedAccelerationX - 2 * angularVelocity * rotatedVelocityY - relative.angularAcceleration() * rotatedPositionY - centripetal * rotatedPositionX,
-                relative.ay() + rotatedAccelerationY + 2 * angularVelocity * rotatedVelocityX + relative.angularAcceleration() * rotatedPositionX - centripetal * rotatedPositionY);
+    /** Resolves a new transform of position, orientation and motion into target coordinates. */
+    public static KinematicTransform resolveKinematic(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities) {
+        KinematicTransform result = new KinematicTransform();
+        resolveKinematic(source, target, identities, result);
+        return result;
     }
 
-    /** Transforms angular velocity relative to the target frame. */
-    public static double transformAngularVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularVelocity, IdentityRegistry identities) {
-        return relativeTransform(source, target, identities).angularVelocity() + angularVelocity;
+    /** Recalculates the caller's kinematic transform using the current state of both branches. */
+    public static void resolveKinematic(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities, KinematicTransform output) {
+        resolve(source, target, identities, output);
     }
 
-    /** Transforms angular acceleration relative to the target frame. */
-    public static double transformAngularAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularAcceleration, IdentityRegistry identities) {
-        return relativeTransform(source, target, identities).angularAcceleration() + angularAcceleration;
+    /** Resolves spatial state into the frame's own root axes in one ascent. */
+    public static void resolveSpatialToRoot(ImmutableReferenceFrame frame, IdentityRegistry identities, SpatialTransform output) {
+        resolveToRoot(frame, identities, output);
     }
 
-    /** Captures a frame's origin state in the inertial axes at the top of its identified parent chain. */
-    public static State capture(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        Transform world = toRoot(frame, identities);
-        double orientation = orientationToRoot(frame, identities);
-        return new State(new Vec2(world.x(), world.y()), new Vec2(world.vx(), world.vy()), new Vec2(world.ax(), world.ay()), orientation, world.angularVelocity(), world.angularAcceleration());
+    /** Resolves spatial and kinematic state into the frame's own root axes in one ascent. */
+    public static void resolveKinematicToRoot(ImmutableReferenceFrame frame, IdentityRegistry identities, KinematicTransform output) {
+        resolveToRoot(frame, identities, output);
     }
 
-    /** Preserves world pose and kinematic state when changing a frame's parent. Accumulated forces are untouched. */
-    public static void changeParentID(ReferenceFrame frame, ID parentID, IdentityRegistry identities) {
-        Objects.requireNonNull(frame, "frame");
-        Objects.requireNonNull(identities, "identities");
-        if (Objects.equals(frame.getParentID(), parentID)) {
-            if (parentID != null) {
-                identities.require(parentID, ImmutableReferenceFrame.class);
+    /** Resolves the parent link and checks the depth relationship. Returns null for a root. */
+    static ImmutableReferenceFrame parentOf(ImmutableReferenceFrame frame, IdentityRegistry identities) {
+        ID parentID = frame.getParentID();
+        if (parentID == null) {
+            if (frame.getDepth() != 0) {
+                throw new IllegalStateException("A root reference frame must have depth zero");
             }
+            return null;
+        }
+        ImmutableReferenceFrame parent = identities.require(parentID, ImmutableReferenceFrame.class);
+        if (parent.getDepth() != frame.getDepth() - 1) {
+            throw new IllegalStateException("Inconsistent hierarchy depth at reference frame " + frame.getID());
+        }
+        return parent;
+    }
+
+    /** Finds the nearest shared ancestor, possibly one of the supplied frames. */
+    public static ImmutableReferenceFrame commonAncestor(ImmutableReferenceFrame first, ImmutableReferenceFrame second, IdentityRegistry identities) {
+        requireRegistered(first, identities);
+        requireRegistered(second, identities);
+        return walkToCommonAncestor(first, second, identities, null, null, null);
+    }
+
+    /** Finds the root of a registered reference frame without building its ancestry. */
+    public static ImmutableReferenceFrame rootOf(ImmutableReferenceFrame frame, IdentityRegistry identities) {
+        requireRegistered(frame, identities);
+        ImmutableReferenceFrame parent = parentOf(frame, identities);
+        while (parent != null) {
+            frame = parent;
+            parent = parentOf(frame, identities);
+        }
+        return frame;
+    }
+
+    private static <T extends TransformAccumulator<T>> void resolve(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities, T output) {
+        requireRegistered(source, identities);
+        requireRegistered(target, identities);
+        if (source == target) {
+            output.setIdentity();
             return;
         }
 
-        List<ImmutableReferenceFrame> oldPath = pathToRoot(frame, identities);
-        ImmutableReferenceFrame oldRoot = oldPath.get(oldPath.size() - 1);
-        State state = capture(frame, identities);
-        Vec2 position = state.origin();
-        Vec2 velocity = state.velocity();
-        Vec2 acceleration = state.acceleration();
-        Angle2D orientation = new Angle2D(state.orientation());
-        double angularVelocity = state.angularVelocity();
-        double angularAcceleration = state.angularAcceleration();
-
-        if (parentID != null) {
-            ImmutableReferenceFrame newParent = identities.require(parentID, ImmutableReferenceFrame.class);
-            List<ImmutableReferenceFrame> newPath = pathToRoot(newParent, identities);
-            ImmutableReferenceFrame newRoot = newPath.get(newPath.size() - 1);
-            if (!oldRoot.getID().equals(newRoot.getID())) {
-                throw new IllegalArgumentException("Cannot reparent between disconnected reference-frame roots");
-            }
-            for (ImmutableReferenceFrame ancestor : newPath) {
-                if (ancestor.getID().equals(frame.getID())) {
-                    throw new IllegalArgumentException("Cannot reparent a frame beneath its own descendant");
-                }
-            }
-            position = transformPosition(oldRoot, newParent, position, identities);
-            velocity = transformVelocity(oldRoot, newParent, state.origin(), velocity, identities);
-            acceleration = transformAcceleration(oldRoot, newParent, state.origin(), state.velocity(), acceleration, identities);
-            orientation = transformOrientation(oldRoot, newParent, orientation, identities);
-            angularVelocity = transformAngularVelocity(oldRoot, newParent, angularVelocity, identities);
-            angularAcceleration = transformAngularAcceleration(oldRoot, newParent, angularAcceleration, identities);
+        ID parentID = source.getParentID();
+        if (target.getID().equals(parentID)) {
+            output.readLink(source);
+            return;
         }
-
-        frame.setParentIDRaw(parentID);
-        frame.setPosition(position);
-        frame.setOrientation(orientation);
-        frame.setVelocity(velocity);
-        frame.setAcceleration(acceleration);
-        frame.setAngularVelocity(angularVelocity);
-        frame.setAngularAcceleration(angularAcceleration);
+        T targetBranch = output.targetBranch();
+        if (parentID != null && parentID.equals(target.getParentID())) {
+            // Immediate siblings need only their two local states.
+            output.readLink(source);
+            targetBranch.readLink(target);
+        } else {
+            output.setIdentity();
+            targetBranch.setIdentity();
+            walkToCommonAncestor(source, target, identities, output, targetBranch, output.parentLink());
+        }
+        output.expressIn(targetBranch);
     }
 
-    /** Resolves the frame path to its root and rejects repeated identities or missing parents. */
-    public static List<ImmutableReferenceFrame> pathToRoot(ImmutableReferenceFrame frame, IdentityRegistry identities) {
+    private static <T extends TransformAccumulator<T>> void resolveToRoot(ImmutableReferenceFrame frame, IdentityRegistry identities, T output) {
+        requireRegistered(frame, identities);
+        ImmutableReferenceFrame parent = parentOf(frame, identities);
+        if (parent == null) {
+            output.setIdentity();
+            return;
+        }
+        output.readLink(frame);
+        frame = parent;
+        parent = parentOf(frame, identities);
+        while (parent != null) {
+            T link = output.parentLink();
+            link.readLink(frame);
+            output.prepend(link);
+            frame = parent;
+            parent = parentOf(frame, identities);
+        }
+    }
+
+    private static <T extends TransformAccumulator<T>> ImmutableReferenceFrame walkToCommonAncestor(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities, T sourceBranch, T targetBranch, T link) {
+        while (source != target) {
+            int sourceDepth = source.getDepth();
+            int targetDepth = target.getDepth();
+            if (sourceDepth == 0 && targetDepth == 0) {
+                throw new IllegalArgumentException("Reference frames have disconnected roots");
+            }
+            if (sourceDepth >= targetDepth) {
+                // At equal depth the next iteration advances the target, unless the frames have met.
+                if (sourceBranch != null) {
+                    link.readLink(source);
+                    sourceBranch.prepend(link);
+                }
+                source = parentOf(source, identities);
+            } else {
+                if (targetBranch != null) {
+                    link.readLink(target);
+                    targetBranch.prepend(link);
+                }
+                target = parentOf(target, identities);
+            }
+        }
+        return source;
+    }
+
+    private static void requireRegistered(ImmutableReferenceFrame frame, IdentityRegistry identities) {
         Objects.requireNonNull(frame, "frame");
-        Objects.requireNonNull(identities, "identities");
-        List<ImmutableReferenceFrame> path = new ArrayList<>();
-        Set<ID> visited = new HashSet<>();
-        ImmutableReferenceFrame current = frame;
-        while (true) {
-            if (!visited.add(current.getID())) {
-                throw new IllegalStateException("Cyclic reference-frame hierarchy at ID " + current.getID());
-            }
-            path.add(current);
-            ID parentID = current.getParentID();
-            if (parentID == null) {
-                return List.copyOf(path);
-            }
-            current = identities.require(parentID, ImmutableReferenceFrame.class);
+        if (identities.get(frame.getID()) != frame) {
+            throw new IllegalArgumentException("Reference frame is not registered in this simulation: " + frame.getID());
         }
+        frame.getDepth();
     }
 
-    /** Transforms an inertial point state into the axes of the frame's immediate parent. */
-    public static State fromRoot(ImmutableReferenceFrame frame, State rootState, IdentityRegistry identities) {
-        Objects.requireNonNull(rootState, "rootState");
-        List<ImmutableReferenceFrame> path = pathToRoot(frame, identities);
-        ImmutableReferenceFrame root = path.get(path.size() - 1);
-        Vec2 position = rootState.origin();
-        Vec2 velocity = rootState.velocity();
-        Vec2 acceleration = rootState.acceleration();
-        Angle2D orientation = new Angle2D(rootState.orientation());
-        double angularVelocity = rootState.angularVelocity();
-        double angularAcceleration = rootState.angularAcceleration();
-        if (frame == root) {
-            return rootState;
-        }
-        ImmutableReferenceFrame parent = identities.require(frame.getParentID(), ImmutableReferenceFrame.class);
-        position = transformPosition(root, parent, position, identities);
-        velocity = transformVelocity(root, parent, rootState.origin(), velocity, identities);
-        acceleration = transformAcceleration(root, parent, rootState.origin(), rootState.velocity(), acceleration, identities);
-        orientation = transformOrientation(root, parent, orientation, identities);
-        angularVelocity = transformAngularVelocity(root, parent, angularVelocity, identities);
-        angularAcceleration = transformAngularAcceleration(root, parent, angularAcceleration, identities);
-        return new State(position, velocity, acceleration, orientation.getTheta(), angularVelocity, angularAcceleration);
+    /** Transforms a source point into target coordinates. */
+    public static Vec2 transformPosition(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, IdentityRegistry identities) {
+        Vec2 output = new Vec2(0, 0);
+        resolveSpatial(source, target, identities).transformPosition(position, output);
+        return output;
     }
 
-    private static Transform relativeTransform(ImmutableReferenceFrame source, ImmutableReferenceFrame target, IdentityRegistry identities) {
-        List<ImmutableReferenceFrame> sourcePath = pathToRoot(source, identities);
-        List<ImmutableReferenceFrame> targetPath = pathToRoot(target, identities);
-        ImmutableReferenceFrame common = commonAncestor(sourcePath, targetPath);
-        Transform from = transformToAncestor(sourcePath, common);
-        Transform to = transformToAncestor(targetPath, common);
-        Angle2D targetRotation = to.rotation();
-        double deltaX = from.x() - to.x();
-        double deltaY = from.y() - to.y();
-        double relativeX = targetRotation.inverseRotateX(deltaX, deltaY);
-        double relativeY = targetRotation.inverseRotateY(deltaX, deltaY);
-        double velocityDeltaX = from.vx() - to.vx();
-        double velocityDeltaY = from.vy() - to.vy();
-        double relativeVelocityX = targetRotation.inverseRotateX(velocityDeltaX, velocityDeltaY) + to.angularVelocity() * relativeY;
-        double relativeVelocityY = targetRotation.inverseRotateY(velocityDeltaX, velocityDeltaY) - to.angularVelocity() * relativeX;
-        double accelerationDeltaX = from.ax() - to.ax();
-        double accelerationDeltaY = from.ay() - to.ay();
-        double relativeAccelerationX = targetRotation.inverseRotateX(accelerationDeltaX, accelerationDeltaY);
-        double relativeAccelerationY = targetRotation.inverseRotateY(accelerationDeltaX, accelerationDeltaY);
-        double angularVelocity = to.angularVelocity();
-        double centripetal = angularVelocity * angularVelocity;
-        relativeAccelerationX += 2 * angularVelocity * relativeVelocityY + to.angularAcceleration() * relativeY + centripetal * relativeX;
-        relativeAccelerationY += -2 * angularVelocity * relativeVelocityX - to.angularAcceleration() * relativeX + centripetal * relativeY;
-        Transform relative = new Transform().set(relativeX, relativeY, relativeVelocityX, relativeVelocityY, relativeAccelerationX, relativeAccelerationY,
-                from.angularVelocity() - to.angularVelocity(), from.angularAcceleration() - to.angularAcceleration());
-        relative.rotation().setHeading(from.rotation());
-        relative.rotation().addHeading(targetRotation.getCos(), -targetRotation.getSin());
-        return relative;
+    /** Transforms a source direction into target axes. */
+    public static Vec2 transformDirection(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 direction, IdentityRegistry identities) {
+        Vec2 output = new Vec2(0, 0);
+        resolveSpatial(source, target, identities).transformDirection(direction, output);
+        return output;
     }
 
-    private static Transform toRoot(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        List<ImmutableReferenceFrame> path = pathToRoot(frame, identities);
-        return transformToAncestor(path, path.get(path.size() - 1));
+    /** Transforms a source orientation into target axes. */
+    public static Angle2D transformOrientation(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Angle2D orientation, IdentityRegistry identities) {
+        Angle2D output = new Angle2D();
+        resolveSpatial(source, target, identities).transformOrientation(orientation, output);
+        return output;
     }
 
-    private static double orientationToRoot(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        double orientation = 0;
-        for (ImmutableReferenceFrame current : pathToRoot(frame, identities)) {
-            orientation += current.getOrientation().getTheta();
-        }
-        return orientation;
+    /** Transforms velocity including the motion of both frames. */
+    public static Vec2 transformVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, IdentityRegistry identities) {
+        Vec2 output = new Vec2(0, 0);
+        resolveKinematic(source, target, identities).transformVelocity(position, velocity, output);
+        return output;
     }
 
-    private static ImmutableReferenceFrame commonAncestor(List<ImmutableReferenceFrame> first, List<ImmutableReferenceFrame> second) {
-        for (ImmutableReferenceFrame firstFrame : first) {
-            for (ImmutableReferenceFrame secondFrame : second) {
-                if (firstFrame.getID().equals(secondFrame.getID())) {
-                    return firstFrame;
-                }
-            }
-        }
-        throw new IllegalArgumentException("Reference frames have disconnected roots");
+    /** Transforms acceleration including Coriolis, angular acceleration and centripetal terms. */
+    public static Vec2 transformAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, Vec2 acceleration, IdentityRegistry identities) {
+        Vec2 output = new Vec2(0, 0);
+        resolveKinematic(source, target, identities).transformAcceleration(position, velocity, acceleration, output);
+        return output;
     }
 
-    private static Transform transformToAncestor(List<ImmutableReferenceFrame> path, ImmutableReferenceFrame ancestor) {
-        int ancestorIndex = -1;
-        for (int index = 0; index < path.size(); index++) {
-            if (path.get(index).getID().equals(ancestor.getID())) {
-                ancestorIndex = index;
-                break;
-            }
-        }
-        if (ancestorIndex < 0) {
-            throw new IllegalArgumentException("The requested frame is not an ancestor");
-        }
-        Transform result = new Transform().setIdentity();
-        for (int index = ancestorIndex - 1; index >= 0; index--) {
-            compose(result, path.get(index), result);
-        }
-        return result;
+    public static double transformAngularVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularVelocity, IdentityRegistry identities) {
+        return resolveKinematic(source, target, identities).transformAngularVelocity(angularVelocity);
     }
 
-    private static void compose(Transform parent, ImmutableReferenceFrame child, Transform destination) {
-        double parentX = parent.x();
-        double parentY = parent.y();
-        double parentVelocityX = parent.vx();
-        double parentVelocityY = parent.vy();
-        double parentAccelerationX = parent.ax();
-        double parentAccelerationY = parent.ay();
-        Angle2D parentRotation = new Angle2D(parent.rotation().getCos(), parent.rotation().getSin());
-        double parentAngularVelocity = parent.angularVelocity();
-        double parentAngularAcceleration = parent.angularAcceleration();
-        Vec2 localPosition = child.getPosition();
-        Vec2 localVelocity = child.getVelocity();
-        Vec2 localAcceleration = child.getAcceleration();
-        double rotatedPositionX = parentRotation.rotateX(localPosition.x, localPosition.y);
-        double rotatedPositionY = parentRotation.rotateY(localPosition.x, localPosition.y);
-        double rotatedVelocityX = parentRotation.rotateX(localVelocity.x, localVelocity.y);
-        double rotatedVelocityY = parentRotation.rotateY(localVelocity.x, localVelocity.y);
-        double rotatedAccelerationX = parentRotation.rotateX(localAcceleration.x, localAcceleration.y);
-        double rotatedAccelerationY = parentRotation.rotateY(localAcceleration.x, localAcceleration.y);
-        double centripetal = parentAngularVelocity * parentAngularVelocity;
-        Angle2D localOrientation = child.getOrientation();
-        destination.set(parentX + rotatedPositionX, parentY + rotatedPositionY,
-                parentVelocityX + rotatedVelocityX - parentAngularVelocity * rotatedPositionY,
-                parentVelocityY + rotatedVelocityY + parentAngularVelocity * rotatedPositionX,
-                parentAccelerationX + rotatedAccelerationX - 2 * parentAngularVelocity * rotatedVelocityY - parentAngularAcceleration * rotatedPositionY - centripetal * rotatedPositionX,
-                parentAccelerationY + rotatedAccelerationY + 2 * parentAngularVelocity * rotatedVelocityX + parentAngularAcceleration * rotatedPositionX - centripetal * rotatedPositionY,
-                parentAngularVelocity + child.getAngularVelocity(), parentAngularAcceleration + child.getAngularAcceleration());
-        if (destination != parent) {
-            destination.rotation().setHeading(parentRotation);
-        }
-        destination.rotation().addHeading(localOrientation);
+    public static double transformAngularAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularAcceleration, IdentityRegistry identities) {
+        return resolveKinematic(source, target, identities).transformAngularAcceleration(angularAcceleration);
     }
 
-    /** Frozen inertial origin state for frame transforms and reparenting. */
+    /** Captures a registered frame's origin state in its root's coordinates. */
+    public static State capture(ImmutableReferenceFrame frame, IdentityRegistry identities) {
+        KinematicTransform transform = new KinematicTransform();
+        resolveKinematicToRoot(frame, identities, transform);
+        Vec2 position = new Vec2(0, 0);
+        Vec2 velocity = new Vec2(0, 0);
+        Vec2 acceleration = new Vec2(0, 0);
+        Angle2D rotation = new Angle2D();
+        transform.getTranslation(position);
+        transform.getRotation(rotation);
+        transform.getVelocity(velocity);
+        transform.getAcceleration(acceleration);
+        return new State(position, velocity, acceleration, rotation.getTheta(), transform.getAngularVelocity(), transform.getAngularAcceleration());
+    }
+
+    /** A defensive snapshot of a frame origin's kinematic state in its root axes. */
     public record State(Vec2 origin, Vec2 velocity, Vec2 acceleration, double orientation, double angularVelocity, double angularAcceleration) {
         public State {
-            origin = copy(origin);
-            velocity = copy(velocity);
-            acceleration = copy(acceleration);
+            origin = new Vec2(origin);
+            velocity = new Vec2(velocity);
+            acceleration = new Vec2(acceleration);
         }
 
-        public State(Vec2 origin, Vec2 velocity, Vec2 acceleration) {
-            this(origin, velocity, acceleration, 0, 0, 0);
-        }
-
-        @Override
-        public Vec2 origin() {
-            return copy(origin);
-        }
-
-        @Override
-        public Vec2 velocity() {
-            return copy(velocity);
-        }
-
-        @Override
-        public Vec2 acceleration() {
-            return copy(acceleration);
-        }
-
-        private static Vec2 copy(Vec2 value) {
-            Objects.requireNonNull(value, "state vector");
-            return new Vec2(value.x, value.y);
-        }
-    }
-
-    private static final class Transform {
-        private final Angle2D rotation = new Angle2D();
-        private double x;
-        private double y;
-        private double vx;
-        private double vy;
-        private double ax;
-        private double ay;
-        private double angularVelocity;
-        private double angularAcceleration;
-
-        private Transform set(double x, double y, double vx, double vy, double ax, double ay, double angularVelocity, double angularAcceleration) {
-            this.x = x;
-            this.y = y;
-            this.vx = vx;
-            this.vy = vy;
-            this.ax = ax;
-            this.ay = ay;
-            this.angularVelocity = angularVelocity;
-            this.angularAcceleration = angularAcceleration;
-            return this;
-        }
-
-        private Transform setIdentity() {
-            rotation.setAngle(0);
-            return set(0, 0, 0, 0, 0, 0, 0, 0);
-        }
-
-        private double x() { return x; }
-        private double y() { return y; }
-        private double vx() { return vx; }
-        private double vy() { return vy; }
-        private double ax() { return ax; }
-        private double ay() { return ay; }
-        private Angle2D rotation() { return rotation; }
-        private double angularVelocity() { return angularVelocity; }
-        private double angularAcceleration() { return angularAcceleration; }
-
-        private Vec2 transformPosition(double positionX, double positionY) {
-            return new Vec2(x + rotation.rotateX(positionX, positionY), y + rotation.rotateY(positionX, positionY));
-        }
+        @Override public Vec2 origin() { return new Vec2(origin); }
+        @Override public Vec2 velocity() { return new Vec2(velocity); }
+        @Override public Vec2 acceleration() { return new Vec2(acceleration); }
     }
 }

@@ -15,6 +15,7 @@ import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
+import com.angellight.spacegame.physics.SpatialTransform;
 
 /**
  * Detects current contacts for circles, boxes, convex polygons and compounds of those shapes.
@@ -39,6 +40,9 @@ public final class CollisionDetector {
     public List<CollisionPair> detect() {
         List<ColliderState> states = captureColliders();
         List<CollisionPair> collisions = new ArrayList<>();
+        SpatialTransform pairTransform = new SpatialTransform();
+        Vec2 separation = new Vec2(0, 0);
+        Angle2D heading = new Angle2D();
         for (int firstIndex = 0; firstIndex < states.size(); firstIndex++) {
             ColliderState first = states.get(firstIndex);
             for (int secondIndex = firstIndex + 1; secondIndex < states.size(); secondIndex++) {
@@ -46,15 +50,18 @@ public final class CollisionDetector {
                 if (first.body == second.body) {
                     continue;
                 }
-                Pose secondToFirst = relativePose(first.body, second.body);
+                ReferenceFrameTransform.resolveSpatial(second.body, first.body, identities, pairTransform);
+                pairTransform.getTranslation(separation);
                 double radiusSum = first.boundingRadius + second.boundingRadius;
                 if (!Double.isFinite(radiusSum)) {
                     throw new IllegalArgumentException("Combined collider bounding radius must be finite");
                 }
                 double tolerance = contactTolerance(first.boundingRadius, second.boundingRadius);
-                if (Math.hypot(secondToFirst.x, secondToFirst.y) > radiusSum + tolerance) {
+                if (Math.hypot(separation.x, separation.y) > radiusSum + tolerance) {
                     continue;
                 }
+                pairTransform.getRotation(heading);
+                Pose secondToFirst = new Pose(separation.x, separation.y, heading.getCos(), heading.getSin());
                 List<ConvexPiece> firstPieces = flatten(first.geometry);
                 List<ConvexPiece> secondPieces = transformPieces(flatten(second.geometry), secondToFirst);
                 List<List<Contact>> regions = new ArrayList<>();
@@ -95,24 +102,18 @@ public final class CollisionDetector {
         return states;
     }
 
-    private Pose relativePose(Collidable first, Collidable second) {
-        Vec2 position = ReferenceFrameTransform.transformPosition(second, first, new Vec2(0, 0), identities);
-        Angle2D orientation = ReferenceFrameTransform.transformOrientation(second, first, new Angle2D(0), identities);
-        return new Pose(position.x, position.y, orientation.getTheta());
-    }
-
     private static double contactTolerance(double firstRadius, double secondRadius) {
         return Math.max(ABSOLUTE_CONTACT_TOLERANCE, (firstRadius + secondRadius) * RELATIVE_CONTACT_TOLERANCE);
     }
 
     private static List<ConvexPiece> transformPieces(List<ConvexPiece> pieces, Pose transform) {
         List<ConvexPiece> transformed = new ArrayList<>();
-        double cos = Math.cos(transform.angle);
-        double sin = Math.sin(transform.angle);
+        double cos = transform.cos;
+        double sin = transform.sin;
         for (ConvexPiece piece : pieces) {
             double x = transform.x + cos * piece.x - sin * piece.y;
             double y = transform.y + sin * piece.x + cos * piece.y;
-            transformed.add(new ConvexPiece(piece.geometry, x, y, transform.angle + piece.angle));
+            transformed.add(new ConvexPiece(piece.geometry, x, y, cos * piece.cos - sin * piece.sin, sin * piece.cos + cos * piece.sin));
         }
         return transformed;
     }
@@ -137,7 +138,7 @@ public final class CollisionDetector {
         if (!(geometry instanceof Circle) && !(geometry instanceof OrientedBox) && !(geometry instanceof ConvexPolygon)) {
             throw new UnsupportedOperationException("Collision detection does not support " + geometry.getClass().getName());
         }
-        pieces.add(new ConvexPiece(geometry, x, y, angle));
+        pieces.add(new ConvexPiece(geometry, x, y, Math.cos(angle), Math.sin(angle)));
     }
 
     private static List<Contact> collideConvex(ConvexPiece first, ConvexPiece second, Collidable firstBody, Collidable secondBody, double tolerance) {
@@ -413,8 +414,8 @@ public final class CollisionDetector {
         } else {
             return List.of();
         }
-        double cos = Math.cos(piece.angle);
-        double sin = Math.sin(piece.angle);
+        double cos = piece.cos;
+        double sin = piece.sin;
         List<Point> transformed = new ArrayList<>();
         for (Point point : source) {
             transformed.add(new Point(piece.x + cos * point.x() - sin * point.y(), piece.y + sin * point.x() + cos * point.y()));
@@ -426,8 +427,8 @@ public final class CollisionDetector {
         List<Contact> external = new ArrayList<>();
         double firstOffset = boundaryOffset(tolerance);
         double secondOffset = boundaryOffset(tolerance);
-        double cos = Math.cos(secondToFirst.angle);
-        double sin = Math.sin(secondToFirst.angle);
+        double cos = secondToFirst.cos;
+        double sin = secondToFirst.sin;
         for (Contact contact : contacts) {
             Vec2 firstPoint = contact.firstPoint();
             Vec2 secondPoint = contact.secondPoint();
@@ -582,16 +583,16 @@ public final class CollisionDetector {
     private static Vec2 midpointInFirstFrame(Contact contact, Pose secondToFirst) {
         Vec2 first = contact.firstPoint();
         Vec2 second = contact.secondPoint();
-        double cos = Math.cos(secondToFirst.angle);
-        double sin = Math.sin(secondToFirst.angle);
+        double cos = secondToFirst.cos;
+        double sin = secondToFirst.sin;
         double secondX = secondToFirst.x + cos * second.x - sin * second.y;
         double secondY = secondToFirst.y + sin * second.x + cos * second.y;
         return new Vec2((first.x + secondX) * 0.5, (first.y + secondY) * 0.5);
     }
 
-    private record Pose(double x, double y, double angle) { }
+    private record Pose(double x, double y, double cos, double sin) { }
 
-    private record ConvexPiece(Geometry geometry, double x, double y, double angle) { }
+    private record ConvexPiece(Geometry geometry, double x, double y, double cos, double sin) { }
 
     private record Interval(double minimum, double maximum) { }
 

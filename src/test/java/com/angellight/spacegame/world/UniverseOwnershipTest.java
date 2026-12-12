@@ -14,6 +14,7 @@ import org.junit.jupiter.api.function.Executable;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.Identification;
+import com.angellight.spacegame.physics.FrameHierarchy;
 import com.angellight.spacegame.world.CelestialBody.Kind;
 
 class UniverseOwnershipTest {
@@ -35,6 +36,9 @@ class UniverseOwnershipTest {
         assertIterableEquals(List.of(spawned), universe.bodies);
         assertEquals(1, state.physics.size());
         assertSame(spawned, state.physics.get(0));
+        assertEquals(List.of(spawned.getID()), universe.getChildIDs());
+        assertEquals(0, universe.getDepth());
+        assertEquals(1, spawned.getDepth());
     }
 
     @Test
@@ -74,6 +78,7 @@ class UniverseOwnershipTest {
         assertSame(body, state.universe.spawn(body));
         assertSame(state.universe, body.getUniverse());
         assertIterableEquals(List.of(body), state.universe.bodies);
+        assertEquals(List.of(body.getID()), state.universe.getChildIDs());
         assertEquals(1, state.physics.size());
     }
 
@@ -81,7 +86,7 @@ class UniverseOwnershipTest {
     void invalidParentLeavesTheBodyUnownedAndUnregistered() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         CelestialBody body = BodyFactory.planet(state.identification).build();
-        body.setParentIDRaw(new ID(9000));
+        FrameHierarchy.stageParentID(body, new ID(9000), state.identities);
 
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
@@ -92,6 +97,7 @@ class UniverseOwnershipTest {
 
         assertNull(body.getUniverse());
         assertIterableEquals(List.of(), state.universe.bodies);
+        assertEquals(List.of(), state.universe.getChildIDs());
         assertEquals(0, state.physics.size());
         assertNull(state.identities.get(body.getID()));
     }

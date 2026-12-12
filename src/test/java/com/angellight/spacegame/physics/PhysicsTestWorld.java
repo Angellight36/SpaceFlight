@@ -18,9 +18,9 @@ final class PhysicsTestWorld {
     }
 
     void spawn(TestPhysicalBody body, com.angellight.spacegame.ID parentID) {
-        body.bindIdentityRegistry(identities);
-        body.setParentIDRaw(parentID);
-        body.spawn(bodies);
         identities.register(body);
+        body.setParentIDRaw(parentID, identities);
+        body.bindIdentityRegistry(identities);
+        body.spawn(bodies);
     }
 }

@@ -17,7 +17,7 @@ import com.angellight.spacegame.math.Vec2;
 public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody {
     private final ID id;
     private final IDGenerator identification;
-    private ID parentID;
+    private final FrameHierarchy frameHierarchy = new FrameHierarchy();
     private IdentityRegistry identities;
     private final Vec2 position = new Vec2(0, 0);
     private final Vec2 velocity = new Vec2(0, 0);
@@ -56,13 +56,8 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     }
 
     @Override
-    public final ID getParentID() {
-        return parentID;
-    }
-
-    @Override
-    public final void setParentIDRaw(ID parentID) {
-        this.parentID = parentID;
+    public final FrameHierarchy getFrameHierarchy() {
+        return frameHierarchy;
     }
 
     /** Binds identified frame resolution when this body joins a universe. */
@@ -76,6 +71,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     }
 
     @Override
+    public final void getPosition(Vec2 output) {
+        output.x = position.x;
+        output.y = position.y;
+    }
+
+    @Override
     public final void setPosition(Vec2 position) {
         copyFinite(position, this.position, "position");
     }
@@ -83,6 +84,11 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final Angle2D getOrientation() {
         return new Angle2D(orientation.getCos(), orientation.getSin());
+    }
+
+    @Override
+    public final void getOrientation(Angle2D output) {
+        output.setHeading(orientation);
     }
 
     @Override
@@ -100,6 +106,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     }
 
     @Override
+    public final void getVelocity(Vec2 output) {
+        output.x = velocity.x;
+        output.y = velocity.y;
+    }
+
+    @Override
     public final void setVelocity(Vec2 velocity) {
         copyFinite(velocity, this.velocity, "velocity");
     }
@@ -107,6 +119,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final Vec2 getAcceleration() {
         return new Vec2(acceleration.x, acceleration.y);
+    }
+
+    @Override
+    public final void getAcceleration(Vec2 output) {
+        output.x = acceleration.x;
+        output.y = acceleration.y;
     }
 
     @Override
@@ -232,16 +250,24 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         accumulatedTorque = 0;
     }
 
-    /** {@return the center of mass in parent-relative coordinates} */
+    /** {@return the body origin in the root's coordinates} */
     public final Vec2 getUniversePosition() {
-        return getUniverseState().origin();
+        if (isUnboundBody()) {
+            return getPosition();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universePose().getTranslation(output);
+        return output;
     }
 
     /** {@return the center of mass in the universe root axes} */
     public final Vec2 getUniverseCenterOfMassPosition() {
-        ReferenceFrameTransform.State state = getUniverseState();
-        Vec2 offset = rotate(new Angle2D(state.orientation()), getCenterOfMass());
-        return new Vec2(state.origin().x + offset.x, state.origin().y + offset.y);
+        if (isUnboundBody()) {
+            return getCenterOfMassPosition();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universePose().transformPosition(centerOfMass, output);
+        return output;
     }
 
     @Override
@@ -249,16 +275,24 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         return getUniverseCenterOfMassPosition();
     }
 
-    /** {@return center-of-mass velocity expressed in the universe root axes} */
+    /** {@return the origin's velocity in the root's coordinates} */
     public final Vec2 getUniverseVelocity() {
-        return getUniverseState().velocity();
+        if (isUnboundBody()) {
+            return getVelocity();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universeMotion().getVelocity(output);
+        return output;
     }
 
     /** {@return center-of-mass velocity in universe root axes} */
     public final Vec2 getUniverseCenterOfMassVelocity() {
-        ReferenceFrameTransform.State state = getUniverseState();
-        Vec2 offset = rotate(new Angle2D(state.orientation()), getCenterOfMass());
-        return new Vec2(state.velocity().x - state.angularVelocity() * offset.y, state.velocity().y + state.angularVelocity() * offset.x);
+        if (isUnboundBody()) {
+            return getCenterOfMassVelocity();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universeMotion().transformVelocity(centerOfMass, output, output);
+        return output;
     }
 
     @Override
@@ -269,60 +303,72 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final void setOrbitalVelocity(Vec2 velocity) {
         Objects.requireNonNull(velocity, "velocity");
-        ReferenceFrameTransform.State state = getUniverseState();
-        Vec2 centerOffset = rotate(new Angle2D(state.orientation()), getCenterOfMass());
-        Vec2 originVelocity = new Vec2(velocity.x + state.angularVelocity() * centerOffset.y,
-                velocity.y - state.angularVelocity() * centerOffset.x);
-        if (parentID == null) {
-            setVelocity(originVelocity);
-            return;
+        Vec2 localCenterVelocity = new Vec2(velocity);
+        if (!isUnboundBody() && getParentID() != null) {
+            ImmutableReferenceFrame parent = identities.require(getParentID(), ImmutableReferenceFrame.class);
+            KinematicTransform parentToRoot = new KinematicTransform();
+            ReferenceFrameTransform.resolveKinematicToRoot(parent, identities, parentToRoot);
+            Vec2 carrierVelocity = new Vec2(0, 0);
+            parentToRoot.transformVelocity(getCenterOfMassPosition(), carrierVelocity, carrierVelocity);
+            localCenterVelocity.x -= carrierVelocity.x;
+            localCenterVelocity.y -= carrierVelocity.y;
+            parentToRoot.inverseTransformDirection(localCenterVelocity, localCenterVelocity);
         }
-        if (identities == null) {
-            throw new IllegalStateException("Body must be registered before setting its inertial velocity");
-        }
-        java.util.List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(this, identities);
-        ImmutableReferenceFrame root = path.get(path.size() - 1);
-        ImmutableReferenceFrame parent = identities.require(parentID, ImmutableReferenceFrame.class);
-        Vec2 localVelocity = ReferenceFrameTransform.transformVelocity(root, parent, getUniversePosition(), originVelocity, identities);
-        setVelocity(localVelocity);
+        Vec2 centerOffset = orientation.rotate(centerOfMass);
+        setVelocity(new Vec2(localCenterVelocity.x + angularVelocity * centerOffset.y, localCenterVelocity.y - angularVelocity * centerOffset.x));
     }
 
-    /** {@return center-of-mass acceleration expressed in the universe root axes} */
+    /** {@return the origin's acceleration in the root's coordinates} */
     public final Vec2 getUniverseAcceleration() {
-        return getUniverseState().acceleration();
+        if (isUnboundBody()) {
+            return getAcceleration();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universeMotion().getAcceleration(output);
+        return output;
     }
 
     /** {@return center-of-mass acceleration in universe root axes} */
     public final Vec2 getUniverseCenterOfMassAcceleration() {
-        ReferenceFrameTransform.State state = getUniverseState();
-        Vec2 offset = rotate(new Angle2D(state.orientation()), getCenterOfMass());
-        double omega = state.angularVelocity();
-        double alpha = state.angularAcceleration();
-        return new Vec2(state.acceleration().x - alpha * offset.y - omega * omega * offset.x,
-                state.acceleration().y + alpha * offset.x - omega * omega * offset.y);
+        if (isUnboundBody()) {
+            return getCenterOfMassAcceleration();
+        }
+        Vec2 output = new Vec2(0, 0);
+        universeMotion().transformAcceleration(centerOfMass, output, output, output);
+        return output;
     }
 
     /** {@return this body's orientation relative to the universe root axes} */
     public final Angle2D getUniverseHeading() {
-        return new Angle2D(getUniverseState().orientation());
+        if (isUnboundBody()) {
+            return getOrientation();
+        }
+        Angle2D heading = new Angle2D();
+        universePose().getRotation(heading);
+        return heading;
     }
 
     public final PositionView getPositionView() {
         return positionView;
     }
 
-    private ReferenceFrameTransform.State getUniverseState() {
-        if (identities == null) {
-            if (parentID != null) {
-                throw new IllegalStateException("Body must be registered before resolving its parent-relative state");
-            }
-            return new ReferenceFrameTransform.State(position, velocity, acceleration, orientation.getTheta(), angularVelocity, angularAcceleration);
+    private boolean isUnboundBody() {
+        if (identities == null && getParentID() != null) {
+            throw new IllegalStateException("Body must be registered before resolving its parent-relative state");
         }
-        return ReferenceFrameTransform.capture(this, identities);
+        return identities == null;
     }
 
-    private static Vec2 rotate(Angle2D angle, Vec2 vector) {
-        return new Vec2(angle.rotateX(vector.x, vector.y), angle.rotateY(vector.x, vector.y));
+    private SpatialTransform universePose() {
+        SpatialTransform transform = new SpatialTransform();
+        ReferenceFrameTransform.resolveSpatialToRoot(this, identities, transform);
+        return transform;
+    }
+
+    private KinematicTransform universeMotion() {
+        KinematicTransform transform = new KinematicTransform();
+        ReferenceFrameTransform.resolveKinematicToRoot(this, identities, transform);
+        return transform;
     }
 
     private static void copyFinite(Vec2 source, Vec2 destination, String property) {

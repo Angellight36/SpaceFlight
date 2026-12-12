@@ -15,10 +15,11 @@ import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.geometry.Point;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.orbit.OrbitalCalculator;
 import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.physics.ImmutableReferenceFrame;
+import com.angellight.spacegame.physics.KinematicTransform;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
 import com.angellight.spacegame.world.CelestialBody;
 
@@ -26,16 +27,22 @@ import com.angellight.spacegame.world.CelestialBody;
 public final class SnapshotGenerator {
     private final IdentityHashMap<PhysicalBody, EntityIdentity> identities = new IdentityHashMap<>();
     private final IdentityHashMap<PhysicalBody, ForceSampleSnapshot> prepared = new IdentityHashMap<>();
+    private final KinematicTransform bodyToRoot = new KinematicTransform();
+    private final Vec2 noLocalMotion = new Vec2(0, 0);
+    private final Angle2D heading = new Angle2D();
     private Publication latest = new Publication(Map.of(), List.of());
 
     /** Captures prepared force totals before the physics registry consumes them. */
     public void capturePreparedForces(Registry<PhysicalBody> registry, IdentityRegistry frameIdentities, double simulationSeconds) {
         prepared.clear();
         for (PhysicalBody body : registry) {
-            ReferenceFrameTransform.State frame = ReferenceFrameTransform.capture(body, frameIdentities);
-            Vec2 position = centerOfMassPosition(body, frame);
-            Vec2 velocity = centerOfMassVelocity(body, frame);
-            Vec2 force = forceInRootAxes(body, frameIdentities);
+            ReferenceFrameTransform.resolveKinematicToRoot(body, frameIdentities, bodyToRoot);
+            Vec2 center = body.getCenterOfMass();
+            Vec2 position = new Vec2(0, 0);
+            Vec2 velocity = new Vec2(0, 0);
+            bodyToRoot.transformPosition(center, position);
+            bodyToRoot.transformVelocity(center, noLocalMotion, velocity);
+            Vec2 force = forceInRootAxes(body);
             prepared.put(body, new ForceSampleSnapshot(simulationSeconds, body.getMass(), body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(force), body.getAccumulatedTorque(), SnapshotVector.ZERO));
         }
     }
@@ -114,48 +121,35 @@ public final class SnapshotGenerator {
     /** Captures current inertial state and the surface radius needed for orbital clearance. */
     private PhysicsSnapshot capturePhysics(PhysicalBody body, CelestialBody owner, IdentityRegistry frameIdentities) {
         double mass = body.getMass();
-        ReferenceFrameTransform.State frame = ReferenceFrameTransform.capture(body, frameIdentities);
-        Vec2 position = centerOfMassPosition(body, frame);
-        Vec2 velocity = centerOfMassVelocity(body, frame);
-        Vec2 acceleration = centerOfMassAcceleration(body, frame);
+        ReferenceFrameTransform.resolveKinematicToRoot(body, frameIdentities, bodyToRoot);
+        Vec2 center = body.getCenterOfMass();
+        Vec2 position = new Vec2(0, 0);
+        Vec2 velocity = new Vec2(0, 0);
+        Vec2 acceleration = new Vec2(0, 0);
+        bodyToRoot.transformPosition(center, position);
+        bodyToRoot.transformVelocity(center, noLocalMotion, velocity);
+        bodyToRoot.transformAcceleration(center, noLocalMotion, noLocalMotion, acceleration);
         ForceSampleSnapshot sample = prepared.get(body);
-        SnapshotVector force = sample == null ? SnapshotVector.copyOf(forceInRootAxes(body, frameIdentities)) : sample.force();
+        SnapshotVector force = sample == null ? SnapshotVector.copyOf(forceInRootAxes(body)) : sample.force();
         double torque = sample == null ? body.getAccumulatedTorque() : sample.torque();
-        double heading = frame.orientation();
-        if (heading < 0) {
-            heading += Math.PI * 2;
-        }
+        bodyToRoot.getRotation(heading);
+        double angularVelocity = bodyToRoot.getAngularVelocity();
         OptionalDouble surfaceRadius = owner == null ? OptionalDouble.empty() : OptionalDouble.of(owner.getRadius());
-        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(acceleration), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, frame.angularVelocity(), frame.angularAcceleration(), torque, body.getMomentOfInertia() * frame.angularVelocity(), body.getMomentOfInertia(), surfaceRadius);
+        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(acceleration), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading.getTheta(), angularVelocity, bodyToRoot.getAngularAcceleration(), torque, body.getMomentOfInertia() * angularVelocity, body.getMomentOfInertia(), surfaceRadius);
     }
 
-    private static Vec2 centerOfMassPosition(PhysicalBody body, ReferenceFrameTransform.State frame) {
-        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
-        return new Vec2(frame.origin().x + offset.x, frame.origin().y + offset.y);
-    }
-
-    private static Vec2 centerOfMassVelocity(PhysicalBody body, ReferenceFrameTransform.State frame) {
-        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
-        return new Vec2(frame.velocity().x - frame.angularVelocity() * offset.y, frame.velocity().y + frame.angularVelocity() * offset.x);
-    }
-
-    private static Vec2 centerOfMassAcceleration(PhysicalBody body, ReferenceFrameTransform.State frame) {
-        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
-        double omega = frame.angularVelocity();
-        double alpha = frame.angularAcceleration();
-        return new Vec2(frame.acceleration().x - alpha * offset.y - omega * omega * offset.x,
-                frame.acceleration().y + alpha * offset.x - omega * omega * offset.y);
-    }
-
-    private static Vec2 forceInRootAxes(PhysicalBody body, IdentityRegistry frameIdentities) {
-        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, frameIdentities);
-        ImmutableReferenceFrame root = path.get(path.size() - 1);
-        ImmutableReferenceFrame parent = frameIdentities.require(body.getParentID(), ImmutableReferenceFrame.class);
-        return ReferenceFrameTransform.transformDirection(parent, root, body.getAccumulatedForce(), frameIdentities);
-    }
-
-    private static Vec2 rotate(com.angellight.spacegame.math.Angle2D angle, Vec2 vector) {
-        return new Vec2(angle.rotateX(vector.x, vector.y), angle.rotateY(vector.x, vector.y));
+    private Vec2 forceInRootAxes(PhysicalBody body) {
+        Vec2 force = body.getAccumulatedForce();
+        if (body.getDepth() > 1) {
+            // The force starts in parent axes. Undo the body's local rotation before using bodyToRoot.
+            body.getOrientation(heading);
+            double localX = heading.inverseRotateX(force.x, force.y);
+            double localY = heading.inverseRotateY(force.x, force.y);
+            force.x = localX;
+            force.y = localY;
+            bodyToRoot.transformDirection(force, force);
+        }
+        return force;
     }
 
     /**

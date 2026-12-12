@@ -4,6 +4,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import com.angellight.spacegame.physics.FrameHierarchy;
+import com.angellight.spacegame.physics.ImmutableReferenceFrame;
+
 /** Resolves persistent identities to the live objects defined in one simulation. */
 public final class IdentityRegistry {
     private final Map<ID, Identification> objects = new HashMap<>();
@@ -27,11 +30,17 @@ public final class IdentityRegistry {
         }
     }
 
-    /** Removes an identity only when it still maps to that exact object; the owner must not reissue the ID. */
+    /**
+     * Removes the exact object and unlinks a leaf frame from its parent. Frames with children cannot be removed.
+     * The owning lifecycle operation is responsible for removal from any other registries.
+     */
     public boolean remove(Identification object) {
         Objects.requireNonNull(object, "object");
         if (objects.get(object.getID()) != object) {
             return false;
+        }
+        if (object instanceof ImmutableReferenceFrame frame) {
+            FrameHierarchy.unlinkLeafForRemoval(frame, this);
         }
         objects.remove(object.getID());
         return true;

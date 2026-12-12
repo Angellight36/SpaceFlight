@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.geometry.Circle;
@@ -12,6 +13,7 @@ import com.angellight.spacegame.geometry.GeometryCodec;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
+import com.angellight.spacegame.physics.FrameHierarchy;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
@@ -154,7 +156,7 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
             body.applyForce(new Vec2(orientation.inverseRotateX(accumulatedForce.x, accumulatedForce.y), orientation.inverseRotateY(accumulatedForce.x, accumulatedForce.y)));
             body.applyTorque(data.get("AccumulatedTorque").asDouble());
             if (!data.get("ParentID").isNull()) {
-                body.setParentIDRaw(new ID(data.get("ParentID").asLong()));
+                FrameHierarchy.stageParentID(body, new ID(data.get("ParentID").asLong()), data.context().requireService(IdentityRegistry.class));
             }
             data.context().define(body.getID().getValue(), body);
             if (!data.get("UniverseID").isNull()) {

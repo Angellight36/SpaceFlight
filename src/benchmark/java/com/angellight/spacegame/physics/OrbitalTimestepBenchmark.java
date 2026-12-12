@@ -147,13 +147,13 @@ public final class OrbitalTimestepBenchmark {
     }
 
     private static InertialState inertialState(PhysicalBody body, IdentityRegistry identities) {
-        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, identities);
-        ImmutableReferenceFrame root = path.get(path.size() - 1);
-        ImmutableReferenceFrame parent = identities.require(body.getParentID(), ImmutableReferenceFrame.class);
-        Vec2 position = body.getCenterOfMassPosition();
-        Vec2 velocity = body.getCenterOfMassVelocity();
-        Vec2 worldPosition = ReferenceFrameTransform.transformPosition(parent, root, position, identities);
-        Vec2 worldVelocity = ReferenceFrameTransform.transformVelocity(parent, root, position, velocity, identities);
+        KinematicTransform transform = new KinematicTransform();
+        ReferenceFrameTransform.resolveKinematicToRoot(body, identities, transform);
+        Vec2 center = body.getCenterOfMass();
+        Vec2 worldPosition = new Vec2(0, 0);
+        Vec2 worldVelocity = new Vec2(0, 0);
+        transform.transformPosition(center, worldPosition);
+        transform.transformVelocity(center, worldVelocity, worldVelocity);
         return new InertialState(body, worldPosition, worldVelocity);
     }
 

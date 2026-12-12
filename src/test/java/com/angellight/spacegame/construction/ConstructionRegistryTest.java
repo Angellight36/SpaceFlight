@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -254,6 +256,14 @@ class ConstructionRegistryTest {
         Connection attachedSecond = state.construction.createConnection(removed.getID(), secondRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20);
         Connection unrelated = state.construction.createConnection(firstRemaining.getID(), secondRemaining.getID(), new Vec2(1, 0), new Vec2(-1, 0), 20);
 
+        assertEquals(List.of(child.getID()), removed.getChildIDs());
+        assertEquals(2, child.getDepth());
+        assertThrows(IllegalStateException.class, new Executable() {
+            @Override
+            public void execute() {
+                state.identities.remove(removed);
+            }
+        });
         assertThrows(IllegalStateException.class, new Executable() {
             @Override
             public void execute() {
@@ -267,6 +277,9 @@ class ConstructionRegistryTest {
 
         assertNull(state.construction.getComponent(removedID));
         assertNull(state.identities.get(removedID));
+        assertFalse(state.universe.getChildIDs().contains(removedID));
+        assertTrue(state.universe.getChildIDs().contains(child.getID()));
+        assertEquals(1, child.getDepth());
         assertFalse(state.physics.contains(removed));
         assertSame(child, state.construction.getComponent(child.getID()));
         assertTrue(state.physics.contains(child));

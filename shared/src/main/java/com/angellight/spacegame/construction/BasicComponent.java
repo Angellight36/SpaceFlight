@@ -7,6 +7,7 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.FrameHierarchy;
 
 /** Minimal construction component holding one local shape, mass record and reference frame. */
 public final class BasicComponent implements Component {
@@ -15,7 +16,7 @@ public final class BasicComponent implements Component {
     private final Vec2 centerOfMass;
     private final double mass;
     private final double momentOfInertia;
-    private ID parentID;
+    private final FrameHierarchy frameHierarchy = new FrameHierarchy();
     private final Vec2 position = new Vec2(0, 0);
     private final Vec2 velocity = new Vec2(0, 0);
     private final Vec2 acceleration = new Vec2(0, 0);
@@ -23,13 +24,12 @@ public final class BasicComponent implements Component {
     private double angularVelocity;
     private double angularAcceleration;
 
-    BasicComponent(IDGenerator identification, ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    BasicComponent(IDGenerator identification, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
         Objects.requireNonNull(identification, "identification");
         this.geometry = Objects.requireNonNull(geometry, "geometry");
         requirePositiveFinite(mass, "mass");
         requirePositiveFinite(momentOfInertia, "momentOfInertia");
         this.centerOfMass = copyFinite(centerOfMass, "centerOfMass");
-        this.parentID = parentID;
         this.mass = mass;
         this.momentOfInertia = momentOfInertia;
         id = new ID(identification.nextID());
@@ -41,18 +41,19 @@ public final class BasicComponent implements Component {
     }
 
     @Override
-    public ID getParentID() {
-        return parentID;
-    }
-
-    @Override
-    public void setParentIDRaw(ID parentID) {
-        this.parentID = parentID;
+    public FrameHierarchy getFrameHierarchy() {
+        return frameHierarchy;
     }
 
     @Override
     public Vec2 getPosition() {
         return copy(position);
+    }
+
+    @Override
+    public void getPosition(Vec2 output) {
+        output.x = position.x;
+        output.y = position.y;
     }
 
     @Override
@@ -63,6 +64,11 @@ public final class BasicComponent implements Component {
     @Override
     public Angle2D getOrientation() {
         return new Angle2D(orientation.getCos(), orientation.getSin());
+    }
+
+    @Override
+    public void getOrientation(Angle2D output) {
+        output.setHeading(orientation);
     }
 
     @Override
@@ -78,6 +84,12 @@ public final class BasicComponent implements Component {
     }
 
     @Override
+    public void getVelocity(Vec2 output) {
+        output.x = velocity.x;
+        output.y = velocity.y;
+    }
+
+    @Override
     public void setVelocity(Vec2 velocity) {
         copyFinite(velocity, this.velocity, "velocity");
     }
@@ -85,6 +97,12 @@ public final class BasicComponent implements Component {
     @Override
     public Vec2 getAcceleration() {
         return copy(acceleration);
+    }
+
+    @Override
+    public void getAcceleration(Vec2 output) {
+        output.x = acceleration.x;
+        output.y = acceleration.y;
     }
 
     @Override

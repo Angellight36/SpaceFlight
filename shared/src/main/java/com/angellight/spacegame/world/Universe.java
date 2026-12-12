@@ -13,6 +13,7 @@ import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.FrameHierarchy;
 import com.angellight.spacegame.physics.ImmutableReferenceFrame;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
@@ -25,6 +26,7 @@ import com.angellight.spacegame.serialization.Storable;
 public final class Universe implements ImmutableReferenceFrame, Storable<Universe> {
     private static final Codec CODEC = new Codec();
     private final ID id;
+    private final FrameHierarchy frameHierarchy = new FrameHierarchy();
     private final IDGenerator identification;
     private final IdentityRegistry identities;
     private final Registry<CelestialBody> registeredBodies;
@@ -80,8 +82,8 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     }
 
     @Override
-    public ID getParentID() {
-        return null;
+    public FrameHierarchy getFrameHierarchy() {
+        return frameHierarchy;
     }
 
     @Override
@@ -90,8 +92,31 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     }
 
     @Override
+    public void getPosition(Vec2 output) {
+        output.x = 0;
+        output.y = 0;
+    }
+
+    @Override
     public Angle2D getOrientation() {
         return new Angle2D(0);
+    }
+
+    @Override
+    public void getOrientation(Angle2D output) {
+        output.setHeading(1, 0);
+    }
+
+    @Override
+    public void getVelocity(Vec2 output) {
+        output.x = 0;
+        output.y = 0;
+    }
+
+    @Override
+    public void getAcceleration(Vec2 output) {
+        output.x = 0;
+        output.y = 0;
     }
 
     /** Validates ownership and destination types, then registers one body in the universe and physics view. */
@@ -107,17 +132,15 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
         physicsRegistry.requireCompatible(body);
         collidables.requireCompatible(body);
         identities.requireAvailable(body);
-        if (body.getParentID() == null) {
-            body.setParentIDRaw(id);
-        }
-        ImmutableReferenceFrame parent = identities.require(body.getParentID(), ImmutableReferenceFrame.class);
-        java.util.List<ImmutableReferenceFrame> parentPath = ReferenceFrameTransform.pathToRoot(parent, identities);
-        if (!parentPath.get(parentPath.size() - 1).getID().equals(id)) {
+        ID parentID = body.getParentID() == null ? id : body.getParentID();
+        ImmutableReferenceFrame parent = identities.require(parentID, ImmutableReferenceFrame.class);
+        if (ReferenceFrameTransform.rootOf(parent, identities) != this) {
             throw new IllegalArgumentException("Celestial body parent must belong to this universe");
         }
+        identities.register(body);
+        body.setParentIDRaw(parentID, identities);
         body.claimUniverse(this);
         body.spawn(registeredBodies, physicsRegistry);
-        identities.register(body);
         return body;
     }
 
@@ -200,8 +223,9 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
             for (CelestialBody body : restoredBodies) {
                 identities.register(body);
             }
+            FrameHierarchy.restoreTree(universe, restoredBodies, identities);
             for (CelestialBody body : restoredBodies) {
-                universe.spawn(body);
+                body.spawn(bodies, physics);
             }
             return universe;
         }

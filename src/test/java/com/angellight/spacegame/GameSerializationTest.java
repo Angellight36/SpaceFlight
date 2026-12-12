@@ -2,10 +2,13 @@ package com.angellight.spacegame;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
@@ -45,18 +48,44 @@ class GameSerializationTest {
     @Test
     void saveRestoresParentFramesWhenTheParentWasAddedLater() {
         GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody grandchild = BodyFactory.moon(original.identification).spawn(original.universe);
         CelestialBody child = BodyFactory.planet(original.identification).position(20, 5).spawn(original.universe);
         CelestialBody parent = BodyFactory.star(original.identification).position(-10, 3).spawn(original.universe);
+        grandchild.changeParentID(child.getID(), original.identities);
         child.changeParentID(parent.getID(), original.identities);
 
         GameState restored = restore(serialize(original));
         java.util.Iterator<CelestialBody> bodies = restored.universe.bodies.iterator();
+        CelestialBody restoredGrandchild = bodies.next();
         CelestialBody restoredChild = bodies.next();
         CelestialBody restoredParent = bodies.next();
 
+        assertEquals(grandchild.getID(), restoredGrandchild.getID());
+        assertEquals(child.getID(), restoredGrandchild.getParentID());
         assertEquals(parent.getID(), restoredChild.getParentID());
         assertEquals(child.getID(), restoredChild.getID());
         assertEquals(parent.getID(), restoredParent.getID());
+        assertEquals(List.of(parent.getID()), restored.universe.getChildIDs());
+        assertEquals(List.of(child.getID()), restoredParent.getChildIDs());
+        assertEquals(List.of(grandchild.getID()), restoredChild.getChildIDs());
+        assertEquals(1, restoredParent.getDepth());
+        assertEquals(2, restoredChild.getDepth());
+        assertEquals(3, restoredGrandchild.getDepth());
+    }
+
+    @Test
+    void loadingRejectsOrphanedAndCyclicCelestialFrames() {
+        GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody parent = BodyFactory.star(original.identification).spawn(original.universe);
+        CelestialBody child = BodyFactory.planet(original.identification).spawn(original.universe);
+        child.changeParentID(parent.getID(), original.identities);
+
+        String saved = serialize(original);
+        String rootLink = "ParentID:" + original.universe.getID().getValue() + "\n";
+        assertTrue(saved.contains(rootLink));
+        rejectsSave(saved.replace(rootLink, "ParentID:9000\n"));
+        rejectsSave(saved.replace(rootLink, "ParentID:null\n"));
+        rejectsSave(saved.replace(rootLink, "ParentID:" + child.getID().getValue() + "\n"));
     }
 
     @Test
@@ -128,5 +157,14 @@ class GameSerializationTest {
 
     private static GameState restore(String text) {
         return GameSerialization.createRegistry().bind(SerializationParser.parse(text)).get("GameState").asObject(GameState.class);
+    }
+
+    private static void rejectsSave(String text) {
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() {
+                restore(text);
+            }
+        });
     }
 }

@@ -49,10 +49,11 @@ class PhysicsSolverParentRelativeTest {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody integratedParent = new TestPhysicalBody(world.ids, 4);
         world.spawn(integratedParent);
-        TestReferenceFrame localReference = new TestReferenceFrame(new ID(world.ids.nextID()), integratedParent.getID());
+        TestReferenceFrame localReference = new TestReferenceFrame(new ID(world.ids.nextID()));
         localReference.setPosition(new Vec2(20, -5));
         localReference.setOrientation(new Angle2D(0.4));
         world.identities.register(localReference);
+        localReference.setParentIDRaw(integratedParent.getID(), world.identities);
         TestPhysicalBody child = new TestPhysicalBody(world.ids, 2);
         child.setPosition(new Vec2(3, 4));
         child.setVelocity(new Vec2(1, -2));
@@ -89,7 +90,7 @@ class PhysicsSolverParentRelativeTest {
 
     private static final class TestReferenceFrame implements ReferenceFrame {
         private final ID id;
-        private ID parentID;
+        private final FrameHierarchy hierarchy = new FrameHierarchy();
         private Vec2 position = new Vec2(0, 0);
         private Vec2 velocity = new Vec2(0, 0);
         private Vec2 acceleration = new Vec2(0, 0);
@@ -97,20 +98,18 @@ class PhysicsSolverParentRelativeTest {
         private double angularVelocity;
         private double angularAcceleration;
 
-        private TestReferenceFrame(ID id, ID parentID) {
+        private TestReferenceFrame(ID id) {
             this.id = id;
-            this.parentID = parentID;
         }
 
         @Override public ID getID() { return id; }
-        @Override public ID getParentID() { return parentID; }
+        @Override public FrameHierarchy getFrameHierarchy() { return hierarchy; }
         @Override public Vec2 getPosition() { return new Vec2(position.x, position.y); }
         @Override public Angle2D getOrientation() { return new Angle2D(orientation.getCos(), orientation.getSin()); }
         @Override public Vec2 getVelocity() { return new Vec2(velocity.x, velocity.y); }
         @Override public Vec2 getAcceleration() { return new Vec2(acceleration.x, acceleration.y); }
         @Override public double getAngularVelocity() { return angularVelocity; }
         @Override public double getAngularAcceleration() { return angularAcceleration; }
-        @Override public void setParentIDRaw(ID parentID) { this.parentID = parentID; }
         @Override public void setPosition(Vec2 position) { this.position = new Vec2(position.x, position.y); }
         @Override public void setOrientation(Angle2D orientation) { this.orientation = new Angle2D(orientation.getCos(), orientation.getSin()); }
         @Override public void setVelocity(Vec2 velocity) { this.velocity = new Vec2(velocity.x, velocity.y); }

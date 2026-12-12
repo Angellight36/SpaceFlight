@@ -46,7 +46,7 @@ public final class ConstructionRegistry {
     /** Creates a nonphysical component in the supplied registered reference frame. */
     public BasicComponent createComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
         validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
-        return registerComponent(new BasicComponent(identification, parentID, geometry, mass, centerOfMass, momentOfInertia));
+        return registerComponent(new BasicComponent(identification, geometry, mass, centerOfMass, momentOfInertia), parentID);
     }
 
     /** Creates a physical-capable component in the simulation root frame without enrolling it in physics. */
@@ -58,8 +58,7 @@ public final class ConstructionRegistry {
     public PhysicalComponent createPhysicalComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
         validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
         PhysicalComponent component = new PhysicalComponent(identification, geometry, mass, centerOfMass, momentOfInertia);
-        component.setParentIDRaw(parentID);
-        return registerComponent(component);
+        return registerComponent(component, parentID);
     }
 
     /** Explicitly adds a registered physical component to the integration registry. */
@@ -161,7 +160,9 @@ public final class ConstructionRegistry {
         if (component == null) {
             return false;
         }
-        requireNoFrameChildren(component);
+        if (!component.getChildIDs().isEmpty()) {
+            throw new IllegalStateException("Reparent child frames before removing their reference frame");
+        }
         List<Connection> attached = new ArrayList<>();
         for (Connection connection : connections) {
             if (id.equals(connection.getFirstComponentID()) || id.equals(connection.getSecondComponentID())) {
@@ -200,16 +201,16 @@ public final class ConstructionRegistry {
         return connections.size();
     }
 
-    private <T extends Component> T registerComponent(T component) {
+    private <T extends Component> T registerComponent(T component, ID parentID) {
         identification.requireIssued(component.getID().getValue());
         components.requireCompatible(component);
         identities.requireAvailable(component);
-        validateComponentDefinition(component.getParentID(), component.getGeometry(), component.getMass(), component.getCenterOfMass(), component.getMomentOfInertia());
+        identities.register(component);
+        component.setParentIDRaw(parentID, identities);
         if (component instanceof AbstractPhysicalBody body) {
             body.bindIdentityRegistry(identities);
         }
         component.spawn(components);
-        identities.register(component);
         return component;
     }
 
@@ -222,9 +223,7 @@ public final class ConstructionRegistry {
             throw new IllegalArgumentException("Construction components must have a registered reference-frame parent");
         }
         ImmutableReferenceFrame parent = identities.require(parentID, ImmutableReferenceFrame.class);
-        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(parent, identities);
-        ID resolvedRootID = path.get(path.size() - 1).getID();
-        if (!rootFrame.getID().equals(resolvedRootID)) {
+        if (ReferenceFrameTransform.rootOf(parent, identities) != rootFrame) {
             throw new IllegalArgumentException("Construction component parent must belong to this simulation root");
         }
     }
@@ -264,40 +263,11 @@ public final class ConstructionRegistry {
     }
 
     private void requireCoincidentAttachmentPoints(PhysicalBody firstBody, Vec2 firstPoint, PhysicalBody secondBody, Vec2 secondPoint) {
-        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(firstBody, secondBody);
-        Vec2 firstPosition = ReferenceFrameTransform.transformPosition(firstBody, commonFrame, firstPoint, identities);
-        Vec2 secondPosition = ReferenceFrameTransform.transformPosition(secondBody, commonFrame, secondPoint, identities);
-        double separation = Math.hypot(firstPosition.x - secondPosition.x, firstPosition.y - secondPosition.y);
+        Vec2 secondInFirst = ReferenceFrameTransform.transformPosition(secondBody, firstBody, secondPoint, identities);
+        double separation = Math.hypot(firstPoint.x - secondInFirst.x, firstPoint.y - secondInFirst.y);
         if (!Double.isFinite(separation) || separation > Connection.ACTIVATION_TOLERANCE_METERS) {
             throw new IllegalArgumentException("Physically active connection endpoints must coincide within " + Connection.ACTIVATION_TOLERANCE_METERS
                     + " meters; separation is " + separation + " meters");
-        }
-    }
-
-    private ImmutableReferenceFrame nearestCommonAncestor(ImmutableReferenceFrame first, ImmutableReferenceFrame second) {
-        List<ImmutableReferenceFrame> firstPath = ReferenceFrameTransform.pathToRoot(first, identities);
-        List<ImmutableReferenceFrame> secondPath = ReferenceFrameTransform.pathToRoot(second, identities);
-        for (ImmutableReferenceFrame candidate : firstPath) {
-            for (ImmutableReferenceFrame other : secondPath) {
-                if (candidate.getID().equals(other.getID())) {
-                    return candidate;
-                }
-            }
-        }
-        throw new IllegalArgumentException("Connection endpoints must belong to one reference-frame root");
-    }
-
-    private void requireNoFrameChildren(Component component) {
-        ID componentID = component.getID();
-        for (Component candidate : components) {
-            if (candidate != component && componentID.equals(candidate.getParentID())) {
-                throw new IllegalStateException("Reparent child components before removing their reference frame");
-            }
-        }
-        for (PhysicalBody body : physicalBodies) {
-            if (body != component && componentID.equals(body.getParentID())) {
-                throw new IllegalStateException("Reparent child physical bodies before removing their reference frame");
-            }
         }
     }
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.world.UniverseGenerator;
 
@@ -49,6 +50,28 @@ class GravitationalMassTest {
         assertEquals(7, ordinary.getGravitationalMass());
         assertVector(ordinary.getAccumulatedForce(), 2, 3, 1e-12);
         assertVector(zeroGravity.getAccumulatedForce(), 4, 5, 1e-12);
+    }
+
+    @Test
+    void gravityUsesLocalSeparationBeneathADistantRotatedParent() {
+        PhysicsTestWorld world = new PhysicsTestWorld();
+        TestPhysicalBody parent = new IndependentMassBody(world.ids, 1, 0);
+        parent.setPosition(new Vec2(1e18, -1e18));
+        parent.setOrientation(new Angle2D(0.7));
+        world.spawn(parent);
+        TestPhysicalBody first = new TestPhysicalBody(world.ids, 2);
+        first.setOrientation(new Angle2D(0.4));
+        world.spawn(first, parent.getID());
+        TestPhysicalBody second = new TestPhysicalBody(world.ids, 3);
+        second.setPosition(new Vec2(1.5, 0));
+        second.setOrientation(new Angle2D(-0.6));
+        world.spawn(second, parent.getID());
+
+        new GravitySolver(world.bodies, world.identities).updateForces();
+
+        double expected = Constants.GravitationalConstant * 6 / (1.5 * 1.5);
+        assertVector(first.getAccumulatedForce(), expected, 0, 1e-24);
+        assertVector(second.getAccumulatedForce(), -expected, 0, 1e-24);
     }
 
     @Test

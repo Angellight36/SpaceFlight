@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.ID;
+import com.angellight.spacegame.construction.BasicComponent;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.construction.Component;
@@ -241,8 +242,8 @@ class ConnectionSolverTest {
     @Test
     void transformsReactionsAcrossStaticIntermediateReferenceFrames() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        TestReferenceFrame firstFrame = createFrame(state, new Vec2(10, -4), new Angle2D(0.6));
-        TestReferenceFrame secondFrame = createFrame(state, new Vec2(-8, 5), new Angle2D(-0.35));
+        BasicComponent firstFrame = createFrame(state, new Vec2(10, -4), new Angle2D(0.6));
+        BasicComponent secondFrame = createFrame(state, new Vec2(-8, 5), new Angle2D(-0.35));
         PhysicalComponent first = createBody(state, firstFrame.getID(), 2, 1, new Vec2(0, 0));
         PhysicalComponent second = createBody(state, secondFrame.getID(), 3, 1, new Vec2(0, 0));
         Vec2 firstPoint = ReferenceFrameTransform.transformPosition(first, state.universe, new Vec2(0, 0), state.identities);
@@ -266,7 +267,7 @@ class ConnectionSolverTest {
     @Test
     void retainsSmallConnectionCoordinatesAtAstronomicalParentOffsets() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        TestReferenceFrame distantFrame = createFrame(state, new Vec2(1e18, -1e18), new Angle2D(0));
+        BasicComponent distantFrame = createFrame(state, new Vec2(1e18, -1e18), new Angle2D(0));
         PhysicalComponent first = createBody(state, distantFrame.getID(), 1, 1, new Vec2(0, 0));
         PhysicalComponent second = createBody(state, distantFrame.getID(), 2, 1, new Vec2(2, 0));
         state.construction.createConnection(first.getID(), second.getID(), new Vec2(1, 0), new Vec2(-1, 0), 100);
@@ -408,11 +409,10 @@ class ConnectionSolverTest {
         return body;
     }
 
-    private static TestReferenceFrame createFrame(GameState state, Vec2 position, Angle2D orientation) {
-        TestReferenceFrame frame = new TestReferenceFrame(new ID(state.identification.nextID()), state.universe.getID());
+    private static BasicComponent createFrame(GameState state, Vec2 position, Angle2D orientation) {
+        BasicComponent frame = state.construction.createComponent(new Circle(0.5), 1, new Vec2(0, 0), 1);
         frame.setPosition(position);
         frame.setOrientation(orientation);
-        state.identities.register(frame);
         return frame;
     }
 
@@ -421,7 +421,7 @@ class ConnectionSolverTest {
     }
 
     private static void assertPointVelocityCoincidence(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint, double tolerance) {
-        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(state, first, second);
+        ImmutableReferenceFrame commonFrame = ReferenceFrameTransform.commonAncestor(first, second, state.identities);
         Vec2 firstVelocity = ReferenceFrameTransform.transformVelocity(first, commonFrame, firstPoint, new Vec2(0, 0), state.identities);
         Vec2 secondVelocity = ReferenceFrameTransform.transformVelocity(second, commonFrame, secondPoint, new Vec2(0, 0), state.identities);
         assertEquals(firstVelocity.x, secondVelocity.x, tolerance);
@@ -429,23 +429,10 @@ class ConnectionSolverTest {
     }
 
     private static double attachmentGap(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint) {
-        ImmutableReferenceFrame commonFrame = nearestCommonAncestor(state, first, second);
+        ImmutableReferenceFrame commonFrame = ReferenceFrameTransform.commonAncestor(first, second, state.identities);
         Vec2 firstPosition = ReferenceFrameTransform.transformPosition(first, commonFrame, firstPoint, state.identities);
         Vec2 secondPosition = ReferenceFrameTransform.transformPosition(second, commonFrame, secondPoint, state.identities);
         return Math.hypot(firstPosition.x - secondPosition.x, firstPosition.y - secondPosition.y);
-    }
-
-    private static ImmutableReferenceFrame nearestCommonAncestor(GameState state, PhysicalComponent first, PhysicalComponent second) {
-        List<ImmutableReferenceFrame> firstPath = ReferenceFrameTransform.pathToRoot(first, state.identities);
-        List<ImmutableReferenceFrame> secondPath = ReferenceFrameTransform.pathToRoot(second, state.identities);
-        for (ImmutableReferenceFrame candidate : firstPath) {
-            for (ImmutableReferenceFrame other : secondPath) {
-                if (candidate.getID().equals(other.getID())) {
-                    return candidate;
-                }
-            }
-        }
-        throw new IllegalArgumentException("Test components must share a reference-frame root");
     }
 
     private static Vec2 totalLinearMomentum(PhysicalComponent first, PhysicalComponent second) {
@@ -504,35 +491,4 @@ class ConnectionSolverTest {
         assertVector(actual, expected.x, expected.y, tolerance);
     }
 
-    private static final class TestReferenceFrame implements ReferenceFrame {
-        private final ID id;
-        private final ID parentID;
-        private Vec2 position = new Vec2(0, 0);
-        private Vec2 velocity = new Vec2(0, 0);
-        private Vec2 acceleration = new Vec2(0, 0);
-        private Angle2D orientation = new Angle2D(0);
-        private double angularVelocity;
-        private double angularAcceleration;
-
-        private TestReferenceFrame(ID id, ID parentID) {
-            this.id = id;
-            this.parentID = parentID;
-        }
-
-        @Override public ID getID() { return id; }
-        @Override public ID getParentID() { return parentID; }
-        @Override public Vec2 getPosition() { return new Vec2(position.x, position.y); }
-        @Override public Angle2D getOrientation() { return new Angle2D(orientation.getCos(), orientation.getSin()); }
-        @Override public Vec2 getVelocity() { return new Vec2(velocity.x, velocity.y); }
-        @Override public Vec2 getAcceleration() { return new Vec2(acceleration.x, acceleration.y); }
-        @Override public double getAngularVelocity() { return angularVelocity; }
-        @Override public double getAngularAcceleration() { return angularAcceleration; }
-        @Override public void setPosition(Vec2 position) { this.position = new Vec2(position.x, position.y); }
-        @Override public void setOrientation(Angle2D orientation) { this.orientation = new Angle2D(orientation.getCos(), orientation.getSin()); }
-        @Override public void setVelocity(Vec2 velocity) { this.velocity = new Vec2(velocity.x, velocity.y); }
-        @Override public void setAcceleration(Vec2 acceleration) { this.acceleration = new Vec2(acceleration.x, acceleration.y); }
-        @Override public void setAngularVelocity(double velocity) { angularVelocity = velocity; }
-        @Override public void setAngularAcceleration(double acceleration) { angularAcceleration = acceleration; }
-        @Override public void setParentIDRaw(ID parentID) { throw new UnsupportedOperationException("Test frame parent is immutable"); }
-    }
 }

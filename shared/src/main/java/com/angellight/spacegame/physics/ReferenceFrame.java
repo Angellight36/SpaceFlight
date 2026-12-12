@@ -70,11 +70,20 @@ public interface ReferenceFrame extends ImmutableReferenceFrame {
         setAngularAcceleration(source.getAngularAcceleration());
     }
 
-    /** Changes parent without transforming state; this can move the frame discontinuously. */
-    void setParentIDRaw(ID parentID);
+    /**
+     * Changes the registered frame's parent and maintains the hierarchy while keeping its local state as supplied.
+     * This can move the frame discontinuously. A null parent makes the frame a separate root. To move a world
+     * member into universe axes, supply the universe ID.
+     */
+    default void setParentIDRaw(ID parentID, IdentityRegistry identities) {
+        FrameHierarchy.changeParent(this, parentID, identities, false);
+    }
 
-    /** Changes parent while preserving inertial pose and motion, excluding accumulated forces. */
+    /**
+     * Changes the registered frame's parent while preserving pose and kinematic state at this instant.
+     * Accumulated forces are untouched. Make this change between physics steps before preparing forces.
+     */
     default void changeParentID(ID parentID, IdentityRegistry registry) {
-        ReferenceFrameTransform.changeParentID(this, parentID, registry);
+        FrameHierarchy.changeParent(this, parentID, registry, true);
     }
 }

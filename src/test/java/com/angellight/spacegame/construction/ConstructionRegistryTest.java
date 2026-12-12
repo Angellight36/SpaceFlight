@@ -88,31 +88,31 @@ class ConstructionRegistryTest {
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
             public void execute() {
-                state.construction.createConnection(first.getID(), new ID(999_999), new Vec2(0, 0), new Vec2(0, 0), 10, 100);
+                state.construction.createConnection(first.getID(), new ID(999_999), new Vec2(0, 0), new Vec2(0, 0), 10);
             }
         });
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
             public void execute() {
-                state.construction.createConnection(first.getID(), state.universe.getID(), new Vec2(0, 0), new Vec2(0, 0), 10, 100);
+                state.construction.createConnection(first.getID(), state.universe.getID(), new Vec2(0, 0), new Vec2(0, 0), 10);
             }
         });
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
             public void execute() {
-                state.construction.createConnection(first.getID(), first.getID(), new Vec2(0, 0), new Vec2(0, 0), 10, 100);
+                state.construction.createConnection(first.getID(), first.getID(), new Vec2(0, 0), new Vec2(0, 0), 10);
             }
         });
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
             public void execute() {
-                state.construction.createConnection(first.getID(), second.getID(), new Vec2(Double.NaN, 0), new Vec2(0, 0), 10, 100);
+                state.construction.createConnection(first.getID(), second.getID(), new Vec2(Double.NaN, 0), new Vec2(0, 0), 10);
             }
         });
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
             public void execute() {
-                state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 0), new Vec2(0, 0), 10, 0);
+                state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 0), new Vec2(0, 0), 0);
             }
         });
 
@@ -125,8 +125,8 @@ class ConstructionRegistryTest {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         Component first = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
         Component second = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
-        PointConnection upper = state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 1), new Vec2(0, 1), 500, 1000);
-        PointConnection lower = state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, -1), new Vec2(0, -1), 500, 1000);
+        PointConnection upper = state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 1), new Vec2(0, 1), 500);
+        PointConnection lower = state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, -1), new Vec2(0, -1), 500);
 
         assertTrue(state.construction.removeConnection(upper.getID()));
 
@@ -195,9 +195,9 @@ class ConstructionRegistryTest {
         Component secondRemaining = state.construction.createComponent(new Circle(1), 2, new Vec2(0, 0), 1);
         state.construction.registerForPhysics(removed);
         state.construction.registerForPhysics(child);
-        Connection attachedFirst = state.construction.createConnection(removed.getID(), firstRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20, 50);
-        Connection attachedSecond = state.construction.createConnection(removed.getID(), secondRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20, 50);
-        Connection unrelated = state.construction.createConnection(firstRemaining.getID(), secondRemaining.getID(), new Vec2(1, 0), new Vec2(-1, 0), 20, 50);
+        Connection attachedFirst = state.construction.createConnection(removed.getID(), firstRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20);
+        Connection attachedSecond = state.construction.createConnection(removed.getID(), secondRemaining.getID(), new Vec2(0, 0), new Vec2(0, 0), 20);
+        Connection unrelated = state.construction.createConnection(firstRemaining.getID(), secondRemaining.getID(), new Vec2(1, 0), new Vec2(-1, 0), 20);
 
         assertThrows(IllegalStateException.class, new Executable() {
             @Override

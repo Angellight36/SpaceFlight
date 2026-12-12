@@ -86,9 +86,9 @@ public final class ConstructionRegistry {
     }
 
     /** Creates one independently identified point attachment between two registered components. */
-    public PointConnection createConnection(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
-        validateConnectionDefinition(firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce, stiffness);
-        PointConnection connection = new PointConnection(identification, firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce, stiffness);
+    public PointConnection createConnection(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
+        validateConnectionDefinition(firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce);
+        PointConnection connection = new PointConnection(identification, firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce);
         connection.spawn(connections);
         identities.register(connection);
         return connection;
@@ -194,7 +194,7 @@ public final class ConstructionRegistry {
         }
     }
 
-    private void validateConnectionDefinition(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
+    private void validateConnectionDefinition(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
         PointConnection.requireEndpoints(firstComponentID, secondComponentID);
         if (getComponent(firstComponentID) == null || getComponent(secondComponentID) == null) {
             throw new IllegalArgumentException("Both connection endpoints must be registered components");
@@ -202,7 +202,6 @@ public final class ConstructionRegistry {
         PointConnection.copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
         PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
         requirePositiveFinite(maximumForce, "maximumForce");
-        requirePositiveFinite(stiffness, "stiffness");
     }
 
     private void requireNoFrameChildren(Component component) {

@@ -6,7 +6,7 @@ import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.Vec2;
 
-/** Immutable description of a single force-limited point attachment between two components. */
+/** Immutable description of one rigid point attachment and its unenforced failure-force metadata. */
 public final class PointConnection implements Connection {
     private final ID id;
     private final ID firstComponentID;
@@ -14,19 +14,16 @@ public final class PointConnection implements Connection {
     private final Vec2 firstAttachmentPoint;
     private final Vec2 secondAttachmentPoint;
     private final double maximumForce;
-    private final double stiffness;
 
-    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce, double stiffness) {
+    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
         Objects.requireNonNull(identification, "identification");
         requireEndpoints(firstComponentID, secondComponentID);
         this.firstAttachmentPoint = copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
         this.secondAttachmentPoint = copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
         requirePositiveFinite(maximumForce, "maximumForce");
-        requirePositiveFinite(stiffness, "stiffness");
         this.firstComponentID = firstComponentID;
         this.secondComponentID = secondComponentID;
         this.maximumForce = maximumForce;
-        this.stiffness = stiffness;
         id = new ID(identification.nextID());
     }
 
@@ -58,11 +55,6 @@ public final class PointConnection implements Connection {
     @Override
     public double getMaximumForce() {
         return maximumForce;
-    }
-
-    @Override
-    public double getStiffness() {
-        return stiffness;
     }
 
     static void requireEndpoints(ID firstComponentID, ID secondComponentID) {

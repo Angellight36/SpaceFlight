@@ -197,14 +197,14 @@ The world hierarchy is `Universe` -> `StarSystem` -> `CelestialBody`. Each
 universe owns its `starSystems` registry, and each system exposes live, read-only
 iteration through `bodies`.
 All celestial objects use the same concrete `CelestialBody` class. `StarSystem`
-receives the shared physics and renderable registries when constructed. Its
-`spawn` method adds a body to the system, registers its physical component, and
-registers its currently owned visuals. It records the body's owning system;
+receives the shared physics registry when constructed. Its `spawn` method adds
+a body to the system and registers its physical component. It does not create or
+register client visuals. It records the body's owning system;
 `body.getStarSystem()` is null before spawning and returns that system afterward.
 Spawning into another system throws before any registration changes. Transfers
 and removal are deferred; use `spawn` rather than directly editing membership.
-Each `CelestialBody` and `SpaceShip` owns its own concrete `PhysicalBody`; the
-hierarchy containers delegate force preparation.
+Each `CelestialBody` owns its concrete `PhysicalBody`; the hierarchy containers
+delegate force preparation.
 
 `PhysicalBody` stores the shared translational state as doubles and can own an
 optional `CircleCollider` component:
@@ -356,7 +356,7 @@ attach bodies to a system.
 For construction tied to a system, select the same presets through a bound factory:
 
 ```java
-StarSystem starSystem = new StarSystem(state.identification, state.physics, renderables);
+StarSystem starSystem = new StarSystem(state.identification, state.physics);
 var bodies = BodyFactory.forSystem(state.identification, starSystem);
 bodies.star().spawn();
 CelestialBody planet = bodies.planet().mass(20).position(1000, 2000).velocity(0, 5).spawn();
@@ -368,19 +368,12 @@ bodies.moon().spawn();
 `build()` always creates an unregistered body, even on a bound builder. `spawn()`
 creates a new body and registers it through the selected system; calling it on
 an unbound builder throws an error. Reusing a builder creates independent bodies.
+Spawning adds the body to the system hierarchy and its physical component to the
+physics registry. World objects do not construct or register client visuals.
 
-Every celestial body owns a primary `BodyRenderable`, also present in its
-`renderables` collection. It draws as a circle centered on the physical position,
-with diameter twice the body's radius in meters. Stars are yellow, planets blue,
-asteroids gray, and moons light gray. `body.renderable.setColor(...)` changes its
-color. Each visual observes the live position view, so setting the physical
-position moves it without rebuilding the visual.
-
-`Frame` registers `BodyRenderer` with the engine's existing `RenderDispatch`.
-Spawning registers the body's owned visuals automatically. A standalone `build()`
-creates and owns its visual but leaves it unregistered; `starSystem.spawn(body)`
-registers it later. Spawning the same body again into its owning system is safe
-and also registers any additional visuals attached since its previous spawn.
+The client creates visuals when `SnapshotPresentation` applies a world snapshot.
+It keys those visuals by stable entity identity, so camera tracking and celestial
+inspection use the same client-owned renderables across successive snapshots.
 
 Defaults are editable placeholders in SI units:
 

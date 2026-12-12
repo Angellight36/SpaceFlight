@@ -8,10 +8,10 @@ public final class TestWorlds {
     private TestWorlds() { }
 
     public static GameState create(SimulationEnvironment environment) {
-        return GameInitializer.create(environment);
+        return GameInitializer.createWorld(environment);
     }
 
     public static GameState create(IDGenerator ids, PhysicsRegistry physics, SimulationEnvironment environment) {
-        return GameInitializer.create(ids, physics, environment);
+        return GameInitializer.createWorld(ids, physics, environment);
     }
 }

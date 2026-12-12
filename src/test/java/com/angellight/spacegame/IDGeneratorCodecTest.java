@@ -21,7 +21,7 @@ import com.angellight.spacegame.world.Universe;
 class IDGeneratorCodecTest {
     @Test
     void standaloneRoundTripRestoresAnIndependentReusableGenerator() {
-        GameState original = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState original = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         long watermark = original.identification.getCurrentCount();
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("Identification", original.identification);
@@ -43,7 +43,7 @@ class IDGeneratorCodecTest {
 
     @Test
     void gameStateFormatContainsIdentificationSection() {
-        GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("GameState", state);
         DataNode data = SerializationParser.parse(buffer.toString()).get("GameState");
@@ -60,7 +60,7 @@ class IDGeneratorCodecTest {
 
     @Test
     void gameStateLoadRequiresExplicitGeneratorCodecRegistration() {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("GameState", state);
         SerializationRegistry registry = new SerializationRegistry();

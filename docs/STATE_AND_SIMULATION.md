@@ -76,7 +76,7 @@ their ownership contracts. There is no general entity transfer/despawn system ye
 ## Explicit physics execution
 
 ```java
-GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
 GameSimulation simulation = new GameSimulation(state);
 long playerId = state.getFirstPlayer().id();
 SpaceShipIntent intent = new SpaceShipIntent(0.25, 0.1);
@@ -135,9 +135,11 @@ sample with the completed outer update. Standalone simulation does not generate
 snapshots. The inspection benchmark runs the same simulation and sampling
 directly, without transport or a desktop.
 
-`ClientLoop` renders the latest complete publication and maintains visuals by
-persistent identity. Inspection, the HUD, and the orbit overlay share that
-publication without using live physical objects.
+`ClientLoop` renders the latest complete publication. `SnapshotPresentation`
+creates client-owned visuals keyed by persistent identity and reuses compatible
+visual instances across updates. Inspection, the HUD, the orbit overlay, and
+camera tracking consume the publication and those client-side visuals; they do
+not access live authoritative physical objects.
 
 ## Resuming and persistence
 
@@ -163,17 +165,13 @@ samples and diagnostic caches are transient. Snapshot identity comes from the
 persistent entity ID (or a bare body's ID). A newly attached client gets its
 first prepared-force sample after physics advances.
 
-For compatibility, existing entities still expose lightweight derived visual
-adapters, and legacy two-registry constructors may bind them directly. The new
-state/startup path does not require such a sink or use these views to simulate.
-Those views are not authoritative and codecs rebuild them. The current format and
-its unsupported cases are documented in [serialization](SERIALIZATION.md). This
-is not a renderer-stripped module distribution. The headless runner uses
-`GameSimulation` with empty player intents. `HeadlessMain` owns startup and
-optional persistence, `HeadlessLoop` advances the simulation with the Engine's
-intervals, and `HeadlessDiagnostics` reports state on the separate rendering
-schedule without creating frames. Player IDs and the explicit intent map are the
-foundation for later routing.
+`CelestialBody`, `StarSystem`, and `UniverseGenerator` contain no rendering
+adapters or client-registry dependencies. `SnapshotPresentation` translates
+snapshot components into local renderables after a client receives a publication.
+The headless runner advances the same `GameSimulation` without creating client
+visuals. `HeadlessMain` owns startup and optional persistence, `HeadlessLoop`
+advances the simulation with Engine intervals, and `HeadlessDiagnostics` reports
+state on a separate schedule without creating frames.
 
 ## Verification
 

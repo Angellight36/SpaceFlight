@@ -1,8 +1,5 @@
 package com.angellight.spacegame;
 
-import java.util.Objects;
-import java.util.random.RandomGenerator;
-
 import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.Universe;
@@ -12,19 +9,8 @@ import com.angellight.spacegame.world.UniverseGenerator;
 public final class GameInitializer {
     private GameInitializer() { }
 
-    /** Creates a new world for the selected environment. */
-    public static GameState create(SimulationEnvironment environment) {
-        return createWorld(environment);
-    }
-
-    /** Creates a new world with a caller-supplied random source. */
-    public static GameState create(SimulationEnvironment environment, RandomGenerator random) {
-        Objects.requireNonNull(random, "random");
-        return createWorld(environment);
-    }
-
     /** Creates a world using the supplied identity allocator and physical registry. */
-    public static GameState create(IDGenerator identification, PhysicsRegistry physics, SimulationEnvironment environment) {
+    public static GameState createWorld(IDGenerator identification, PhysicsRegistry physics, SimulationEnvironment environment) {
         return populateWorld(new GameState(identification, new Universe(identification), physics, environment, 0));
     }
 

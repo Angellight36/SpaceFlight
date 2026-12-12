@@ -1,14 +1,13 @@
 package com.angellight.spacegame.client.camera;
 
 import com.angellight.spacegame.client.ui.UIRegistry;
-import com.angellight.spacegame.IDGenerator;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.GraphicsEnvironment;
+import java.awt.Color;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
@@ -27,19 +26,21 @@ import com.angellight.engine.RunCondition;
 import com.angellight.engine.SimulationLoop;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
+import com.angellight.engine.geometry.Position;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
 
 import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.BodyRenderable;
 import com.angellight.spacegame.client.render.GridControls;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.client.render.WorldGrid;
-import com.angellight.spacegame.world.BodyFactory;
-import com.angellight.spacegame.world.CelestialBody;
 
 /** Verifies actual host input, one-shot wheel delivery, held target/grid keys, and cleanup. */
 class CameraDesktopTest {
-    private static final IDGenerator TEST_IDS = new IDGenerator();
+    private static BodyRenderable visual(double x, double y, double radius, Color color) {
+        return new BodyRenderable(new Position(x, y), radius, color);
+    }
 
     @Test
     void desktopHostDeliversWheelAndTogglesGridOnceWhileKeysAreHeldAcrossSeveralSteps() throws Exception {
@@ -64,7 +65,7 @@ class CameraDesktopTest {
         private WorldGrid grid;
         private CameraControls cameraControls;
         private GridControls gridControls;
-        private CelestialBody second;
+        private BodyRenderable secondVisual;
         private WorldView view;
         private JFrame window;
         private boolean armed;
@@ -74,9 +75,9 @@ class CameraDesktopTest {
         @Override
         public void run() {
             RenderableRegistry visuals = new RenderableRegistry();
-            visuals.add(BodyFactory.planet(TEST_IDS).build().renderable, true);
-            second = BodyFactory.moon(TEST_IDS).position(1000, 2000).build();
-            visuals.add(second.renderable);
+            visuals.add(visual(0, 0, 1, Color.BLUE), true);
+            secondVisual = visual(1000, 2000, 0.25, Color.LIGHT_GRAY);
+            visuals.add(secondVisual);
             camera = new Camera(visuals, new WorldScale(0.025));
             grid = new WorldGrid();
             engine.setConfig(new EngineConfig("SpaceFlight camera smoke test", 240, true));
@@ -101,7 +102,7 @@ class CameraDesktopTest {
             gridControls.update(keyboard);
             cameraControls.update(secondsPerStep, keyboard, mouse.getWheelRotation());
             if (armed) {
-                if (Math.abs(camera.getWorldScale().getPixelsPerWorldUnit() - 0.03) > 1e-12 || camera.getFollowTarget() != second.renderable || grid.isVisible()) {
+                if (Math.abs(camera.getWorldScale().getPixelsPerWorldUnit() - 0.03) > 1e-12 || camera.getFollowTarget() != secondVisual || grid.isVisible()) {
                     mismatches++;
                 }
                 if (++observations >= 8) {

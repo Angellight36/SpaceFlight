@@ -7,7 +7,6 @@ import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalBody;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /**
  * Populates new-game contents before simulation begins; adopting existing state
@@ -20,37 +19,7 @@ public class UniverseGenerator {
         public static final double STARTER_PLANET_RADIUS = 5e5;
 
         /**
-         * Populates the hierarchy and registers entities' PhysicalBody instances and
-         * visuals.
-         *
-         * @param identification state-owned allocator for persistent IDs
-         * @param universe existing universe to populate with the startup hierarchy
-         * @param physicsRegistry authoritative registry in which celestial bodies are registered
-         * @param renderables client render registry for bodies created in this world
-         * @throws IllegalArgumentException if the universe and physical registry do not share the supplied
-         *     allocator
-         */
-        public static void generate(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
-                generate(identification, universe, physicsRegistry, renderables, SimulationEnvironment.SOLAR_SYSTEM);
-        }
-
-        /**
-         * Populates only the selected startup contents; no environment changes the ongoing physics pipeline.
-         *
-         * @param identification state-owned allocator for persistent IDs
-         * @param universe existing universe to populate with the startup hierarchy
-         * @param physicsRegistry authoritative registry in which celestial bodies are registered
-         * @param renderables client render registry for bodies created in this world
-         * @param environment startup contents to generate
-         * @throws IllegalArgumentException if the universe and physical registry do not share the supplied
-         *     allocator
-         */
-        public static void generate(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
-                generateContents(identification, universe, physicsRegistry, renderables, environment);
-        }
-
-        /**
-         * Creates identical physical startup contents without a render registry or desktop host.
+         * Populates the selected startup hierarchy and registers its physical bodies.
          *
          * @param identification state-owned allocator for persistent IDs
          * @param universe existing universe to populate with the startup hierarchy
@@ -60,10 +29,6 @@ public class UniverseGenerator {
          *     allocator
          */
         public static void generate(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, SimulationEnvironment environment) {
-                generateContents(identification, universe, physicsRegistry, null, environment);
-        }
-
-        private static void generateContents(IDGenerator identification, Universe universe, PhysicsRegistry physicsRegistry, RenderableRegistry renderables, SimulationEnvironment environment) {
                 java.util.Objects.requireNonNull(environment, "environment");
                 if (universe.getIdentification() != identification || physicsRegistry.getIdentification() != identification) {
                     throw new IllegalArgumentException("Universe and physics registry must share the supplied IDGenerator");
@@ -72,7 +37,7 @@ public class UniverseGenerator {
                         return;
                 }
                 // TODO Replace the starter system with complete universe generation.
-                StarSystem starSystem = renderables == null ? new StarSystem(identification, physicsRegistry) : new StarSystem(identification, physicsRegistry, renderables);
+                StarSystem starSystem = new StarSystem(identification, physicsRegistry);
                 universe.starSystems.add(starSystem);
                 SystemBodyFactory bodies = BodyFactory.forSystem(identification, starSystem);
                 if (environment == SimulationEnvironment.SINGLE_PLANET) {

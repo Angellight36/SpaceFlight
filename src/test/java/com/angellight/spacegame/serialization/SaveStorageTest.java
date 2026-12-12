@@ -33,7 +33,7 @@ class SaveStorageTest {
         assertEquals(List.of(), storage.listSaves());
         assertFalse(Files.exists(directory));
 
-        GameState original = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState original = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         new GameSimulation(original).advance(0.125, 8);
         storage.save("first flight.save", original);
         assertTrue(Files.isRegularFile(directory.resolve("first flight.save")));
@@ -51,8 +51,8 @@ class SaveStorageTest {
     @Test
     void listIsSortedAndOverwriteReplacesTheWholeFile(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
-        GameState solar = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
-        GameState empty = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState solar = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState empty = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         storage.save("zeta.save", solar);
         storage.save("alpha", empty);
         storage.save("zeta.save", empty);
@@ -70,7 +70,7 @@ class SaveStorageTest {
         Path outside = Files.writeString(root.resolve("outside.save"), "keep");
         Path directory = root.resolve("saves");
         SaveStorage storage = new SaveStorage(directory);
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         List<String> invalid = List.of("", ".", "..", "../outside.save", "..\\outside.save", "folder/file.save", "folder\\file.save", outside.toString(), "C:outside.save", "file.save:stream", "NUL.txt", "bad. ", "bad.");
         for (String name : invalid) {
             assertThrows(IllegalArgumentException.class, new Save(storage, name, state));
@@ -83,9 +83,9 @@ class SaveStorageTest {
     @Test
     void failedOperationsLeaveExistingFilesIntact(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
-        GameState original = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState original = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         storage.save("valid.save", original);
-        GameState unsupported = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState unsupported = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         unsupported.physics.bodies.add(new UnsavableBody(unsupported.identification));
         assertThrows(IllegalArgumentException.class, new Save(storage, "valid.save", unsupported));
         assertThrows(FileAlreadyExistsException.class, new SaveNew(storage, "valid.save", original));
@@ -117,7 +117,7 @@ class SaveStorageTest {
         SaveStorage storage = new SaveStorage(directory);
         assertEquals(List.of(), storage.listSaves());
         assertThrows(IOException.class, new Load(storage, "link.save"));
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         assertThrows(IOException.class, new Save(storage, "link.save", state));
         assertTrue(Files.isSymbolicLink(link));
         assertEquals("keep", Files.readString(outside));

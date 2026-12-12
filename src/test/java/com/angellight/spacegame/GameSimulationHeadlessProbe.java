@@ -12,7 +12,7 @@ public final class GameSimulationHeadlessProbe {
             throw new IllegalStateException("Probe requires headless mode");
         }
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
-            GameState state = GameInitializer.create(environment);
+            GameState state = GameInitializer.createWorld(environment);
             GameSimulation simulation = new GameSimulation(state);
             for (int step = 0; step < 50; step++) {
                 simulation.step(0.001);

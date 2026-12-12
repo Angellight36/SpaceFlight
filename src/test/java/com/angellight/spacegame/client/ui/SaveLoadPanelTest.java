@@ -98,7 +98,7 @@ class SaveLoadPanelTest {
     void invalidSaveLeavesTheGameRunningAndAllowsRetry(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         Files.writeString(directory.resolve("bad.save"), "invalid");
-        storage.save("valid.save", GameInitializer.create(SimulationEnvironment.SINGLE_PLANET));
+        storage.save("valid.save", GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET));
         Desktop desktop = new Desktop(storage);
         GameState original = desktop.server.getState();
 
@@ -132,7 +132,7 @@ class SaveLoadPanelTest {
     @Test
     void scrollableListConsumesWheelAndPanelOwnsDragWithoutCreatingGameplayBodies(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         for (int i = 10; i < 24; i++) storage.save("flight-" + i + ".save", state);
         Desktop desktop = new Desktop(storage);
         double originalScale = desktop.camera.getWorldScale().getPixelsPerWorldUnit();

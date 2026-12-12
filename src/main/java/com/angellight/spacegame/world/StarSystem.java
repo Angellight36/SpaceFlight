@@ -3,11 +3,9 @@ package com.angellight.spacegame.world;
 import java.util.Objects;
 
 import com.angellight.engine.Registry;
-import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;
@@ -15,10 +13,8 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 
 /**
  * Owns celestial bodies and delegates their force preparation. Spawning adds
- * hierarchy membership and registers the same physical state. Client visuals are
- * bound separately, with the two-registry constructor retained for legacy callers.
- * Body iteration is read-only so spawning cannot
- * bypass the single-system ownership check.
+ * hierarchy membership and registers the same physical state. Body iteration is
+ * read-only so spawning cannot bypass the single-system ownership check.
  */
 public class StarSystem implements Identification, Storable<StarSystem> {
     private static final Codec CODEC = new Codec();
@@ -28,10 +24,9 @@ public class StarSystem implements Identification, Storable<StarSystem> {
     /** Live, read-only iteration over bodies spawned into this system. */
     public final Iterable<CelestialBody> bodies = registeredBodies;
     private final PhysicsRegistry physicsRegistry;
-    private final RenderableRegistry renderables;
 
     /**
-     * Uses only physical registration; a client can bind the existing visual views separately.
+     * Creates a system backed by the supplied physics registry.
      *
      * @param identification state-owned allocator for persistent IDs
      * @param physicsRegistry authoritative registry in which celestial bodies are registered
@@ -43,7 +38,6 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         }
         id = identification.nextID();
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
-        this.renderables = null;
     }
 
     /**
@@ -60,23 +54,6 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         return id;
     }
 
-    /**
-     * Uses the existing shared registries for bodies spawned into this system.
-     *
-     * @param identification state-owned allocator for persistent IDs
-     * @param physicsRegistry authoritative registry in which celestial bodies are registered
-     * @param renderables client render registry for bodies created in this world
-     */
-    public StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry, RenderableRegistry renderables) {
-        this.identification = Objects.requireNonNull(identification, "identification");
-        if (physicsRegistry.getIdentification() != identification) {
-            throw new IllegalArgumentException("Star system and physics registry must share an IDGenerator");
-        }
-        id = identification.nextID();
-        this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry cannot be null");
-        this.renderables = Objects.requireNonNull(renderables, "renderables cannot be null");
-    }
-
     private StarSystem(IDGenerator identification, PhysicsRegistry physicsRegistry, long id) {
         this.identification = Objects.requireNonNull(identification, "identification");
         if (physicsRegistry.getIdentification() != identification) {
@@ -84,7 +61,6 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         }
         this.id = identification.requireIssued(id);
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
-        this.renderables = null;
     }
 
     /**
@@ -111,10 +87,6 @@ public class StarSystem implements Identification, Storable<StarSystem> {
         body.claimSystem(this);
         registeredBodies.add(body);
         physicsRegistry.bodies.add(body.physicalBody);
-        if (renderables != null) {
-            for (Renderable renderable : body.renderables)
-                renderables.add(renderable);
-        }
         return body;
     }
 

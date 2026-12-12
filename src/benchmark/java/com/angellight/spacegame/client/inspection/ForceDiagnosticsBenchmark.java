@@ -70,7 +70,7 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private static Measurement pipeline(int mode, int frames) {
-        GameState state = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         GameSimulation simulation = new GameSimulation(state);
         SnapshotGenerator snapshots = new SnapshotGenerator();
         DoubleConsumer samples = new ForceSample(state, snapshots);
@@ -102,7 +102,7 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private static void isolated(int count) {
-        GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         PhysicsRegistry registry = state.physics;
         for (int index = 0; index < count; index++) {
             PhysicalBody body = new PhysicalBody(state.identification, 1e12 + index * 1e10);

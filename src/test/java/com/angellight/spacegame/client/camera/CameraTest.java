@@ -1,7 +1,6 @@
 package com.angellight.spacegame.client.camera;
 
 import com.angellight.spacegame.client.ui.UIRegistry;
-import com.angellight.spacegame.IDGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,36 +25,34 @@ import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.engine.window.backend.swing.WorldView;
 
 import com.angellight.spacegame.client.render.Frame;
+import com.angellight.spacegame.client.render.BodyRenderable;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.client.render.RenderableRegistry;
-import com.angellight.spacegame.world.BodyFactory;
-import com.angellight.spacegame.world.CelestialBody;
 
 /** Protects camera modes, target lifecycle, immutable zoom, and the real engine render/input transform. */
 class CameraTest {
-    private static final IDGenerator TEST_IDS = new IDGenerator();
-
     @Test
     void trackingAndFreePanningShareStableBoundsWithoutMovingTheBody() {
         RenderableRegistry visuals = new RenderableRegistry();
-        CelestialBody body = bodyAt(1000, -2000);
-        visuals.add(body.renderable, true);
+        Position bodyPosition = new Position(1000, -2000);
+        BodyRenderable bodyVisual = visual(bodyPosition);
+        visuals.add(bodyVisual, true);
         Camera camera = new Camera(visuals, new WorldScale(0.025));
         Bounds bounds = camera.getFollowBounds();
-        assertSame(body.renderable, camera.getFollowTarget());
-        body.physicalBody.setPosition(1500, -1000);
+        assertSame(bodyVisual, camera.getFollowTarget());
+        bodyPosition.setPos(1500, -1000);
         assertEquals(1500, camera.getX());
         assertEquals(-1000, camera.getY());
 
         camera.toggleFollow();
-        body.physicalBody.setPosition(2000, -500);
+        bodyPosition.setPos(2000, -500);
         assertFalse(camera.isFollowing());
         assertEquals(1500, camera.getX());
         camera.pan(25, -50);
         assertEquals(1525, camera.getX());
         assertEquals(-1050, camera.getY());
-        assertEquals(2000, body.physicalBody.getPosition().x);
-        assertEquals(-500, body.physicalBody.getPosition().y);
+        assertEquals(2000, bodyPosition.getX());
+        assertEquals(-500, bodyPosition.getY());
 
         camera.toggleFollow();
         assertTrue(camera.isFollowing());
@@ -67,25 +64,25 @@ class CameraTest {
     @Test
     void targetCyclingWrapsAndRemovalFreezesTheLastObservedPosition() {
         RenderableRegistry visuals = new RenderableRegistry();
-        CelestialBody first = bodyAt(10, 0);
-        CelestialBody second = bodyAt(20, 0);
-        CelestialBody third = bodyAt(30, 0);
-        visuals.add(first.renderable);
-        visuals.add(second.renderable, true);
-        visuals.add(third.renderable);
+        BodyRenderable firstVisual = visual(10, 0);
+        BodyRenderable secondVisual = visual(20, 0);
+        BodyRenderable thirdVisual = visual(30, 0);
+        visuals.add(firstVisual);
+        visuals.add(secondVisual, true);
+        visuals.add(thirdVisual);
         Camera camera = new Camera(visuals, new WorldScale(1));
-        assertSame(second.renderable, camera.getFollowTarget());
+        assertSame(secondVisual, camera.getFollowTarget());
         camera.nextTarget();
-        assertSame(third.renderable, camera.getFollowTarget());
+        assertSame(thirdVisual, camera.getFollowTarget());
         camera.nextTarget();
-        assertSame(first.renderable, camera.getFollowTarget());
+        assertSame(firstVisual, camera.getFollowTarget());
         camera.previousTarget();
-        assertSame(third.renderable, camera.getFollowTarget());
-        visuals.remove(third.renderable);
+        assertSame(thirdVisual, camera.getFollowTarget());
+        visuals.remove(thirdVisual);
         assertNull(camera.getFollowTarget());
         assertEquals(30, camera.getX());
         camera.nextTarget();
-        assertSame(first.renderable, camera.getFollowTarget());
+        assertSame(firstVisual, camera.getFollowTarget());
 
         Camera empty = new Camera(new RenderableRegistry(), new WorldScale(1));
         empty.nextTarget();
@@ -119,17 +116,17 @@ class CameraTest {
     @Test
     void positionAndOrientationLocksAreIndependentAndRotateScreenInput() {
         RenderableRegistry visuals = new RenderableRegistry();
-        CelestialBody ship = bodyAt(10, 20);
-        CelestialBody planet = bodyAt(-30, 40);
-        visuals.add(ship.renderable, true);
-        visuals.add(planet.renderable);
+        BodyRenderable shipVisual = visual(10, 20);
+        BodyRenderable planetVisual = visual(-30, 40);
+        visuals.add(shipVisual, true);
+        visuals.add(planetVisual);
         Camera camera = new Camera(visuals, new WorldScale(2));
-        camera.follow(ship.renderable);
-        planet.renderable.setOrientation(Math.PI / 2);
-        camera.lockOrientationTo(planet.renderable);
+        camera.follow(shipVisual);
+        planetVisual.setOrientation(Math.PI / 2);
+        camera.lockOrientationTo(planetVisual);
 
-        assertSame(ship.renderable, camera.getFollowTarget());
-        assertSame(planet.renderable, camera.getOrientationTarget());
+        assertSame(shipVisual, camera.getFollowTarget());
+        assertSame(planetVisual, camera.getOrientationTarget());
         assertEquals(10, camera.getX());
         assertEquals(20, camera.getY());
         Vec2 rightOnScreen = camera.screenDirectionToWorld(1, 0);
@@ -141,12 +138,12 @@ class CameraTest {
 
         camera.pan(5, -7);
         assertFalse(camera.isFollowing());
-        assertSame(planet.renderable, camera.getOrientationTarget());
+        assertSame(planetVisual, camera.getOrientationTarget());
         assertEquals(0, camera.getOrientationRadians(), 1e-12);
-        planet.renderable.setOrientation(0.75);
+        planetVisual.setOrientation(0.75);
         assertEquals(0.75 - Math.PI / 2, camera.getOrientationRadians(), 1e-12);
         camera.unlockOrientation();
-        planet.renderable.setOrientation(1.25);
+        planetVisual.setOrientation(1.25);
         assertNull(camera.getOrientationTarget());
         assertEquals(0.75 - Math.PI / 2, camera.getOrientationRadians(), 1e-12);
     }
@@ -154,17 +151,17 @@ class CameraTest {
     @Test
     void orientationLockPreservesViewAndCtrlDragOwnsPointer() {
         RenderableRegistry visuals = new RenderableRegistry();
-        CelestialBody first = bodyAt(0, 0);
-        CelestialBody second = bodyAt(10, 0);
-        visuals.add(first.renderable, true);
-        visuals.add(second.renderable);
+        BodyRenderable firstVisual = visual(0, 0);
+        BodyRenderable secondVisual = visual(10, 0);
+        visuals.add(firstVisual, true);
+        visuals.add(secondVisual);
         Camera camera = new Camera(visuals, new WorldScale(1));
         camera.setOrientationRadians(0.4);
-        first.renderable.setOrientation(1.2);
-        second.renderable.setOrientation(2.5);
-        camera.lockOrientationTo(first.renderable);
+        firstVisual.setOrientation(1.2);
+        secondVisual.setOrientation(2.5);
+        camera.lockOrientationTo(firstVisual);
         assertEquals(0.4, camera.getOrientationRadians(), 1e-12);
-        camera.lockOrientationTo(second.renderable);
+        camera.lockOrientationTo(secondVisual);
         assertEquals(0.4, camera.getOrientationRadians(), 1e-12);
 
         CameraControls rotation = new CameraControls(camera);
@@ -175,11 +172,11 @@ class CameraTest {
         rotation.preparePointerRouting(true, true);
         rotation.mouseDragged(MouseButton.PRIMARY, new com.angellight.spacegame.client.ui.MousePosition(true, 280, 100, true, 0, 0));
         assertEquals(0.4 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
-        second.renderable.setOrientation(2.7);
+        secondVisual.setOrientation(2.7);
         assertEquals(0.6 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
         rotation.mouseReleased(MouseButton.PRIMARY);
         camera.unlockOrientation();
-        second.renderable.setOrientation(2.9);
+        secondVisual.setOrientation(2.9);
         assertEquals(0.6 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
 
         CameraControls cameraInput = new CameraControls(camera);
@@ -196,18 +193,23 @@ class CameraTest {
         SwingUtilities.invokeAndWait(new RenderingCase());
     }
 
-    private static CelestialBody bodyAt(double x, double y) {
-        return BodyFactory.planet(TEST_IDS).radius(2).position(x, y).build();
+    private static BodyRenderable visual(Position position) {
+        return new BodyRenderable(position, 2, Color.BLUE);
+    }
+
+    private static BodyRenderable visual(double x, double y) {
+        return visual(new Position(x, y));
     }
 
     private static final class RenderingCase implements Runnable {
         @Override
         public void run() {
             RenderableRegistry visuals = new RenderableRegistry();
-            CelestialBody first = bodyAt(100, 200);
-            CelestialBody second = bodyAt(-200, 300);
-            visuals.add(first.renderable, true);
-            visuals.add(second.renderable);
+            Position firstPosition = new Position(100, 200);
+            BodyRenderable firstVisual = visual(firstPosition);
+            BodyRenderable secondVisual = visual(-200, 300);
+            visuals.add(firstVisual, true);
+            visuals.add(secondVisual);
             Camera camera = new Camera(visuals, new WorldScale(2));
             Frame frame = new Frame(visuals, new UIRegistry(), camera);
             Bounds stable = frame.getFollowTarget();
@@ -237,8 +239,8 @@ class CameraTest {
             Position center = view.screenToWorld(400.5f, 301.5f);
             assertEquals(-200f, center.getX());
             assertEquals(300f, center.getY());
-            assertEquals(100, first.physicalBody.getPosition().x);
-            assertEquals(200, first.physicalBody.getPosition().y);
+            assertEquals(100, firstPosition.getX());
+            assertEquals(200, firstPosition.getY());
         }
     }
 }

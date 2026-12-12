@@ -4,12 +4,9 @@ package com.angellight.spacegame.world;
 
 import java.util.Objects;
 
-import com.angellight.engine.Registry;
-import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.client.render.BodyRenderable;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;
@@ -17,8 +14,8 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 
 /**
  * Owns one celestial object's classification, geometry, and physical component.
- * Mass and motion live in PhysicalBody; celestial-specific systems will determine
- * the forces and mass changes applied to that component.
+ * Mass and motion live in PhysicalBody; this world model has no client rendering
+ * state.
  */
 public class CelestialBody implements Identification, Storable<CelestialBody> {
     private static final Codec CODEC = new Codec();
@@ -42,11 +39,6 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
     private StarSystem starSystem;
     /** Authoritative physical component owned by this celestial entity. */
     public final PhysicalBody physicalBody;
-    /** Derived primary visual, centered on the owned body; not authoritative state to serialize. */
-    public final BodyRenderable renderable;
-    /** Owned visual components, including the primary body visual. */
-    public final Registry<Renderable> renderables = new Registry<>();
-
     /**
      * Creates its own unregistered physical body; inertial mass is in kilograms and radius in meters.
      *
@@ -82,8 +74,6 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         if (physicalBody.getIdentification() != identification) {
             throw new IllegalArgumentException("Celestial body and physical body must share an IDGenerator");
         }
-        renderable = new BodyRenderable(physicalBody.getPositionView(), radius, BodyRenderable.defaultColor(kind));
-        renderables.add(renderable);
     }
 
     /**
@@ -101,7 +91,6 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
      * @return state-owned persistent ID allocator
      */
     public final IDGenerator getIdentification() { return identification; }
-
     @Override
     public final long getID() {
         return id;

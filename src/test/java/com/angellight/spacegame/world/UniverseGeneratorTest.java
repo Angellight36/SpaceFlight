@@ -18,7 +18,6 @@ import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Checks hierarchical orbit setup, drift removal, and unchanged registration and geometry. */
 class UniverseGeneratorTest {
@@ -28,8 +27,7 @@ class UniverseGeneratorTest {
     void starterSystemUsesNestedBarycentersWithoutAddingSimulationObjectsOrDrift() {
         Universe universe = new Universe(TEST_IDS);
         PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        RenderableRegistry visuals = new RenderableRegistry();
-        UniverseGenerator.generate(TEST_IDS, universe, physics, visuals);
+        UniverseGenerator.generate(TEST_IDS, universe, physics, SimulationEnvironment.SOLAR_SYSTEM);
         assertEquals(1, universe.starSystems.size());
         StarSystem system = universe.starSystems.get(0);
         CelestialBody star = find(system, CelestialBody.Kind.STAR);
@@ -40,7 +38,6 @@ class UniverseGeneratorTest {
         assertBody(moon, 1e17, 1.5e5, 1.02e8);
         assertIterableEquals(List.of(star, planet, moon), system.bodies);
         assertIterableEquals(List.of(star.physicalBody, planet.physicalBody, moon.physicalBody), physics.bodies);
-        assertIterableEquals(List.of(star.renderable, planet.renderable, moon.renderable), visuals);
         assertSame(system, planet.getStarSystem());
 
         OrbitalSystem planetMoon = new OrbitalSystem(planet.physicalBody, moon.physicalBody);

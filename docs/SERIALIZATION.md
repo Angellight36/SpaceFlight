@@ -156,10 +156,10 @@ different graphs in one state: low-level registries remain directly mutable, and
 state serializer rejects physical bodies from another generator.
 
 Save at a completed simulation boundary on the owning thread. Commands, camera,
-local control selection, render registries, snapshot identity labels, force-sample
+local control selection, client render registries, snapshot identity labels, force-sample
 history and diagnostic caches are client/transient data and are not restored.
-Attach a new client after loading if those views are needed. Runtime-created custom
-renderables and customized colors are also presentation data and are not preserved.
+Attach a new client after loading if those views are needed. Client-generated
+renderables and customized colors are presentation data and are not preserved.
 Current built-in classes are supported. A custom `PhysicalBody`, `SpaceShip`,
 `CelestialBody`, `StarSystem`, `Universe` or `PhysicsRegistry` subclass may carry
 additional behavior or state; the built-in codec rejects it rather than silently

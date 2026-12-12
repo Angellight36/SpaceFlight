@@ -41,7 +41,7 @@ public final class HeadlessMain {
     static void run(HeadlessOptions options) throws IOException {
         Path defaultDirectory = Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
         SaveStorage storage = new SaveStorage(options.saveDirectory().orElse(defaultDirectory));
-        GameState state = options.loadFile().isPresent() ? storage.load(options.loadFile().orElseThrow()) : GameInitializer.create(options.environment());
+        GameState state = options.loadFile().isPresent() ? storage.load(options.loadFile().orElseThrow()) : GameInitializer.createWorld(options.environment());
         GameStateProvider states = new GameStateProvider(state);
         Engine engine = new Engine();
         HeadlessLoop loop = new HeadlessLoop(states, options.substeps(), options.duration(), engine::stop);
@@ -68,7 +68,7 @@ public final class HeadlessMain {
     static void runUnrestricted(HeadlessOptions options) throws IOException {
         Path defaultDirectory = Path.of(System.getProperty("user.home"), "SpaceFlight", "saves");
         SaveStorage storage = new SaveStorage(options.saveDirectory().orElse(defaultDirectory));
-        GameState state = options.loadFile().isPresent() ? storage.load(options.loadFile().orElseThrow()) : GameInitializer.create(options.environment());
+        GameState state = options.loadFile().isPresent() ? storage.load(options.loadFile().orElseThrow()) : GameInitializer.createWorld(options.environment());
         GameStateProvider states = new GameStateProvider(state);
         HeadlessLoop loop = new HeadlessLoop(states, options.substeps(), options.duration(), HeadlessMain::onUnrestrictedComplete);
 

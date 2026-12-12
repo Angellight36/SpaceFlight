@@ -48,7 +48,7 @@ public final class ShipRenderable extends Square implements CameraOrientationTar
      * @return cosine of the current heading in universe axes
      */
     public double getHeadingCos() {
-        return physicalBody == null ? heading.getCos() : physicalBody.getHeading().getCos();
+        return physicalBody == null ? heading.getCos() : physicalBody.getOrientation().getCos();
     }
 
     /**
@@ -57,12 +57,12 @@ public final class ShipRenderable extends Square implements CameraOrientationTar
      * @return sine of the current heading in universe axes
      */
     public double getHeadingSin() {
-        return physicalBody == null ? heading.getSin() : physicalBody.getHeading().getSin();
+        return physicalBody == null ? heading.getSin() : physicalBody.getOrientation().getSin();
     }
 
     @Override
     public double getCameraOrientationRadians() {
-        return physicalBody == null ? heading.getTheta() : physicalBody.getHeading().getTheta();
+        return physicalBody == null ? heading.getTheta() : physicalBody.getOrientation().getTheta();
     }
 
 }

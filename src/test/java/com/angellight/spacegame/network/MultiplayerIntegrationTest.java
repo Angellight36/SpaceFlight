@@ -31,7 +31,7 @@ class MultiplayerIntegrationTest {
     void twoAuthenticatedObserversShareCelestialPublicationsAndControlIndependentCameras() throws Exception {
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport firstSocket = listener.connect(); Transport secondSocket = listener.connect()) {
             var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-            int worldBodyCount = state.physics.bodies.size();
+            int worldBodyCount = state.physics.size();
             ServerLoop server = new ServerLoop(state, listener, 2, 30);
             ClientScene first = new ClientScene(firstSocket);
             ClientScene second = new ClientScene(secondSocket);

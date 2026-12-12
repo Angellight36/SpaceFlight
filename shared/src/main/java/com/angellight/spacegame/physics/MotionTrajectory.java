@@ -3,11 +3,15 @@ package com.angellight.spacegame.physics;
 // TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
 
 import java.util.Objects;
+import java.util.List;
+
+import com.angellight.spacegame.IdentityRegistry;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
 /**
- * A frozen inertial trajectory under the force and torque prepared at capture time.
- * Values are in SI units and universe axes. Capture again after a force or velocity change.
+ * Frozen center-of-mass and angular motion under loads prepared at capture time.
+ * Translational values use root-frame axes and SI units.
  */
 public final class MotionTrajectory {
     private final double x, y, vx, vy, ax, ay, heading, angularVelocity, angularAcceleration;
@@ -25,18 +29,28 @@ public final class MotionTrajectory {
     }
 
     /**
-     * Captures world position and velocity plus acceleration from the current accumulated loads.
+     * Captures center-of-mass position and velocity plus acceleration from the current loads.
      * This does not consume forces or retain mutable vectors from the body.
      *
      * @param body physical body whose current state is read
      * @return frozen world-space trajectory driven by the captured force and torque
      */
-    public static MotionTrajectory capture(PhysicalBody body) {
+    public static MotionTrajectory capture(PhysicalBody body, IdentityRegistry identities) {
         Objects.requireNonNull(body, "body");
-        Vec2 position = body.getPosition();
-        Vec2 velocity = body.getVelocity();
-        Vec2 force = body.getAccumulatedForceRef();
-        return new MotionTrajectory(position.x, position.y, velocity.x, velocity.y, force.x / body.getMass(), force.y / body.getMass(), body.getHeading().getTheta(), body.getAngularVelocity(), body.getAccumulatedTorque() / body.getMomentOfInertia());
+        Objects.requireNonNull(identities, "identities");
+        ReferenceFrameTransform.State frame = ReferenceFrameTransform.capture(body, identities);
+        Angle2D orientation = new Angle2D(frame.orientation());
+        Vec2 localOffset = body.getCenterOfMass();
+        Vec2 offset = new Vec2(orientation.rotateX(localOffset.x, localOffset.y), orientation.rotateY(localOffset.x, localOffset.y));
+        double angularVelocity = frame.angularVelocity();
+        double velocityX = frame.velocity().x - angularVelocity * offset.y;
+        double velocityY = frame.velocity().y + angularVelocity * offset.x;
+        Vec2 force = body.getAccumulatedForce();
+        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, identities);
+        ImmutableReferenceFrame root = path.get(path.size() - 1);
+        ImmutableReferenceFrame parent = body.getParentID() == null ? body : identities.require(body.getParentID(), ImmutableReferenceFrame.class);
+        Vec2 worldForce = parent == body ? force : ReferenceFrameTransform.transformDirection(parent, root, force, identities);
+        return new MotionTrajectory(frame.origin().x + offset.x, frame.origin().y + offset.y, velocityX, velocityY, worldForce.x / body.getMass(), worldForce.y / body.getMass(), frame.orientation(), angularVelocity, body.getAccumulatedTorque() / body.getMomentOfInertia());
     }
 
     /**

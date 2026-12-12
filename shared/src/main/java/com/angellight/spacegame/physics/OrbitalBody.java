@@ -23,10 +23,10 @@ public interface OrbitalBody {
     }
 
     /** {@return the position, or inertial center of mass of a subsystem, in meters} */
-    Vec2 getPosition();
+    Vec2 getOrbitalPosition();
 
     /** {@return velocity, or inertial-mass-weighted subsystem velocity, in meters per second} */
-    Vec2 getVelocity();
+    Vec2 getOrbitalVelocity();
 
     /**
      * Sets velocity without changing position. A subsystem applies one common
@@ -34,5 +34,5 @@ public interface OrbitalBody {
      *
      * @param velocity replacement inertial velocity in m/s
      */
-    void setVelocity(Vec2 velocity);
+    void setOrbitalVelocity(Vec2 velocity);
 }

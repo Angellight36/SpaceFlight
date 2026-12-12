@@ -4,15 +4,18 @@ import java.util.Objects;
 import java.util.function.DoubleConsumer;
 
 import com.angellight.spacegame.physics.GravitySolver;
+import com.angellight.spacegame.physics.PhysicsSolver;
 
 /** Advances celestial gravity and motion in the authoritative world. */
 public final class GameSimulation {
     private final GameState state;
     private final GravitySolver gravity;
+    private final PhysicsSolver physics;
 
     public GameSimulation(GameState state) {
         this.state = Objects.requireNonNull(state, "state");
-        gravity = new GravitySolver(state.physics);
+        gravity = new GravitySolver(state.physics, state.identities);
+        physics = new PhysicsSolver(state.physics, state.identities);
     }
 
     public GameState getState() { return state; }
@@ -41,7 +44,7 @@ public final class GameSimulation {
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }
-            state.physics.update(dt);
+            physics.update(dt);
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
     }

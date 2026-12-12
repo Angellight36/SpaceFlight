@@ -43,13 +43,13 @@ public class UniverseGenerator {
                 CelestialBody moon = BodyFactory.moon(identification).mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn(universe);
                 configureRotation(star);
                 configureRotation(moon);
-                initOrbit(planet.physicalBody, moon.physicalBody);
-                OrbitalSystem planetMoonSystem = new OrbitalSystem(planet.physicalBody, moon.physicalBody);
-                initOrbit(star.physicalBody, planetMoonSystem);
-                OrbitalSystem wholeOrbit = new OrbitalSystem(star.physicalBody, planetMoonSystem);
-                wholeOrbit.setVelocity(new Vec2(0, 0));
-                planet.physicalBody.setReferenceFrame(star.physicalBody.getCoordinateFrame());
-                moon.physicalBody.setReferenceFrame(planet.physicalBody.getCoordinateFrame());
+                initOrbit(planet, moon);
+                OrbitalSystem planetMoonSystem = new OrbitalSystem(planet, moon);
+                initOrbit(star, planetMoonSystem);
+                OrbitalSystem wholeOrbit = new OrbitalSystem(star, planetMoonSystem);
+                wholeOrbit.setOrbitalVelocity(new Vec2(0, 0));
+                planet.changeParentID(star.getID(), universe.getIdentityRegistry());
+                moon.changeParentID(planet.getID(), universe.getIdentityRegistry());
         }
 
         private static CelestialBody spawnStarterPlanet(IDGenerator identification, Universe universe, double x) {
@@ -61,9 +61,9 @@ public class UniverseGenerator {
         /** Preserves the starter body's disk inertia and one-day rotation period. */
         private static void configureRotation(CelestialBody body) {
                 double radius = body.getRadius();
-                body.physicalBody.setMomentOfInertia(0.5 * body.physicalBody.getMass() * radius * radius);
+                body.setMomentOfInertia(0.5 * body.getMass() * radius * radius);
                 if (body.getKind() == CelestialBody.Kind.PLANET || body.getKind() == CelestialBody.Kind.MOON) {
-                        body.physicalBody.setAngularVelocity(2 * Math.PI / 86_400);
+                        body.setAngularVelocity(2 * Math.PI / 86_400);
                 }
         }
 
@@ -85,7 +85,7 @@ public class UniverseGenerator {
         public static void initOrbit(OrbitalBody parent, OrbitalBody child) {
                 double parentGravitationalMass = requireOrdinaryMass(parent);
                 double childGravitationalMass = requireOrdinaryMass(child);
-                Vec2 displacement = VectorMath.subtract(child.getPosition(), parent.getPosition());
+                Vec2 displacement = VectorMath.subtract(child.getOrbitalPosition(), parent.getOrbitalPosition());
                 double distance = VectorMath.length(displacement);
                 if (!Double.isFinite(distance) || distance <= 0) {
                         throw new IllegalArgumentException("Orbital centers must have a positive finite separation");
@@ -97,8 +97,8 @@ public class UniverseGenerator {
 
                 Vec2 orbitalVelocity = new Vec2(-direction.y * orbitalSpeed, direction.x * orbitalSpeed);
 
-                Vec2 velocity = VectorMath.add(parent.getVelocity(), orbitalVelocity);
-                child.setVelocity(velocity);
+                Vec2 velocity = VectorMath.add(parent.getOrbitalVelocity(), orbitalVelocity);
+                child.setOrbitalVelocity(velocity);
         }
 
         private static double requireOrdinaryMass(OrbitalBody body) {

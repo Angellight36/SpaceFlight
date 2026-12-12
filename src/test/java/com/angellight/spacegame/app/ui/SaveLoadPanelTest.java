@@ -146,7 +146,7 @@ class SaveLoadPanelTest {
         desktop.step(470, 24, 0, MouseButton.SECONDARY);
         desktop.step(100, 300, 0, MouseButton.SECONDARY);
         desktop.advanceServer();
-        assertEquals(0, desktop.server.getState().physics.bodies.size());
+        assertEquals(0, desktop.server.getState().physics.size());
     }
 
     private static String serialized(GameState state) {

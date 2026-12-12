@@ -3,11 +3,11 @@ package com.angellight.spacegame.physics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
@@ -34,9 +34,9 @@ public final class OrbitalTimestepBenchmark {
         for (Result result : results) {
             double positionError = 0;
             double velocityError = 0;
-            for (int i = 0; i < result.positions().size(); i++) {
-                positionError = Math.max(positionError, distance(result.positions().get(i), reference.positions().get(i)));
-                velocityError = Math.max(velocityError, distance(result.velocities().get(i), reference.velocities().get(i)));
+            for (int index = 0; index < result.positions().size(); index++) {
+                positionError = Math.max(positionError, distance(result.positions().get(index), reference.positions().get(index)));
+                velocityError = Math.max(velocityError, distance(result.velocities().get(index), reference.velocities().get(index)));
             }
             double tps = updates * 1_000_000_000d / result.elapsedNanos();
             System.out.printf(Locale.ROOT, "%d %.3f %.2f %.9g %.9g %.9g %.9g%n", result.substeps(), result.elapsedNanos() / 1_000_000d, tps, positionError, velocityError, result.energyDrift(), result.momentumError());
@@ -50,9 +50,9 @@ public final class OrbitalTimestepBenchmark {
             for (Result result : warpResults) {
                 double positionError = 0;
                 double velocityError = 0;
-                for (int i = 0; i < result.positions().size(); i++) {
-                    positionError = Math.max(positionError, distance(result.positions().get(i), warpReference.positions().get(i)));
-                    velocityError = Math.max(velocityError, distance(result.velocities().get(i), warpReference.velocities().get(i)));
+                for (int index = 0; index < result.positions().size(); index++) {
+                    positionError = Math.max(positionError, distance(result.positions().get(index), warpReference.positions().get(index)));
+                    velocityError = Math.max(velocityError, distance(result.velocities().get(index), warpReference.velocities().get(index)));
                 }
                 System.out.printf(Locale.ROOT, "%d %d %.9g %.3f %.9g %.9g %.9g%n", warp, result.substeps(), duration / result.substeps(), result.elapsedNanos() / 1_000_000d, positionError, velocityError, result.energyDrift());
             }
@@ -67,19 +67,10 @@ public final class OrbitalTimestepBenchmark {
         long start = System.nanoTime();
         for (int update = 0; update < updates; update++) simulation.advance(UPDATE_SECONDS, substeps);
         long elapsed = System.nanoTime() - start;
-        List<Vec2> positions = new ArrayList<>();
-        List<Vec2> velocities = new ArrayList<>();
-        for (PhysicalBody body : state.physics.bodies) {
-            positions.add(body.getPosition());
-            velocities.add(body.getVelocity());
-        }
-        Vec2 finalMomentum = momentum(state);
-        double momentumScale = 0;
-        for (PhysicalBody body : state.physics.bodies) {
-            Vec2 velocity = body.getVelocity();
-            momentumScale += body.getMass() * Math.hypot(velocity.x, velocity.y);
-        }
-        return new Result(substeps, elapsed, List.copyOf(positions), List.copyOf(velocities), (energy(state) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
+        List<InertialState> finalStates = inertialStates(state);
+        Vec2 finalMomentum = momentum(finalStates);
+        double momentumScale = momentumScale(finalStates);
+        return result(substeps, elapsed, finalStates, (energy(finalStates) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
     }
 
     private static Result runInterval(double duration, int substeps) {
@@ -90,47 +81,84 @@ public final class OrbitalTimestepBenchmark {
         long start = System.nanoTime();
         simulation.advance(duration, substeps);
         long elapsed = System.nanoTime() - start;
+        List<InertialState> finalStates = inertialStates(state);
+        Vec2 finalMomentum = momentum(finalStates);
+        double momentumScale = momentumScale(finalStates);
+        return result(substeps, elapsed, finalStates, (energy(finalStates) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
+    }
+
+    private static Result result(int substeps, long elapsed, List<InertialState> states, double energyDrift, double momentumError) {
         List<Vec2> positions = new ArrayList<>();
         List<Vec2> velocities = new ArrayList<>();
-        for (PhysicalBody body : state.physics.bodies) {
-            positions.add(body.getPosition());
-            velocities.add(body.getVelocity());
+        for (InertialState state : states) {
+            positions.add(state.position());
+            velocities.add(state.velocity());
         }
-        Vec2 finalMomentum = momentum(state);
-        double momentumScale = 0;
-        for (PhysicalBody body : state.physics.bodies) {
-            Vec2 velocity = body.getVelocity();
-            momentumScale += body.getMass() * Math.hypot(velocity.x, velocity.y);
-        }
-        return new Result(substeps, elapsed, List.copyOf(positions), List.copyOf(velocities), (energy(state) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
+        return new Result(substeps, elapsed, List.copyOf(positions), List.copyOf(velocities), energyDrift, momentumError);
     }
 
     private static double energy(GameState state) {
+        return energy(inertialStates(state));
+    }
+
+    private static double energy(List<InertialState> states) {
         double total = 0;
-        for (int i = 0; i < state.physics.bodies.size(); i++) {
-            PhysicalBody first = state.physics.bodies.get(i);
-            Vec2 velocity = first.getVelocity();
-            total += 0.5 * first.getMass() * (velocity.x * velocity.x + velocity.y * velocity.y);
-            for (int j = i + 1; j < state.physics.bodies.size(); j++) {
-                PhysicalBody second = state.physics.bodies.get(j);
-                double distance = distance(first.getPosition(), second.getPosition());
-                total -= Constants.GravitationalConstant * first.getGravitationalMass() * second.getGravitationalMass() / distance;
+        for (int firstIndex = 0; firstIndex < states.size(); firstIndex++) {
+            InertialState first = states.get(firstIndex);
+            Vec2 velocity = first.velocity();
+            total += 0.5 * first.body().getMass() * (velocity.x * velocity.x + velocity.y * velocity.y);
+            for (int secondIndex = firstIndex + 1; secondIndex < states.size(); secondIndex++) {
+                InertialState second = states.get(secondIndex);
+                double separation = distance(first.position(), second.position());
+                total -= Constants.GravitationalConstant * first.body().getGravitationalMass() * second.body().getGravitationalMass() / separation;
             }
         }
         return total;
     }
 
     private static Vec2 momentum(GameState state) {
+        return momentum(inertialStates(state));
+    }
+
+    private static Vec2 momentum(List<InertialState> states) {
         Vec2 total = new Vec2(0, 0);
-        for (PhysicalBody body : state.physics.bodies) {
-            Vec2 velocity = body.getVelocity();
-            total.x += body.getMass() * velocity.x;
-            total.y += body.getMass() * velocity.y;
+        for (InertialState state : states) {
+            Vec2 velocity = state.velocity();
+            total.x += state.body().getMass() * velocity.x;
+            total.y += state.body().getMass() * velocity.y;
         }
         return total;
     }
 
+    private static double momentumScale(List<InertialState> states) {
+        double total = 0;
+        for (InertialState state : states) {
+            total += state.body().getMass() * Math.hypot(state.velocity().x, state.velocity().y);
+        }
+        return total;
+    }
+
+    private static List<InertialState> inertialStates(GameState state) {
+        List<InertialState> result = new ArrayList<>();
+        for (PhysicalBody body : state.physics) {
+            result.add(inertialState(body, state.identities));
+        }
+        return result;
+    }
+
+    private static InertialState inertialState(PhysicalBody body, IdentityRegistry identities) {
+        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, identities);
+        ImmutableReferenceFrame root = path.get(path.size() - 1);
+        ImmutableReferenceFrame parent = identities.require(body.getParentID(), ImmutableReferenceFrame.class);
+        Vec2 position = body.getCenterOfMassPosition();
+        Vec2 velocity = body.getCenterOfMassVelocity();
+        Vec2 worldPosition = ReferenceFrameTransform.transformPosition(parent, root, position, identities);
+        Vec2 worldVelocity = ReferenceFrameTransform.transformVelocity(parent, root, position, velocity, identities);
+        return new InertialState(body, worldPosition, worldVelocity);
+    }
+
     private static double distance(Vec2 first, Vec2 second) { return Math.hypot(first.x - second.x, first.y - second.y); }
 
+    private record InertialState(PhysicalBody body, Vec2 position, Vec2 velocity) { }
     private record Result(int substeps, long elapsedNanos, List<Vec2> positions, List<Vec2> velocities, double energyDrift, double momentumError) { }
 }

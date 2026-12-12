@@ -11,13 +11,15 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.IdentityRegistry;
+import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.orbit.OrbitalCalculator;
 import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.physics.ReferenceFrame;
+import com.angellight.spacegame.physics.ImmutableReferenceFrame;
+import com.angellight.spacegame.physics.ReferenceFrameTransform;
 import com.angellight.spacegame.world.CelestialBody;
 
 /** Captures immutable observations of registered celestial bodies for clients and inspection. */
@@ -27,10 +29,14 @@ public final class SnapshotGenerator {
     private Publication latest = new Publication(Map.of(), List.of());
 
     /** Captures prepared force totals before the physics registry consumes them. */
-    public void capturePreparedForces(PhysicsRegistry registry, double simulationSeconds) {
+    public void capturePreparedForces(Registry<PhysicalBody> registry, IdentityRegistry frameIdentities, double simulationSeconds) {
         prepared.clear();
-        for (PhysicalBody body : registry.bodies) {
-            prepared.put(body, new ForceSampleSnapshot(simulationSeconds, body.getMass(), body.getGravitationalMass(), SnapshotVector.copyOf(body.getPosition()), SnapshotVector.copyOf(body.getVelocity()), SnapshotVector.copyOf(body.getAccumulatedForceRef()), body.getAccumulatedTorque(), SnapshotVector.ZERO));
+        for (PhysicalBody body : registry) {
+            ReferenceFrameTransform.State frame = ReferenceFrameTransform.capture(body, frameIdentities);
+            Vec2 position = centerOfMassPosition(body, frame);
+            Vec2 velocity = centerOfMassVelocity(body, frame);
+            Vec2 force = forceInRootAxes(body, frameIdentities);
+            prepared.put(body, new ForceSampleSnapshot(simulationSeconds, body.getMass(), body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(force), body.getAccumulatedTorque(), SnapshotVector.ZERO));
         }
     }
 
@@ -43,22 +49,22 @@ public final class SnapshotGenerator {
     public void publish(GameState state, SnapshotContext context) {
         IdentityHashMap<PhysicalBody, CelestialBody> celestial = celestialBodies(state);
         IdentityHashMap<PhysicalBody, PhysicsSnapshot> physics = new IdentityHashMap<>();
-        for (PhysicalBody body : state.physics.bodies) {
+        for (PhysicalBody body : state.physics) {
             CelestialBody owner = celestial.get(body);
-            long id = owner == null ? body.getID() : owner.getID();
+            long id = body.getID().getValue();
             String kind = owner == null ? "BODY" : owner.getKind().name();
             EntityIdentity identity = identities.get(body);
             if (identity == null || identity.id() != id) {
                 identity = new EntityIdentity(id, kind + " #" + id);
                 identities.put(body, identity);
             }
-            physics.put(body, capturePhysics(body, owner));
+            physics.put(body, capturePhysics(body, owner, state.identities));
         }
         identities.keySet().retainAll(physics.keySet());
         prepared.keySet().retainAll(physics.keySet());
 
         List<BodyReference> references = new ArrayList<>();
-        for (PhysicalBody body : state.physics.bodies) {
+        for (PhysicalBody body : state.physics) {
             CelestialBody owner = celestial.get(body);
             if (owner != null) {
                 references.add(new BodyReference(identities.get(body), physics.get(body), owner.getRadius()));
@@ -66,7 +72,7 @@ public final class SnapshotGenerator {
         }
 
         IdentityHashMap<PhysicalBody, EntitySnapshot> byBody = new IdentityHashMap<>();
-        for (PhysicalBody body : state.physics.bodies) {
+        for (PhysicalBody body : state.physics) {
             PhysicsSnapshot physical = physics.get(body);
             EntityIdentity identity = identities.get(body);
             Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>();
@@ -90,7 +96,7 @@ public final class SnapshotGenerator {
             byBody.put(body, new EntitySnapshot(identity, context, components, orbits));
         }
         List<EntitySnapshot> entities = new ArrayList<>();
-        for (PhysicalBody body : state.physics.bodies) {
+        for (PhysicalBody body : state.physics) {
             entities.add(byBody.get(body));
         }
         latest = new Publication(Collections.unmodifiableMap(byBody), List.copyOf(entities));
@@ -100,25 +106,56 @@ public final class SnapshotGenerator {
     private static IdentityHashMap<PhysicalBody, CelestialBody> celestialBodies(GameState state) {
         IdentityHashMap<PhysicalBody, CelestialBody> result = new IdentityHashMap<>();
         for (CelestialBody body : state.universe.bodies) {
-            result.put(body.physicalBody, body);
+            result.put(body, body);
         }
         return result;
     }
 
     /** Captures current inertial state and the surface radius needed for orbital clearance. */
-    private PhysicsSnapshot capturePhysics(PhysicalBody body, CelestialBody owner) {
+    private PhysicsSnapshot capturePhysics(PhysicalBody body, CelestialBody owner, IdentityRegistry frameIdentities) {
         double mass = body.getMass();
-        Vec2 position = body.getUniversePosition();
-        Vec2 velocity = body.getUniverseVelocity();
+        ReferenceFrameTransform.State frame = ReferenceFrameTransform.capture(body, frameIdentities);
+        Vec2 position = centerOfMassPosition(body, frame);
+        Vec2 velocity = centerOfMassVelocity(body, frame);
+        Vec2 acceleration = centerOfMassAcceleration(body, frame);
         ForceSampleSnapshot sample = prepared.get(body);
-        SnapshotVector force = sample == null ? SnapshotVector.copyOf(body.getAccumulatedForceRef()) : sample.force();
+        SnapshotVector force = sample == null ? SnapshotVector.copyOf(forceInRootAxes(body, frameIdentities)) : sample.force();
         double torque = sample == null ? body.getAccumulatedTorque() : sample.torque();
-        double heading = body.getUniverseHeading().getTheta();
+        double heading = frame.orientation();
         if (heading < 0) {
             heading += Math.PI * 2;
         }
         OptionalDouble surfaceRadius = owner == null ? OptionalDouble.empty() : OptionalDouble.of(owner.getRadius());
-        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(body.getAcceleration()), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, body.getAngularVelocity(), body.getAngularAcceleration(), torque, body.getMomentOfInertia() * body.getAngularVelocity(), body.getMomentOfInertia(), surfaceRadius);
+        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(acceleration), force, new SnapshotVector(mass * velocity.x, mass * velocity.y), heading, frame.angularVelocity(), frame.angularAcceleration(), torque, body.getMomentOfInertia() * frame.angularVelocity(), body.getMomentOfInertia(), surfaceRadius);
+    }
+
+    private static Vec2 centerOfMassPosition(PhysicalBody body, ReferenceFrameTransform.State frame) {
+        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
+        return new Vec2(frame.origin().x + offset.x, frame.origin().y + offset.y);
+    }
+
+    private static Vec2 centerOfMassVelocity(PhysicalBody body, ReferenceFrameTransform.State frame) {
+        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
+        return new Vec2(frame.velocity().x - frame.angularVelocity() * offset.y, frame.velocity().y + frame.angularVelocity() * offset.x);
+    }
+
+    private static Vec2 centerOfMassAcceleration(PhysicalBody body, ReferenceFrameTransform.State frame) {
+        Vec2 offset = rotate(new com.angellight.spacegame.math.Angle2D(frame.orientation()), body.getCenterOfMass());
+        double omega = frame.angularVelocity();
+        double alpha = frame.angularAcceleration();
+        return new Vec2(frame.acceleration().x - alpha * offset.y - omega * omega * offset.x,
+                frame.acceleration().y + alpha * offset.x - omega * omega * offset.y);
+    }
+
+    private static Vec2 forceInRootAxes(PhysicalBody body, IdentityRegistry frameIdentities) {
+        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, frameIdentities);
+        ImmutableReferenceFrame root = path.get(path.size() - 1);
+        ImmutableReferenceFrame parent = frameIdentities.require(body.getParentID(), ImmutableReferenceFrame.class);
+        return ReferenceFrameTransform.transformDirection(parent, root, body.getAccumulatedForce(), frameIdentities);
+    }
+
+    private static Vec2 rotate(com.angellight.spacegame.math.Angle2D angle, Vec2 vector) {
+        return new Vec2(angle.rotateX(vector.x, vector.y), angle.rotateY(vector.x, vector.y));
     }
 
     /**
@@ -138,7 +175,6 @@ public final class SnapshotGenerator {
 
     /** Copies an observation into a selected frozen frame; null selects universe coordinates. */
     public static EntitySnapshot inspect(EntitySnapshot entity, BodyReference reference) {
-        ReferenceFrame.State frame = reference == null ? ReferenceFrame.universe().capture() : ReferenceFrame.capture(reference.physics());
         Optional<OrbitSnapshot> orbit = Optional.empty();
         if (reference != null && reference.identity().id() != entity.identity().id()) {
             for (OrbitSnapshot existing : entity.orbits()) {
@@ -152,10 +188,56 @@ public final class SnapshotGenerator {
             }
         }
         OptionalDouble separation = orbit.isPresent() ? orbit.get().surfaceSeparation() : OptionalDouble.empty();
-        InspectionSnapshot inspection = new InspectionSnapshot(Optional.ofNullable(reference), frame.getPos(entity.physics()), frame.getVel(entity.physics()), frame.getAccel(entity.physics()), separation, orbit);
+        InspectionSnapshot inspection = new InspectionSnapshot(Optional.ofNullable(reference), inspectPosition(entity.physics(), reference), inspectVelocity(entity.physics(), reference), inspectAcceleration(entity.physics(), reference), separation, orbit);
         Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>(entity.components());
         components.put(InspectionSnapshot.class, inspection);
         return new EntitySnapshot(entity.identity(), entity.context(), components, entity.orbits());
+    }
+
+    private static SnapshotVector inspectPosition(PhysicsSnapshot body, BodyReference reference) {
+        if (reference == null) {
+            return body.position();
+        }
+        return rotate(subtract(body.position(), reference.physics().position()), -reference.physics().heading());
+    }
+
+    private static SnapshotVector inspectVelocity(PhysicsSnapshot body, BodyReference reference) {
+        if (reference == null) {
+            return body.velocity();
+        }
+        PhysicsSnapshot frame = reference.physics();
+        SnapshotVector relative = rotate(subtract(body.velocity(), frame.velocity()), -frame.heading());
+        SnapshotVector rotating = cross(frame.angularVelocity(), inspectPosition(body, reference));
+        return new SnapshotVector(relative.x() - rotating.x(), relative.y() - rotating.y());
+    }
+
+    private static SnapshotVector inspectAcceleration(PhysicsSnapshot body, BodyReference reference) {
+        if (reference == null) {
+            return body.acceleration();
+        }
+        PhysicsSnapshot frame = reference.physics();
+        SnapshotVector position = inspectPosition(body, reference);
+        SnapshotVector velocity = inspectVelocity(body, reference);
+        SnapshotVector acceleration = rotate(subtract(body.acceleration(), frame.acceleration()), -frame.heading());
+        SnapshotVector coriolis = cross(frame.angularVelocity(), velocity);
+        SnapshotVector alpha = cross(frame.angularAcceleration(), position);
+        double centrifugal = frame.angularVelocity() * frame.angularVelocity();
+        return new SnapshotVector(acceleration.x() - 2 * coriolis.x() - alpha.x() + centrifugal * position.x(),
+                acceleration.y() - 2 * coriolis.y() - alpha.y() + centrifugal * position.y());
+    }
+
+    private static SnapshotVector subtract(SnapshotVector first, SnapshotVector second) {
+        return new SnapshotVector(first.x() - second.x(), first.y() - second.y());
+    }
+
+    private static SnapshotVector rotate(SnapshotVector vector, double angle) {
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        return new SnapshotVector(vector.x() * cosine - vector.y() * sine, vector.x() * sine + vector.y() * cosine);
+    }
+
+    private static SnapshotVector cross(double angularVelocity, SnapshotVector vector) {
+        return new SnapshotVector(-angularVelocity * vector.y(), angularVelocity * vector.x());
     }
 
     private static int celestialColor(CelestialBody.Kind kind) {

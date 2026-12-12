@@ -7,7 +7,6 @@ import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.OrbitSnapshot;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.physics.Constants;
-import com.angellight.spacegame.physics.ReferenceFrame;
 
 /** Reusable instantaneous two-body calculations; no entity access, integration, collision solving or world mutation. */
 public final class OrbitalCalculator {
@@ -27,11 +26,10 @@ public final class OrbitalCalculator {
      */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, BodyReference reference) {
         PhysicsSnapshot primary = reference.physics();
-        ReferenceFrame.State frame = ReferenceFrame.capture(primary);
-        SnapshotVector position = frame.getPos(body);
+        SnapshotVector position = rotate(subtract(body.position(), primary.position()), -primary.heading());
         // Orbital elements use the inertial velocity difference; rotating-frame
         // surface velocity remains available separately for landing inspection.
-        SnapshotVector velocity = frame.getInertialRelativeVelocity(body);
+        SnapshotVector velocity = rotate(subtract(body.velocity(), primary.velocity()), -primary.heading());
         double clearance = body.surfaceRadius().orElse(0) + reference.surfaceRadius();
         OptionalDouble separation = surfaceSeparation(body, reference, position);
         double mu = Constants.GravitationalConstant * (body.gravitationalMass() / body.mass()) * primary.gravitationalMass() + Constants.GravitationalConstant * (primary.gravitationalMass() / primary.mass()) * body.gravitationalMass();
@@ -52,6 +50,16 @@ public final class OrbitalCalculator {
             return OptionalDouble.empty();
         }
         return finite(relative.length() - (body.surfaceRadius().getAsDouble() + reference.surfaceRadius()));
+    }
+
+    private static SnapshotVector subtract(SnapshotVector first, SnapshotVector second) {
+        return new SnapshotVector(first.x() - second.x(), first.y() - second.y());
+    }
+
+    private static SnapshotVector rotate(SnapshotVector vector, double angle) {
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        return new SnapshotVector(vector.x() * cosine - vector.y() * sine, vector.x() * sine + vector.y() * cosine);
     }
 
     /**

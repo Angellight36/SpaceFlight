@@ -39,7 +39,7 @@ class LocalSavesTest {
             ClientLoop client = new ClientLoop(connection, visuals, camera, new UIRegistry());
             HandshakeTestSupport.authenticate(server, client, 0.125);
             assertTrue(client.isReady());
-            assertEquals(original.physics.bodies.size(), client.getEntitySnapshots().size());
+            assertEquals(original.physics.size(), client.getEntitySnapshots().size());
             LocalSaves saves = new LocalSaves(server, client, storage);
 
             double savedAt = server.getState().getSimulationSeconds();
@@ -62,7 +62,7 @@ class LocalSavesTest {
             server.update(0.01);
             client.step(0.01, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
             assertTrue(client.isReady());
-            assertEquals(server.getState().physics.bodies.size(), client.getEntitySnapshots().size());
+            assertEquals(server.getState().physics.size(), client.getEntitySnapshots().size());
 
             var pending = saves.save("pending.save", false);
             saves.close();

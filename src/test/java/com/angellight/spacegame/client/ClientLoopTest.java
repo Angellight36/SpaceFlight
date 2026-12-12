@@ -31,7 +31,7 @@ class ClientLoopTest {
     void authenticatedObserverBecomesReadyOnWorldSnapshotAndCanPanAndRequestTime() throws Exception {
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
             var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
-            int celestialBodyCount = state.physics.bodies.size();
+            int celestialBodyCount = state.physics.size();
             ServerLoop server = new ServerLoop(state, listener, 2, 30);
             RenderableRegistry renderables = new RenderableRegistry();
             Camera camera = new Camera(renderables, new WorldScale(1));
@@ -46,7 +46,7 @@ class ClientLoopTest {
             loop.step(0.01, new KeyboardState(), IDLE);
             assertTrue(loop.isReady());
             assertEquals(celestialBodyCount, loop.getLatestSnapshot().orElseThrow().entities().size());
-            assertEquals(celestialBodyCount, state.physics.bodies.size());
+            assertEquals(celestialBodyCount, state.physics.size());
             for (var entity : loop.getEntitySnapshots()) {
                 assertTrue(entity.component(CelestialSnapshot.class).isPresent());
             }

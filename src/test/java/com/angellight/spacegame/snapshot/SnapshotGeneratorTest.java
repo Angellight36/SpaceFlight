@@ -13,8 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.physics.ReferenceFrame;
+import com.angellight.spacegame.physics.ReferenceFrameTransform;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
 import com.angellight.spacegame.world.Universe;
@@ -24,39 +23,42 @@ class SnapshotGeneratorTest {
     void celestialSnapshotsFreezePoseForcesAndIdentityAcrossLaterPublications() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
-        PhysicalBody physical = planet.physicalBody;
-        physical.setPosition(110.5, 0);
-        physical.setVelocity(3, 4);
-        physical.setMomentOfInertia(2);
-        physical.setAngularVelocity(3);
-        physical.setHeading(new Angle2D(0.25));
-        physical.addForce(new Vec2(2, 3), new Vec2(4, 0));
+        planet.setPosition(new Vec2(110.5, 0));
+        planet.setVelocity(new Vec2(3, 4));
+        planet.setMomentOfInertia(2);
+        planet.setAngularVelocity(3);
+        planet.setOrientation(new Angle2D(0.25));
+        planet.applyForce(new Vec2(2, 3), new Vec2(4, 0));
+        Vec2 initialCenterOfMassPosition = planet.getUniverseCenterOfMassPosition();
+        Vec2 initialCenterOfMassVelocity = planet.getUniverseCenterOfMassVelocity();
+        Angle2D initialHeading = planet.getUniverseHeading();
+        ReferenceFrameTransform.State initialFrame = ReferenceFrameTransform.capture(planet, state.identities);
         var generator = new SnapshotGenerator();
-        generator.capturePreparedForces(state.physics, 0.1);
-        physical.clearForces();
+        generator.capturePreparedForces(state.physics, state.identities, 0.1);
+        planet.clearForces();
 
         SnapshotContext firstContext = context(1);
         generator.publish(state, firstContext);
-        EntitySnapshot first = generator.snapshotOf(physical).orElseThrow();
+        EntitySnapshot first = generator.snapshotOf(planet).orElseThrow();
         PhysicsSnapshot physics = first.physics();
-        assertEquals(new SnapshotVector(2, 3), physics.appliedForce());
+        assertEquals(new SnapshotVector(2 * initialHeading.getCos() - 3 * initialHeading.getSin(), 2 * initialHeading.getSin() + 3 * initialHeading.getCos()), physics.appliedForce());
         assertEquals(12, physics.torque());
-        assertEquals(new SnapshotVector(3 * physical.getMass(), 4 * physical.getMass()), physics.momentum());
-        assertEquals(6, physics.angularMomentum());
-        assertEquals(0.25, physics.heading(), 1e-15);
+        assertEquals(new SnapshotVector(planet.getMass() * initialCenterOfMassVelocity.x, planet.getMass() * initialCenterOfMassVelocity.y), physics.momentum());
+        assertEquals(planet.getMomentOfInertia() * initialFrame.angularVelocity(), physics.angularMomentum());
+        assertEquals(initialHeading.getTheta(), physics.heading(), 1e-15);
         assertEquals(CelestialBody.Kind.PLANET, first.component(CelestialSnapshot.class).orElseThrow().kind());
         assertTrue(first.component(VisualSnapshot.class).isPresent());
 
-        physical.setPosition(1000, 2000);
-        physical.setVelocity(90, 99);
-        physical.setHeading(new Angle2D(1.25));
+        planet.setPosition(new Vec2(1000, 2000));
+        planet.setVelocity(new Vec2(90, 99));
+        planet.setOrientation(new Angle2D(1.25));
         generator.publish(state, context(2));
-        EntitySnapshot current = generator.snapshotOf(physical).orElseThrow();
+        EntitySnapshot current = generator.snapshotOf(planet).orElseThrow();
         assertEquals(first.identity(), current.identity());
         assertEquals(firstContext, first.context());
-        assertEquals(new SnapshotVector(110.5, 0), physics.position());
-        assertEquals(new SnapshotVector(3, 4), physics.velocity());
-        assertEquals(0.25, physics.heading(), 1e-15);
+        assertEquals(new SnapshotVector(initialCenterOfMassPosition.x, initialCenterOfMassPosition.y), physics.position());
+        assertEquals(new SnapshotVector(initialCenterOfMassVelocity.x, initialCenterOfMassVelocity.y), physics.velocity());
+        assertEquals(initialHeading.getTheta(), physics.heading(), 1e-15);
         assertThrows(UnsupportedOperationException.class, new ClearComponents(first));
         assertThrows(UnsupportedOperationException.class, new ClearOrbits(first));
     }
@@ -67,24 +69,24 @@ class SnapshotGeneratorTest {
         var generator = new SnapshotGenerator();
         generator.publish(state, context(1));
 
-        assertEquals(state.physics.bodies.size(), generator.snapshots().size());
+        assertEquals(state.physics.size(), generator.snapshots().size());
         int entityIndex = 0;
         for (var entity : generator.snapshots()) {
             assertTrue(entity.component(CelestialSnapshot.class).isPresent());
             assertTrue(entity.component(VisualSnapshot.class).isPresent());
             assertFalse(entity.identity().name().startsWith("SHIP"));
-            assertEquals(state.physics.bodies.size() - 1, entity.orbits().size());
-            assertSame(entity, generator.snapshotOf(state.physics.bodies.get(entityIndex++)).orElseThrow());
+            assertEquals(state.physics.size() - 1, entity.orbits().size());
+            assertSame(entity, generator.snapshotOf(state.physics.get(entityIndex++)).orElseThrow());
         }
 
         CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
-        EntitySnapshot snapshot = generator.snapshotOf(planet.physicalBody).orElseThrow();
+        EntitySnapshot snapshot = generator.snapshotOf(planet).orElseThrow();
         boolean hasStarReference = false;
         for (OrbitSnapshot orbit : snapshot.orbits()) {
             if (orbit.reference().identity().name().startsWith("STAR")) {
                 hasStarReference = true;
-                double dx = planet.physicalBody.getUniversePosition().x - orbit.reference().physics().position().x();
-                double dy = planet.physicalBody.getUniversePosition().y - orbit.reference().physics().position().y();
+                double dx = planet.getUniversePosition().x - orbit.reference().physics().position().x();
+                double dy = planet.getUniversePosition().y - orbit.reference().physics().position().y();
                 assertEquals(Math.hypot(dx, dy) - (planet.getRadius() + orbit.reference().surfaceRadius()), orbit.surfaceSeparation().orElseThrow(), 1e-7);
             }
         }
@@ -97,19 +99,35 @@ class SnapshotGeneratorTest {
         CelestialBody planet = bodyOfKind(state.universe, CelestialBody.Kind.PLANET);
         var generator = new SnapshotGenerator();
         generator.publish(state, context(1));
-        EntitySnapshot original = generator.snapshotOf(planet.physicalBody).orElseThrow();
+        EntitySnapshot original = generator.snapshotOf(planet).orElseThrow();
         OrbitSnapshot selected = original.orbits().get(0);
 
         EntitySnapshot inspected = SnapshotGenerator.inspect(original, selected.reference());
         InspectionSnapshot observation = inspected.component(InspectionSnapshot.class).orElseThrow();
         assertEquals(selected.reference().identity(), observation.reference().orElseThrow().identity());
         assertEquals(selected.prediction().relativePosition(), observation.position());
-        assertEquals(ReferenceFrame.capture(selected.reference().physics()).getVel(original.physics()), observation.velocity());
+        assertEquals(relativeVelocity(original.physics(), selected.reference().physics()), observation.velocity());
         assertTrue(observation.orbit().isPresent());
     }
 
     private static SnapshotContext context(long update) {
         return new SnapshotContext(update, update * 0.1, 1, SimulationEnvironment.SOLAR_SYSTEM.getArgument());
+    }
+
+    private static SnapshotVector relativeVelocity(PhysicsSnapshot body, PhysicsSnapshot reference) {
+        double angle = -reference.heading();
+        double cosine = Math.cos(angle);
+        double sine = Math.sin(angle);
+        double positionX = body.position().x() - reference.position().x();
+        double positionY = body.position().y() - reference.position().y();
+        double relativePositionX = positionX * cosine - positionY * sine;
+        double relativePositionY = positionX * sine + positionY * cosine;
+        double velocityX = body.velocity().x() - reference.velocity().x();
+        double velocityY = body.velocity().y() - reference.velocity().y();
+        double relativeVelocityX = velocityX * cosine - velocityY * sine;
+        double relativeVelocityY = velocityX * sine + velocityY * cosine;
+        return new SnapshotVector(relativeVelocityX + reference.angularVelocity() * relativePositionY,
+                relativeVelocityY - reference.angularVelocity() * relativePositionX);
     }
 
     private static CelestialBody bodyOfKind(Universe universe, CelestialBody.Kind kind) {

@@ -55,7 +55,7 @@ class PacketSerializerTest {
         WorldSnapshotPacket packet = new WorldSnapshotPacket(context, generator.snapshots());
         WorldSnapshotPacket copy = assertInstanceOf(WorldSnapshotPacket.class, roundTrip(packet));
         assertEquals(packet, copy);
-        assertEquals(state.physics.bodies.size(), copy.entities().size());
+        assertEquals(state.physics.size(), copy.entities().size());
         for (var entity : copy.entities()) {
             assertTrue(entity.component(CelestialSnapshot.class).isPresent());
         }

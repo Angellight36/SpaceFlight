@@ -3,7 +3,6 @@ package com.angellight.spacegame.client.inspection;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.server.ServerLoop;
-import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 import com.angellight.spacegame.GameInitializer;
@@ -13,11 +12,11 @@ import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.function.DoubleConsumer;
 import java.util.function.LongSupplier;
 import com.angellight.spacegame.physics.GravitySolver;
-import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.ForceBreakdownSnapshot;
@@ -75,11 +74,11 @@ public final class ForceDiagnosticsBenchmark {
         SnapshotGenerator snapshots = new SnapshotGenerator();
         DoubleConsumer samples = new ForceSample(state, snapshots);
         state.universe.updateForces();
-        new GravitySolver(state.physics).updateForces();
-        snapshots.capturePreparedForces(state.physics, state.getSimulationSeconds());
+        new GravitySolver(state.physics, state.identities).updateForces();
+        snapshots.capturePreparedForces(state.physics, state.identities, state.getSimulationSeconds());
         snapshots.publish(state, new SnapshotContext(0, 0, 1, state.getEnvironment().getArgument()));
         Clock clock = new Clock();
-        EntityInspection inspection = new EntityInspection(snapshots::snapshots, snapshots.snapshots().get(0).identity(), clock);
+        EntityInspection inspection = new EntityInspection(new SnapshotSupplier(snapshots), snapshots.snapshots().get(0).identity(), clock);
         inspection.setDetailedForcesEnabled(mode != 0);
         ForceBreakdownSnapshot previous = null;
         long cpu = CPU.getCurrentThreadCpuTime();
@@ -103,16 +102,12 @@ public final class ForceDiagnosticsBenchmark {
 
     private static void isolated(int count) {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
-        PhysicsRegistry registry = state.physics;
         for (int index = 0; index < count; index++) {
-            PhysicalBody body = new PhysicalBody(state.identification, 1e12 + index * 1e10);
-            body.setPosition(index * 1e5, (index % 7) * 1e5);
-            body.setVelocity(0, index + 1);
-            registry.bodies.add(body);
+            BodyFactory.asteroid(state.identification).mass(1e12 + index * 1e10).radius(1).position(index * 1e5, (index % 7) * 1e5).velocity(0, index + 1).spawn(state.universe);
         }
-        new GravitySolver(registry).updateForces(); // untimed setup, not a diagnostic system-wide solve
+        new GravitySolver(state.physics, state.identities).updateForces(); // untimed setup, not a diagnostic system-wide solve
         SnapshotGenerator snapshots = new SnapshotGenerator();
-        snapshots.capturePreparedForces(registry, state.getSimulationSeconds());
+        snapshots.capturePreparedForces(state.physics, state.identities, state.getSimulationSeconds());
         snapshots.publish(state, new SnapshotContext(1, 1, 1, "benchmark"));
         List<EntitySnapshot> entities = snapshots.snapshots();
         EntitySnapshot selected = SnapshotGenerator.inspect(entities.get(0), BodyReference.from(entities.get(1)));
@@ -140,11 +135,14 @@ public final class ForceDiagnosticsBenchmark {
     }
 
     private record Measurement(long cpuNanos, long wallNanos, long calculations) { }
+    private record SnapshotSupplier(SnapshotGenerator snapshots) implements Supplier<List<EntitySnapshot>> {
+        @Override public List<EntitySnapshot> get() { return snapshots.snapshots(); }
+    }
     private static final class Clock implements LongSupplier {
         private long nanos;
         @Override public long getAsLong() { return nanos; }
     }
     private record ForceSample(GameState state, SnapshotGenerator snapshots) implements DoubleConsumer {
-        @Override public void accept(double seconds) { snapshots.capturePreparedForces(state.physics, seconds); }
+        @Override public void accept(double seconds) { snapshots.capturePreparedForces(state.physics, state.identities, seconds); }
     }
 }

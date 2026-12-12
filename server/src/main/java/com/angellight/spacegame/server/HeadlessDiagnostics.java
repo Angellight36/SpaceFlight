@@ -44,7 +44,7 @@ final class HeadlessDiagnostics implements RenderFrame, AutoCloseable {
         String report = "Simulation seconds: " + state.getSimulationSeconds() + "\n"
                 + "Updates: " + update + "\n"
                 + "Environment: " + state.getEnvironment().getArgument() + "\n"
-                + "Physical bodies: " + state.physics.bodies.size() + "\n\n";
+                + "Physical bodies: " + state.physics.size() + "\n\n";
         terminal.print(report);
         terminal.flush();
         if (file != null) {

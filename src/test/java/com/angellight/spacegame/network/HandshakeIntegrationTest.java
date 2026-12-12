@@ -20,7 +20,7 @@ class HandshakeIntegrationTest {
     @Test
     void authenticatedObserverReceivesWorldSnapshotWithoutPlayerAssignment() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
-        int celestialBodies = state.physics.bodies.size();
+        int celestialBodies = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
             long connectionId = HandshakeTestSupport.connected(client);
             ServerLoop server = new ServerLoop(state, listener, 1, 30, 1000);
@@ -36,7 +36,7 @@ class HandshakeIntegrationTest {
             Packet<?> packet = PacketSerializer.deserialize(((TransportEvent.Message) event).payload());
             WorldSnapshotPacket snapshot = assertInstanceOf(WorldSnapshotPacket.class, packet);
             assertEquals(celestialBodies, snapshot.entities().size());
-            assertEquals(celestialBodies, state.physics.bodies.size());
+            assertEquals(celestialBodies, state.physics.size());
             for (var entity : snapshot.entities()) {
                 assertTrue(entity.component(CelestialSnapshot.class).isPresent());
             }
@@ -47,7 +47,7 @@ class HandshakeIntegrationTest {
     @Test
     void mismatchedChallengeResponseDoesNotAuthenticateObserverOrCreateEntities() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
-        int initialBodies = state.physics.bodies.size();
+        int initialBodies = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
             long connectionId = HandshakeTestSupport.connected(client);
             ServerLoop server = new ServerLoop(state, listener, 1, 30, 1000);
@@ -57,7 +57,7 @@ class HandshakeIntegrationTest {
             server.update(0.01);
 
             assertTrue(HandshakeTestSupport.disconnected(client));
-            assertEquals(initialBodies, state.physics.bodies.size());
+            assertEquals(initialBodies, state.physics.size());
             assertFalse(client.pollEvent() instanceof TransportEvent.Message);
         }
     }

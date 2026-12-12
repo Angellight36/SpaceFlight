@@ -3,20 +3,17 @@ package com.angellight.spacegame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-import com.angellight.spacegame.physics.PhysicsRegistry;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.serialization.SerializationRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.world.Universe;
 
 class IDGeneratorCodecTest {
     @Test
@@ -34,10 +31,6 @@ class IDGeneratorCodecTest {
         assertEquals(watermark, restored.nextID());
         assertEquals(watermark, original.identification.getCurrentCount());
 
-        PhysicsRegistry physics = new PhysicsRegistry(restored);
-        Universe universe = new Universe(restored, physics);
-        GameState adopted = new GameState(restored, universe, physics, SimulationEnvironment.EMPTY_SPACE, 0);
-        assertSame(restored, adopted.identification);
         assertEquals(watermark, original.identification.getCurrentCount());
     }
 

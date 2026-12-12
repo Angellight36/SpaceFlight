@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Measures gravity integration cost as the physical body count and subdivision count change. */
@@ -25,9 +26,7 @@ public final class SimulationScaleBenchmark {
     private static void measure(int count, int substeps, int updates) {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         for (int index = 0; index < count; index++) {
-            PhysicalBody body = new PhysicalBody(state.identification, 1e8);
-            body.setPosition(index * 1e7, (index % 2) * 1e7);
-            state.physics.bodies.add(body);
+            BodyFactory.asteroid(state.identification).mass(1e8).radius(1).position(index * 1e7, (index % 2) * 1e7).spawn(state.universe);
         }
         GameSimulation simulation = new GameSimulation(state);
         for (int index = 0; index < 2; index++) {

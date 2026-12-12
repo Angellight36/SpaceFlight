@@ -4,10 +4,13 @@ import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 import java.util.Locale;
 
-import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.world.BodyFactory;
+import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.SimulationEnvironment;
 
-/** Measures live position, velocity and acceleration transforms through cached frame paths. */
+/** Measures live point transforms through identified reference-frame hierarchies. */
 public final class ReferenceFrameBenchmark {
     private static volatile double checksum;
 
@@ -41,10 +44,10 @@ public final class ReferenceFrameBenchmark {
 
     private static void run(Fixture fixture, int iterations) {
         double total = checksum;
-        for (int i = 0; i < iterations; i++) {
-            Vec2 position = fixture.reference.getPos(fixture.observed);
-            Vec2 velocity = fixture.reference.getVel(fixture.observed);
-            Vec2 acceleration = fixture.reference.getAccel(fixture.observed);
+        for (int index = 0; index < iterations; index++) {
+            Vec2 position = ReferenceFrameTransform.transformPosition(fixture.observedParent, fixture.reference, fixture.observed.getPosition(), fixture.state.identities);
+            Vec2 velocity = ReferenceFrameTransform.transformVelocity(fixture.observedParent, fixture.reference, fixture.observed.getPosition(), fixture.observed.getVelocity(), fixture.state.identities);
+            Vec2 acceleration = ReferenceFrameTransform.transformAcceleration(fixture.observedParent, fixture.reference, fixture.observed.getPosition(), fixture.observed.getVelocity(), fixture.observed.getAcceleration(), fixture.state.identities);
             total += position.x + velocity.y + acceleration.x;
         }
         checksum = total;
@@ -67,33 +70,36 @@ public final class ReferenceFrameBenchmark {
     }
 
     private static final class Fixture {
-        private final ReferenceFrame reference;
+        private final GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        private final ImmutableReferenceFrame reference;
+        private final ImmutableReferenceFrame observedParent;
         private final PhysicalBody observed;
 
         private Fixture(int depth) {
-            IDGenerator ids = new IDGenerator();
-            PhysicalBody root = new PhysicalBody(ids, 1);
-            root.setPosition(1e12, -1e12);
-            root.setVelocity(10, -20);
-            root.setAcceleration(0.1, -0.2);
+            CelestialBody root = BodyFactory.star(state.identification).spawn(state.universe);
+            root.setPosition(new Vec2(1e12, -1e12));
+            root.setVelocity(new Vec2(10, -20));
+            root.setAcceleration(new Vec2(0.1, -0.2));
             root.setAngularVelocity(0.01);
-            ReferenceFrame parent = root.getCoordinateFrame();
-            for (int i = 0; i < depth; i++) {
-                PhysicalBody level = new PhysicalBody(ids, 1);
-                level.setReferenceFrame(parent);
-                level.setLocalPosition(100 + i, -50 - i);
-                level.setLocalVelocity(2, 3);
-                level.setLocalAcceleration(0.2, 0.3);
-                level.setLocalHeading(0.1);
-                level.setLocalAngularVelocity(0.005);
-                parent = level.getCoordinateFrame();
+            reference = root;
+            ImmutableReferenceFrame parent = root;
+            for (int index = 0; index < depth; index++) {
+                CelestialBody level = BodyFactory.planet(state.identification).spawn(state.universe);
+                level.setParentIDRaw(parent.getID());
+                level.setPosition(new Vec2(100 + index, -50 - index));
+                level.setVelocity(new Vec2(2, 3));
+                level.setAcceleration(new Vec2(0.2, 0.3));
+                level.setOrientation(new com.angellight.spacegame.math.Angle2D(0.1));
+                level.setAngularVelocity(0.005);
+                parent = level;
             }
-            reference = root.getCoordinateFrame();
-            observed = new PhysicalBody(ids, 1);
-            observed.setReferenceFrame(parent);
-            observed.setLocalPosition(3, 4);
-            observed.setLocalVelocity(5, 6);
-            observed.setLocalAcceleration(0.7, 0.8);
+            observedParent = parent;
+            CelestialBody body = BodyFactory.planet(state.identification).spawn(state.universe);
+            body.setParentIDRaw(parent.getID());
+            body.setPosition(new Vec2(3, 4));
+            body.setVelocity(new Vec2(5, 6));
+            body.setAcceleration(new Vec2(0.7, 0.8));
+            observed = body;
         }
     }
 }

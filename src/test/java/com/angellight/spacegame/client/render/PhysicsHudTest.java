@@ -32,9 +32,9 @@ class PhysicsHudTest {
         }
         SnapshotGenerator generator = new SnapshotGenerator();
         generator.publish(state, new SnapshotContext(1, 0, 1, SimulationEnvironment.SOLAR_SYSTEM.getArgument()));
-        EntitySnapshot observed = generator.snapshotOf(planet.physicalBody).orElseThrow();
-        double x = planet.physicalBody.getPosition().x;
-        double y = planet.physicalBody.getPosition().y;
+        EntitySnapshot observed = generator.snapshotOf(planet).orElseThrow();
+        double x = planet.getPosition().x;
+        double y = planet.getPosition().y;
         PhysicsHud hud = new PhysicsHud(new FixedObservation(observed));
         BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
@@ -47,8 +47,8 @@ class PhysicsHudTest {
 
         assertNotEquals(Color.BLACK.getRGB(), image.getRGB(500, 260));
         assertEquals(0, state.getSimulationSeconds());
-        assertEquals(x, planet.physicalBody.getPosition().x);
-        assertEquals(y, planet.physicalBody.getPosition().y);
+        assertEquals(x, planet.getPosition().x);
+        assertEquals(y, planet.getPosition().y);
     }
 
     private static final class FixedObservation implements Supplier<EntitySnapshot> {

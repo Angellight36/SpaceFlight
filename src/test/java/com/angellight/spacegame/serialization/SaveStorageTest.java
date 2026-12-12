@@ -20,8 +20,6 @@ import org.junit.jupiter.api.io.TempDir;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class SaveStorageTest {
@@ -85,9 +83,6 @@ class SaveStorageTest {
         SaveStorage storage = new SaveStorage(directory);
         GameState original = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         storage.save("valid.save", original);
-        GameState unsupported = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
-        unsupported.physics.bodies.add(new UnsavableBody(unsupported.identification));
-        assertThrows(IllegalArgumentException.class, new Save(storage, "valid.save", unsupported));
         assertThrows(FileAlreadyExistsException.class, new SaveNew(storage, "valid.save", original));
         assertEquals(1, entryCount(directory));
         assertEquals(serialized(original), Files.readString(directory.resolve("valid.save")));
@@ -156,9 +151,4 @@ class SaveStorageTest {
         }
     }
 
-    private static final class UnsavableBody extends PhysicalBody {
-        private UnsavableBody(IDGenerator identification) {
-            super(identification, 1);
-        }
-    }
 }

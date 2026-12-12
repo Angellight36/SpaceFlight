@@ -37,22 +37,22 @@ class SnapshotPlanetRenderingIntegrationTest {
     void generatedCelestialSnapshotRendersHeadingLockedBandsThroughTheGameplayFrame() {
         var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
         CelestialBody planet = firstPlanet(state);
-        planet.physicalBody.setHeading(new Angle2D(0));
+        planet.setOrientation(new Angle2D(0));
 
         SnapshotGenerator generator = new SnapshotGenerator();
         SnapshotContext initialContext = new SnapshotContext(1, 0, 1, "single-planet");
         generator.publish(state, initialContext);
-        EntitySnapshot initialSnapshot = snapshotFor(generator.snapshots(), planet.getID());
+        EntitySnapshot initialSnapshot = snapshotFor(generator.snapshots(), planet.getID().getValue());
         assertTrue(initialSnapshot.component(CelestialSnapshot.class).isPresent());
         assertTrue(initialSnapshot.component(VisualSnapshot.class).isPresent());
 
         RenderableRegistry registry = new RenderableRegistry();
         SnapshotPresentation presentation = new SnapshotPresentation(registry);
         presentation.apply(List.of(initialSnapshot));
-        Renderable planetVisual = presentation.find(planet.getID());
+        Renderable planetVisual = presentation.find(planet.getID().getValue());
         BodyRenderable body = assertInstanceOf(BodyRenderable.class, planetVisual,
                 "Celestial classification must select the textured body renderer even when visual geometry is also present");
-        assertEquals(planet.getID(), body.getAppearanceSeed(), "Procedural surface appearance stays keyed to entity identity");
+        assertEquals(planet.getID().getValue(), body.getAppearanceSeed(), "Procedural surface appearance stays keyed to entity identity");
 
         WorldScale scale = new WorldScale(SCREEN_RADIUS_PIXELS / planet.getRadius());
         Camera camera = new Camera(registry, scale);
@@ -64,13 +64,13 @@ class SnapshotPlanetRenderingIntegrationTest {
         assertTrue(countSurfaceBands(initialImage, body.getColor()) > 1_000,
                 "The complete snapshot-to-frame pipeline must paint broad bands over the base blue fill");
 
-        planet.physicalBody.setHeading(new Angle2D(Math.PI / 2));
+        planet.setOrientation(new Angle2D(Math.PI / 2));
         SnapshotContext rotatedContext = new SnapshotContext(2, 1d / 240, 1, "single-planet");
         generator.publish(state, rotatedContext);
-        EntitySnapshot rotatedSnapshot = snapshotFor(generator.snapshots(), planet.getID());
+        EntitySnapshot rotatedSnapshot = snapshotFor(generator.snapshots(), planet.getID().getValue());
         presentation.apply(List.of(rotatedSnapshot));
 
-        assertSame(planetVisual, presentation.find(planet.getID()), "A heading update must preserve the renderable and camera target identity");
+        assertSame(planetVisual, presentation.find(planet.getID().getValue()), "An orientation update must preserve the renderable and camera target identity");
         assertSame(body, camera.getFollowTarget());
         assertEquals(rotatedSnapshot.physics().heading(), body.getOrientation(), 1e-12,
                 "The renderable orientation must follow the authoritative physics heading");
@@ -87,9 +87,9 @@ class SnapshotPlanetRenderingIntegrationTest {
                 "Rendered surface markings must rotate with physics heading; differing pixels=" + closestRotation);
 
         camera.lockOrientationTo(body);
-        planet.physicalBody.setHeading(new Angle2D(Math.PI));
+        planet.setOrientation(new Angle2D(Math.PI));
         generator.publish(state, new SnapshotContext(3, 2d / 240, 1, "single-planet"));
-        presentation.apply(List.of(snapshotFor(generator.snapshots(), planet.getID())));
+        presentation.apply(List.of(snapshotFor(generator.snapshots(), planet.getID().getValue())));
 
         assertEquals(Math.PI / 2, camera.getOrientationRadians(), 1e-12);
         BufferedImage trackedImage = draw(frame, camera.getX(), camera.getY(), pixelsPerWorldUnit);
@@ -103,17 +103,17 @@ class SnapshotPlanetRenderingIntegrationTest {
         for (LimbView view : cases) {
             GameState state = new GameState(SimulationEnvironment.SINGLE_PLANET);
             CelestialBody planet = BodyFactory.planet(state.identification).radius(view.radius()).position(view.origin(), -view.origin()).spawn(state.universe);
-            planet.physicalBody.setHeading(new Angle2D(view.bodyAngle()));
+            planet.setOrientation(new Angle2D(view.bodyAngle()));
             SnapshotGenerator generator = new SnapshotGenerator();
             generator.publish(state, new SnapshotContext(1, 0, 1, "single-planet"));
-            EntitySnapshot snapshot = snapshotFor(generator.snapshots(), planet.getID());
+            EntitySnapshot snapshot = snapshotFor(generator.snapshots(), planet.getID().getValue());
             double surfaceRadius = snapshot.component(CelestialSnapshot.class).orElseThrow().radius();
             assertEquals(planet.getRadius(), surfaceRadius);
 
             RenderableRegistry registry = new RenderableRegistry();
             SnapshotPresentation presentation = new SnapshotPresentation(registry);
             presentation.apply(List.of(snapshot));
-            BodyRenderable body = assertInstanceOf(BodyRenderable.class, presentation.find(planet.getID()));
+            BodyRenderable body = assertInstanceOf(BodyRenderable.class, presentation.find(planet.getID().getValue()));
             Camera camera = new Camera(registry, new WorldScale(view.zoom()));
             double bearing = view.bodyAngle() + view.localLimbAngle();
             double distance = surfaceRadius + 36 / view.zoom();

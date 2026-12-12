@@ -131,7 +131,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             simulation.advance(secondsPerUpdate * acceleration, substeps, this::capturePreparedForces);
         }
         else {
-            snapshots.capturePreparedForces(simulation.getState().physics, simulation.getState().getSimulationSeconds());
+            snapshots.capturePreparedForces(simulation.getState().physics, simulation.getState().identities, simulation.getState().getSimulationSeconds());
         }
         long physicsNanos = System.nanoTime() - start;
         publishSnapshot(secondsPerUpdate, acceleration, physicsNanos);
@@ -245,7 +245,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Captures the final prepared forces before the physics registry consumes them. */
     private void capturePreparedForces(double simulationSeconds) {
-        snapshots.capturePreparedForces(simulation.getState().physics, simulationSeconds);
+        snapshots.capturePreparedForces(simulation.getState().physics, simulation.getState().identities, simulationSeconds);
     }
 
     /** Applies a validated request from an authenticated observer. */

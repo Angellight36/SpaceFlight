@@ -23,7 +23,7 @@ class ServerLoopTest {
     @Test
     void ignoresPreservedGameplayPacketsAndHonorsAuthenticatedObserverTimeRequests() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
-        int initialBodyCount = state.physics.bodies.size();
+        int initialBodyCount = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
             long connectionId = HandshakeTestSupport.connected(client);
             ServerLoop server = new ServerLoop(state, listener, 2, 30, 1000);
@@ -35,7 +35,7 @@ class ServerLoopTest {
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new FireProjectilePacket(0, 1))));
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new RespawnRequestPacket(0))));
             server.update(0.01);
-            assertEquals(initialBodyCount, state.physics.bodies.size());
+            assertEquals(initialBodyCount, state.physics.size());
             double beforePause = state.getSimulationSeconds();
 
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new TimeAccelerationPacket(0))));

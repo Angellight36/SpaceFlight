@@ -1,61 +1,62 @@
 package com.angellight.spacegame.physics;
 
+import java.util.List;
 import java.util.Objects;
 
+import com.angellight.spacegame.IdentityRegistry;
+import com.angellight.spacegame.Registry;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
-/** Prepares pairwise gravity for all registered physical bodies, independently of their owning entities. */
+/** Calculates equal and opposite pairwise gravity for the registered physical bodies. */
 public final class GravitySolver {
-    private final PhysicsRegistry physicsRegistry;
+    private final Registry<PhysicalBody> bodies;
+    private final IdentityRegistry identities;
     private final Vec2 pairForce = new Vec2(0, 0);
 
-    /**
-     * Observes the existing registry; no bodies are copied or registered by this solver.
-     *
-     * @param physicsRegistry registry of physical bodies in the current simulation
-     */
-    public GravitySolver(PhysicsRegistry physicsRegistry) {
-        this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry cannot be null");
+    public GravitySolver(Registry<PhysicalBody> bodies, IdentityRegistry identities) {
+        this.bodies = Objects.requireNonNull(bodies, "bodies");
+        this.identities = Objects.requireNonNull(identities, "identities");
     }
 
-    /**
-     * Adds equal and opposite forces once per unordered pair, using gravitational
-     * mass. Call once per physics substep before integration; existing forces
-     * remain accumulated. Zero-mass and coincident pairs are skipped.
-     */
+    /** Adds gravity once per unordered pair while preserving already accumulated forces. */
     public void updateForces() {
-        for (int i = 0; i < physicsRegistry.bodies.size(); i++) {
-            PhysicalBody a = physicsRegistry.bodies.get(i);
-            for (int j = i + 1; j < physicsRegistry.bodies.size(); j++) {
-                PhysicalBody b = physicsRegistry.bodies.get(j);
-                applyGravity(a, b);
+        for (int first = 0; first < bodies.size(); first++) {
+            PhysicalBody a = bodies.get(first);
+            for (int second = first + 1; second < bodies.size(); second++) {
+                applyGravity(a, bodies.get(second));
             }
         }
     }
 
     private void applyGravity(PhysicalBody a, PhysicalBody b) {
-        Vec2 positionA = a.getPosition();
-        Vec2 positionB = b.getPosition();
-        if (calculateForce(a.getGravitationalMass(), b.getGravitationalMass(), positionB.x - positionA.x, positionB.y - positionA.y, pairForce)) {
-            a.addForce(pairForce.x, pairForce.y);
-            b.addForce(-pairForce.x, -pairForce.y);
+        ReferenceFrameTransform.State stateA = ReferenceFrameTransform.capture(a, identities);
+        ReferenceFrameTransform.State stateB = ReferenceFrameTransform.capture(b, identities);
+        Vec2 positionA = centerOfMassPosition(a, stateA);
+        Vec2 positionB = centerOfMassPosition(b, stateB);
+        if (!calculateForce(a.getGravitationalMass(), b.getGravitationalMass(), positionB.x - positionA.x, positionB.y - positionA.y, pairForce)) {
+            return;
         }
+        applyWorldForce(a, pairForce);
+        applyWorldForce(b, new Vec2(-pairForce.x, -pairForce.y));
     }
 
-    /**
-     * Writes the force on A due to B, using gravitational masses and B-minus-A
-     * displacement in SI units. Shared by integration and snapshot diagnostics.
-     * Returns false and writes zero for zero-mass or coincident pairs. There is
-     * no distance cutoff or softening. The caller owns the output vector.
-     *
-     * @param massA gravitational mass of the receiving body in kg
-     * @param massB gravitational mass of the attracting body in kg
-     * @param dx x displacement from A to B in meters
-     * @param dy y displacement from A to B in meters
-     * @param output caller-owned vector overwritten with the force on A in newtons
-     * @return {@code true} when the pair is evaluated, or {@code false} for zero-mass or coincident pairs
-     * @throws IllegalStateException if a nonzero-mass pair contains a nonfinite gravitational mass
-     */
+    private void applyWorldForce(PhysicalBody body, Vec2 force) {
+        List<ImmutableReferenceFrame> path = ReferenceFrameTransform.pathToRoot(body, identities);
+        ImmutableReferenceFrame root = path.get(path.size() - 1);
+        Vec2 localForce = ReferenceFrameTransform.transformDirection(root, body, force, identities);
+        body.applyForce(localForce);
+    }
+
+    private static Vec2 centerOfMassPosition(PhysicalBody body, ReferenceFrameTransform.State state) {
+        Angle2D orientation = new Angle2D(state.orientation());
+        Vec2 localOffset = body.getCenterOfMass();
+        double offsetX = orientation.rotateX(localOffset.x, localOffset.y);
+        double offsetY = orientation.rotateY(localOffset.x, localOffset.y);
+        return new Vec2(state.origin().x + offsetX, state.origin().y + offsetY);
+    }
+
+    /** Writes the force on A due to B; returns false for zero-mass or coincident pairs. */
     public static boolean calculateForce(double massA, double massB, double dx, double dy, Vec2 output) {
         output.x = 0;
         output.y = 0;
@@ -69,9 +70,7 @@ public final class GravitySolver {
         if (distance == 0) {
             return false;
         }
-
         double magnitude = Constants.GravitationalConstant * massA * massB / (distance * distance);
-        // Keep the same operation order as VectorMath.normalize followed by scale.
         double largest = Math.max(Math.abs(dx), Math.abs(dy));
         double x = dx / largest;
         double y = dy / largest;

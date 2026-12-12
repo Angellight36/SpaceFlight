@@ -150,9 +150,9 @@ public final class BodyFactory {
      */
     public CelestialBody build() {
         CelestialBody body = new CelestialBody(identification, kind, mass, radius);
-        body.physicalBody.setMassGeometry(new Circle(radius));
-        body.physicalBody.setPosition(position);
-        body.physicalBody.setVelocity(velocity);
+        body.setMassGeometry(new Circle(radius));
+        body.setPosition(position);
+        body.setVelocity(velocity);
         return body;
     }
 

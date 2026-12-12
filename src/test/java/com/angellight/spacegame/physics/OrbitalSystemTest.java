@@ -1,81 +1,96 @@
 package com.angellight.spacegame.physics;
 
-import com.angellight.spacegame.IDGenerator;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import org.junit.jupiter.api.Test;
 
+import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.geometry.OrientedBox;
+import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.math.VectorMath;
 
-/** Protects live barycentric state and recursive velocity changes without altering internal motion. */
+/** Protects barycentric state and recursive velocity changes without changing internal motion. */
 class OrbitalSystemTest {
     private static final IDGenerator TEST_IDS = new IDGenerator();
 
     @Test
     void stateUsesCurrentMemberMassesAndReturnsIndependentSnapshots() {
-        PhysicalBody first = createBody(6, 10, -5, 1, -3);
-        PhysicalBody second = createBody(2, -2, 7, -7, 5);
+        TestPhysicalBody first = createBody(6, 10, -5, 1, -3);
+        TestPhysicalBody second = createBody(2, -2, 7, -7, 5);
         OrbitalBody[] members = { first, second };
         OrbitalSystem system = new OrbitalSystem(members);
         members[0] = second;
 
         assertEquals(8, system.getMass());
-        assertVector(system.getPosition(), 7, -2);
-        assertVector(system.getVelocity(), -1, -1);
-        Vec2 position = system.getPosition();
-        Vec2 velocity = system.getVelocity();
+        assertVector(system.getOrbitalPosition(), 7, -2);
+        assertVector(system.getOrbitalVelocity(), -1, -1);
+        Vec2 position = system.getOrbitalPosition();
+        Vec2 velocity = system.getOrbitalVelocity();
         position.x = 999;
         velocity.y = 999;
-        assertVector(system.getPosition(), 7, -2);
-        assertVector(system.getVelocity(), -1, -1);
+        assertVector(system.getOrbitalPosition(), 7, -2);
+        assertVector(system.getOrbitalVelocity(), -1, -1);
 
         first.setMass(2);
-        second.setPosition(-6, 9);
-        second.setVelocity(new Vec2(-5, 7));
+        second.setPosition(new Vec2(-6, 9));
+        second.setOrbitalVelocity(new Vec2(-5, 7));
         assertEquals(4, system.getMass());
-        assertVector(system.getPosition(), 2, 2);
-        assertVector(system.getVelocity(), -2, 2);
+        assertVector(system.getOrbitalPosition(), 2, 2);
+        assertVector(system.getOrbitalVelocity(), -2, 2);
     }
 
     @Test
     void nestedVelocityChangeAppliesOneCommonDeltaAndPreservesAllRelativeMotion() {
-        PhysicalBody star = createBody(20, -10, 0, 5, -1);
-        PhysicalBody planet = createBody(3, 5, 2, -4, 7);
-        PhysicalBody moon = createBody(1, 9, 3, 8, -5);
+        TestPhysicalBody star = createBody(20, -10, 0, 5, -1);
+        TestPhysicalBody planet = createBody(3, 5, 2, -4, 7);
+        TestPhysicalBody moon = createBody(1, 9, 3, 8, -5);
         OrbitalSystem planetMoon = new OrbitalSystem(planet, moon);
         OrbitalSystem system = new OrbitalSystem(star, planetMoon);
         assertEquals(24, system.getMass());
-        assertVector(system.getPosition(), -22d / 3, 0.375);
-        assertVector(system.getVelocity(), 4, -1d / 6);
+        assertVector(system.getOrbitalPosition(), -22d / 3, 0.375);
+        assertVector(system.getOrbitalVelocity(), 4, -1d / 6);
 
-        system.setVelocity(new Vec2(-2, 3));
-        assertVector(system.getVelocity(), -2, 3);
-        assertVector(star.getVelocity(), -1, 13d / 6);
-        assertVector(planet.getVelocity(), -10, 61d / 6);
-        assertVector(moon.getVelocity(), 2, -11d / 6);
-        assertVector(VectorMath.subtract(moon.getVelocity(), planet.getVelocity()), 12, -12);
-        assertVector(VectorMath.subtract(planet.getVelocity(), star.getVelocity()), -9, 8);
-        assertVector(planetMoon.getVelocity(), -7, 43d / 6);
-        assertVector(star.getPosition(), -10, 0);
-        assertVector(planet.getPosition(), 5, 2);
-        assertVector(moon.getPosition(), 9, 3);
+        system.setOrbitalVelocity(new Vec2(-2, 3));
+        assertVector(system.getOrbitalVelocity(), -2, 3);
+        assertVector(star.getOrbitalVelocity(), -1, 13d / 6);
+        assertVector(planet.getOrbitalVelocity(), -10, 61d / 6);
+        assertVector(moon.getOrbitalVelocity(), 2, -11d / 6);
+        assertVector(VectorMath.subtract(moon.getOrbitalVelocity(), planet.getOrbitalVelocity()), 12, -12);
+        assertVector(VectorMath.subtract(planet.getOrbitalVelocity(), star.getOrbitalVelocity()), -9, 8);
+        assertVector(planetMoon.getOrbitalVelocity(), -7, 43d / 6);
+        assertVector(star.getOrbitalPosition(), -10, 0);
+        assertVector(planet.getOrbitalPosition(), 5, 2);
+        assertVector(moon.getOrbitalPosition(), 9, 3);
         assertEquals(24, system.getMass());
     }
 
     @Test
+    void physicalBodyOrbitalStateUsesItsCenterOfMass() {
+        TestPhysicalBody body = createBody(2, 5, 6, 0, 0);
+        body.setMassGeometry(new OrientedBox(1, 1, 2, 0, 0));
+        body.setOrientation(new Angle2D(Math.PI / 2));
+        body.setAngularVelocity(2);
+
+        assertVector(body.getOrbitalPosition(), 5, 8);
+        body.setOrbitalVelocity(new Vec2(3, 4));
+
+        assertVector(body.getOrbitalVelocity(), 3, 4);
+        assertVector(body.getVelocity(), 7, 4);
+    }
+
+    @Test
     void emptyAndOverlappingGroupsAreRejectedRatherThanCountingOrShiftingABodyTwice() {
-        PhysicalBody first = new PhysicalBody(TEST_IDS, 10);
-        PhysicalBody second = new PhysicalBody(TEST_IDS, 1);
-        PhysicalBody third = new PhysicalBody(TEST_IDS, 1000);
+        TestPhysicalBody first = createBody(10, 0, 0, 0, 0);
+        TestPhysicalBody second = createBody(1, 0, 0, 0, 0);
+        TestPhysicalBody third = createBody(1000, 0, 0, 0, 0);
         assertRejected();
         assertRejected(first, first);
         assertRejected(new OrbitalSystem(first, second), second);
         assertRejected(new OrbitalSystem(first, second), new OrbitalSystem(second, third));
-        assertVector(first.getVelocity(), 0, 0);
-        assertVector(second.getVelocity(), 0, 0);
+        assertVector(first.getOrbitalVelocity(), 0, 0);
+        assertVector(second.getOrbitalVelocity(), 0, 0);
     }
 
     private static void assertRejected(OrbitalBody... members) {
@@ -87,10 +102,10 @@ class OrbitalSystemTest {
         }
     }
 
-    private static PhysicalBody createBody(double mass, double x, double y, double vx, double vy) {
-        PhysicalBody body = new PhysicalBody(TEST_IDS, mass);
-        body.setPosition(x, y);
-        body.setVelocity(vx, vy);
+    private static TestPhysicalBody createBody(double mass, double x, double y, double vx, double vy) {
+        TestPhysicalBody body = new TestPhysicalBody(TEST_IDS, mass);
+        body.setPosition(new Vec2(x, y));
+        body.setVelocity(new Vec2(vx, vy));
         return body;
     }
 

@@ -30,7 +30,7 @@ class NetworkDiagnosticsTest {
     @Test
     void authenticatedObserverCanPingWithoutAssignment() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
-        int bodyCount = state.physics.bodies.size();
+        int bodyCount = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
             long peer = HandshakeTestSupport.connected(client);
             ServerLoop server = new ServerLoop(state, listener, 2, 100);

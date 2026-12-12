@@ -4,9 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationParser;
+import com.angellight.spacegame.world.CelestialBody;
 
 /** Separate-process test probe for restoring an allocator watermark from a saved state. */
 public final class SerializationReloadProbe {
@@ -26,8 +26,8 @@ public final class SerializationReloadProbe {
         if (state.identification.getCurrentCount() != expected) {
             throw new AssertionError("Simulation issued IDs");
         }
-        PhysicalBody next = new PhysicalBody(state.identification, 1);
-        if (next.getID() != expected) {
+        CelestialBody next = new CelestialBody(state.identification, CelestialBody.Kind.ASTEROID, 1, 1);
+        if (next.getID().getValue() != expected) {
             throw new AssertionError("Allocator reused a saved ID");
         }
         System.out.println("RELOAD_OK");

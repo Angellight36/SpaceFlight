@@ -8,12 +8,57 @@ import java.util.IdentityHashMap;
 import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.physics.ReferenceFrameTransform;
+import com.angellight.spacegame.geometry.OrientedBox;
+import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class GameSerializationTest {
+    @Test
+    void savePreservesMassGeometryAndPreparedLoads() {
+        GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody body = BodyFactory.planet(original.identification).spawn(original.universe);
+        OrientedBox massGeometry = new OrientedBox(2, 1, 3, 4, 0.2);
+        body.setMassGeometry(massGeometry);
+        body.setMomentOfInertia(25);
+        body.setOrientation(new Angle2D(0.75));
+        body.applyForce(new Vec2(7, -2), new Vec2(5, 2));
+        body.applyTorque(-4);
+
+        GameState restored = restore(serialize(original));
+        CelestialBody copy = restored.universe.bodies.iterator().next();
+
+        assertEquals(massGeometry, copy.getMassGeometry());
+        assertEquals(body.getCenterOfMass().x, copy.getCenterOfMass().x, 1e-12);
+        assertEquals(body.getCenterOfMass().y, copy.getCenterOfMass().y, 1e-12);
+        assertEquals(25, copy.getMomentOfInertia());
+        assertEquals(body.getAccumulatedForce().x, copy.getAccumulatedForce().x, 1e-12);
+        assertEquals(body.getAccumulatedForce().y, copy.getAccumulatedForce().y, 1e-12);
+        assertEquals(body.getAccumulatedTorque(), copy.getAccumulatedTorque(), 1e-12);
+    }
+
+    @Test
+    void saveRestoresParentFramesWhenTheParentWasAddedLater() {
+        GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody child = BodyFactory.planet(original.identification).position(20, 5).spawn(original.universe);
+        CelestialBody parent = BodyFactory.star(original.identification).position(-10, 3).spawn(original.universe);
+        child.changeParentID(parent.getID(), original.identities);
+
+        GameState restored = restore(serialize(original));
+        java.util.Iterator<CelestialBody> bodies = restored.universe.bodies.iterator();
+        CelestialBody restoredChild = bodies.next();
+        CelestialBody restoredParent = bodies.next();
+
+        assertEquals(parent.getID(), restoredChild.getParentID());
+        assertEquals(child.getID(), restoredChild.getID());
+        assertEquals(parent.getID(), restoredParent.getID());
+    }
+
     @Test
     void savedCelestialStateRoundTripsAndContinuesFromTheSameWorldState() {
         GameState original = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
@@ -24,9 +69,9 @@ class GameSerializationTest {
         assertEquals(original.getID(), restored.getID());
         assertEquals(original.getEnvironment(), restored.getEnvironment());
         assertEquals(original.getSimulationSeconds(), restored.getSimulationSeconds());
-        assertEquals(original.physics.bodies.size(), restored.physics.bodies.size());
+        assertEquals(original.physics.size(), restored.physics.size());
         assertEquals(count(original.universe.bodies), count(restored.universe.bodies));
-        assertSame(restored.physics, restored.universe.getPhysicsRegistry());
+        assertSame(restored.physics, restored.universe.getPhysicalBodyRegistry());
         assertBodiesEqual(original, restored);
 
         new GameSimulation(original).advance(0.125, 4);
@@ -39,29 +84,31 @@ class GameSerializationTest {
         GameState original = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         GameState restored = restore(serialize(original));
         IdentityHashMap<PhysicalBody, Boolean> registered = new IdentityHashMap<>();
-        for (PhysicalBody body : restored.physics.bodies) {
+        for (PhysicalBody body : restored.physics) {
             registered.put(body, Boolean.TRUE);
         }
         int count = 0;
         for (CelestialBody body : restored.universe.bodies) {
-            assertTrue(registered.containsKey(body.physicalBody));
+            assertTrue(registered.containsKey(body));
             count++;
         }
-        assertEquals(restored.physics.bodies.size(), count);
+        assertEquals(restored.physics.size(), count);
     }
 
     private static void assertBodiesEqual(GameState expected, GameState actual) {
-        for (int index = 0; index < expected.physics.bodies.size(); index++) {
-            PhysicalBody first = expected.physics.bodies.get(index);
-            PhysicalBody second = actual.physics.bodies.get(index);
+        for (int index = 0; index < expected.physics.size(); index++) {
+            PhysicalBody first = expected.physics.get(index);
+            PhysicalBody second = actual.physics.get(index);
             assertEquals(first.getID(), second.getID());
             assertEquals(first.getMass(), second.getMass());
             assertEquals(first.getGravitationalMass(), second.getGravitationalMass());
-            assertEquals(first.getUniversePosition().x, second.getUniversePosition().x, 1e-12);
-            assertEquals(first.getUniversePosition().y, second.getUniversePosition().y, 1e-12);
-            assertEquals(first.getUniverseVelocity().x, second.getUniverseVelocity().x, 1e-12);
-            assertEquals(first.getUniverseVelocity().y, second.getUniverseVelocity().y, 1e-12);
-            assertEquals(first.getAngularVelocity(), second.getAngularVelocity(), 1e-12);
+            ReferenceFrameTransform.State firstState = ReferenceFrameTransform.capture(first, expected.identities);
+            ReferenceFrameTransform.State secondState = ReferenceFrameTransform.capture(second, actual.identities);
+            assertEquals(firstState.origin().x, secondState.origin().x, 1e-12);
+            assertEquals(firstState.origin().y, secondState.origin().y, 1e-12);
+            assertEquals(firstState.velocity().x, secondState.velocity().x, 1e-12);
+            assertEquals(firstState.velocity().y, secondState.velocity().y, 1e-12);
+            assertEquals(firstState.angularVelocity(), secondState.angularVelocity(), 1e-12);
         }
     }
 

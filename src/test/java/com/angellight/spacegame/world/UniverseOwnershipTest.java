@@ -1,88 +1,106 @@
 package com.angellight.spacegame.world;
 
-import com.angellight.spacegame.IDGenerator;
-
-import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
-import com.angellight.spacegame.physics.PhysicsRegistry;
+import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.ID;
+import com.angellight.spacegame.Identification;
+import com.angellight.spacegame.world.CelestialBody.Kind;
 
-/** Protects direct universe ownership and the registration changes made by spawning. */
 class UniverseOwnershipTest {
-    private static final IDGenerator TEST_IDS = new IDGenerator();
-
     @Test
-    void buildStaysUnownedUntilSpawnRegistersEntityAndPhysics() {
-        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        Universe universe = new Universe(TEST_IDS, physics);
-        BodyFactory factory = BodyFactory.planet(TEST_IDS);
-
-        CelestialBody built = factory.build();
+    void builtBodiesRemainUnownedUntilUniverseSpawnRegistersTheirSingleIdentity() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        Universe universe = state.universe;
+        long issuedBeforeBuild = state.identification.getCurrentCount();
+        CelestialBody built = BodyFactory.planet(state.identification).build();
+        assertEquals(issuedBeforeBuild + 1, state.identification.getCurrentCount());
         assertNull(built.getUniverse());
         assertIterableEquals(List.of(), universe.bodies);
-        assertIterableEquals(List.of(), physics.bodies);
-        CelestialBody spawned = factory.spawn(universe);
+        assertEquals(0, state.physics.size());
+
+        CelestialBody spawned = universe.spawn(built);
+
         assertSame(universe, spawned.getUniverse());
-        assertNull(built.getUniverse());
+        assertSame(spawned, state.identities.require(spawned.getID(), Identification.class));
         assertIterableEquals(List.of(spawned), universe.bodies);
-        assertIterableEquals(List.of(spawned.physicalBody), physics.bodies);
+        assertEquals(1, state.physics.size());
+        assertSame(spawned, state.physics.get(0));
     }
 
     @Test
-    void anotherUniverseCannotClaimTheBodyOrChangeRegistrations() {
-        PhysicsRegistry firstPhysics = new PhysicsRegistry(TEST_IDS);
-        Universe first = new Universe(TEST_IDS, firstPhysics);
-        PhysicsRegistry secondPhysics = new PhysicsRegistry(TEST_IDS);
-        Universe second = new Universe(TEST_IDS, secondPhysics);
-        CountingBody body = new CountingBody();
-        CountingBody resident = new CountingBody();
-        first.spawn(body);
-        second.spawn(resident);
+    void oneUniverseCannotClaimAnotherUniversesBodyOrChangeEitherMembership() {
+        GameState firstState = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        GameState secondState = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CountingBody body = new CountingBody(firstState.identification);
+        CountingBody resident = new CountingBody(secondState.identification);
+        firstState.universe.spawn(body);
+        secondState.universe.spawn(resident);
 
-        try {
-            second.spawn(body);
-            fail("Spawning into a different owning universe must fail.");
-        } catch (IllegalStateException expected) {
-            // Rejection must leave both universes and their physical registrations intact.
-        }
+        assertThrows(IllegalStateException.class, new Executable() {
+            @Override
+            public void execute() {
+                secondState.universe.spawn(body);
+            }
+        });
 
-        assertSame(first, body.getUniverse());
-        assertSame(second, resident.getUniverse());
-        assertIterableEquals(List.of(body), first.bodies);
-        assertIterableEquals(List.of(resident), second.bodies);
-        assertIterableEquals(List.of(body.physicalBody), firstPhysics.bodies);
-        assertIterableEquals(List.of(resident.physicalBody), secondPhysics.bodies);
-        first.updateForces();
-        second.updateForces();
+        assertSame(firstState.universe, body.getUniverse());
+        assertSame(secondState.universe, resident.getUniverse());
+        assertIterableEquals(List.of(body), firstState.universe.bodies);
+        assertIterableEquals(List.of(resident), secondState.universe.bodies);
+        assertEquals(1, firstState.physics.size());
+        assertEquals(1, secondState.physics.size());
+        firstState.universe.updateForces();
+        secondState.universe.updateForces();
         assertEquals(1, body.forceCalls);
         assertEquals(1, resident.forceCalls);
     }
 
     @Test
-    void repeatedSpawnIntoOwnerKeepsMembershipUnique() {
-        PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        Universe universe = new Universe(TEST_IDS, physics);
-        CelestialBody body = BodyFactory.star(TEST_IDS).spawn(universe);
+    void repeatedSpawnKeepsBodyAndPhysicsMembershipUnique() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody body = BodyFactory.star(state.identification).spawn(state.universe);
 
-        assertSame(body, universe.spawn(body));
-        assertSame(body, universe.spawn(body));
-        assertSame(universe, body.getUniverse());
-        assertIterableEquals(List.of(body), universe.bodies);
-        assertIterableEquals(List.of(body.physicalBody), physics.bodies);
+        assertSame(body, state.universe.spawn(body));
+        assertSame(body, state.universe.spawn(body));
+        assertSame(state.universe, body.getUniverse());
+        assertIterableEquals(List.of(body), state.universe.bodies);
+        assertEquals(1, state.physics.size());
+    }
+
+    @Test
+    void invalidParentLeavesTheBodyUnownedAndUnregistered() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        CelestialBody body = BodyFactory.planet(state.identification).build();
+        body.setParentIDRaw(new ID(9000));
+
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() {
+                state.universe.spawn(body);
+            }
+        });
+
+        assertNull(body.getUniverse());
+        assertIterableEquals(List.of(), state.universe.bodies);
+        assertEquals(0, state.physics.size());
+        assertNull(state.identities.get(body.getID()));
     }
 
     private static final class CountingBody extends CelestialBody {
         private int forceCalls;
 
-        private CountingBody() {
-            super(TEST_IDS, Kind.PLANET, 2, 1);
+        private CountingBody(com.angellight.spacegame.IDGenerator identification) {
+            super(identification, Kind.PLANET, 2, 1);
         }
 
         @Override

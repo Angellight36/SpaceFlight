@@ -67,13 +67,13 @@ public final class OrbitalSystem implements OrbitalBody {
 
     /** Returns the members' inertial-mass-weighted center of mass in meters. */
     @Override
-    public Vec2 getPosition() {
+    public Vec2 getOrbitalPosition() {
         double mass = getMass();
         double x = 0;
         double y = 0;
         for (OrbitalBody member : members) {
             double weight = member.getMass() / mass;
-            Vec2 position = member.getPosition();
+            Vec2 position = member.getOrbitalPosition();
             x += position.x * weight;
             y += position.y * weight;
         }
@@ -82,13 +82,13 @@ public final class OrbitalSystem implements OrbitalBody {
 
     /** Returns the members' inertial-mass-weighted average velocity in meters per second. */
     @Override
-    public Vec2 getVelocity() {
+    public Vec2 getOrbitalVelocity() {
         double mass = getMass();
         double x = 0;
         double y = 0;
         for (OrbitalBody member : members) {
             double weight = member.getMass() / mass;
-            Vec2 velocity = member.getVelocity();
+            Vec2 velocity = member.getOrbitalVelocity();
             x += velocity.x * weight;
             y += velocity.y * weight;
         }
@@ -97,10 +97,10 @@ public final class OrbitalSystem implements OrbitalBody {
 
     /** Applies the same velocity delta recursively, preserving all internal relative velocities. */
     @Override
-    public void setVelocity(Vec2 velocity) {
-        Vec2 delta = VectorMath.subtract(velocity, getVelocity());
+    public void setOrbitalVelocity(Vec2 velocity) {
+        Vec2 delta = VectorMath.subtract(velocity, getOrbitalVelocity());
         for (OrbitalBody member : members) {
-            member.setVelocity(VectorMath.add(member.getVelocity(), delta));
+            member.setOrbitalVelocity(VectorMath.add(member.getOrbitalVelocity(), delta));
         }
     }
 

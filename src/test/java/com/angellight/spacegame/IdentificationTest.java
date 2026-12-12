@@ -21,8 +21,8 @@ class IdentificationTest {
     void generatedWorldIdsStayUniqueAndStableAcrossSimulationAndSnapshots() {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         List<Identification> objects = census(state);
-        Set<Long> ids = new HashSet<>();
-        Map<Identification, Long> originalIds = new IdentityHashMap<>();
+        Set<ID> ids = new HashSet<>();
+        Map<Identification, ID> originalIds = new IdentityHashMap<>();
         for (Identification object : objects) {
             assertTrue(ids.add(object.getID()), "Duplicate persistent ID " + object.getID());
             originalIds.put(object, object.getID());
@@ -34,7 +34,7 @@ class IdentificationTest {
 
         assertEquals(issuedBefore, state.identification.getCurrentCount());
         for (var entry : originalIds.entrySet()) {
-            assertEquals(entry.getValue().longValue(), entry.getKey().getID());
+            assertEquals(entry.getValue(), entry.getKey().getID());
         }
     }
 
@@ -42,11 +42,7 @@ class IdentificationTest {
         List<Identification> result = new ArrayList<>();
         result.add(state);
         result.add(state.universe);
-        result.add(state.physics);
         for (CelestialBody body : state.universe.bodies) {
-            result.add(body);
-        }
-        for (var body : state.physics.bodies) {
             result.add(body);
         }
         return result;

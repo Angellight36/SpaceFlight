@@ -142,8 +142,8 @@ public final class SnapshotPresentation {
         if (celestial.isPresent()) {
             return celestial.orElseThrow().radius();
         }
-        double collisionRadius = entity.physics().collisionRadius().orElse(DEFAULT_MARKER_RADIUS);
-        return collisionRadius > 0 ? collisionRadius : DEFAULT_MARKER_RADIUS;
+        double surfaceRadius = entity.physics().surfaceRadius().orElse(DEFAULT_MARKER_RADIUS);
+        return surfaceRadius > 0 ? surfaceRadius : DEFAULT_MARKER_RADIUS;
     }
 
     /** Uses snapshot classification colors without reconstructing client-side simulation entities. */

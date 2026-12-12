@@ -88,7 +88,7 @@ class HeadlessRunnerTest {
         Path log = directory.resolve("final-only.txt");
         HeadlessMain.main(new String[] {"--unrestricted", "--environment=empty-space", "--duration=2", "--updates-per-second=4", "--substeps=1", "--diagnostics-per-second=0", "--diagnostics-file=" + log});
 
-        assertEquals("Simulation seconds: 2.0\nUpdates: 8\nEnvironment: empty-space\nPhysical bodies: 1\n\n", Files.readString(log));
+        assertEquals("Simulation seconds: 2.0\nUpdates: 8\nEnvironment: empty-space\nPhysical bodies: 0\n\n", Files.readString(log));
     }
 
     private static boolean isUpdateCount(String line) {
@@ -109,8 +109,8 @@ class HeadlessRunnerTest {
         desktopCallback.step(0.0625, null, null);
         independentCallback.update(0.25);
         independentCallback.update(0.25);
-        reference.advance(0.0625, 7, Map.of());
-        reference.advance(0.0625, 7, Map.of());
+        reference.advance(0.0625, 7);
+        reference.advance(0.0625, 7);
 
         assertEquals(0.125, state.getSimulationSeconds());
         assertEquals(serialized(expected), serialized(state));
@@ -135,7 +135,7 @@ class HeadlessRunnerTest {
     void schedulerResumesAFixedDurationAndWritesFinalStateAndDiagnostics(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         GameState initial = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
-        new GameSimulation(initial).advance(0.25, 4, Map.of());
+        new GameSimulation(initial).advance(0.25, 4);
         storage.saveNew("start.save", initial);
         Path log = directory.resolve("reports").resolve("diagnostics.txt");
 
@@ -144,9 +144,9 @@ class HeadlessRunnerTest {
         assertEquals(0.25, storage.load("start.save").getSimulationSeconds());
         GameState result = storage.load("final.save");
         GameSimulation reference = new GameSimulation(initial);
-        for (int i = 0; i < 3; i++) reference.advance(0.03125, 3, Map.of());
+        for (int i = 0; i < 3; i++) reference.advance(0.03125, 3);
         assertEquals(serialized(initial), serialized(result));
-        assertEquals("Simulation seconds: 0.34375\nUpdates: 3\nEnvironment: single-planet\nPhysical bodies: 2\n\n", Files.readString(log));
+        assertEquals("Simulation seconds: 0.34375\nUpdates: 3\nEnvironment: single-planet\nPhysical bodies: 1\n\n", Files.readString(log));
     }
 
     @Test
@@ -158,14 +158,14 @@ class HeadlessRunnerTest {
         try (PrintStream terminal = new PrintStream(bytes, true, StandardCharsets.UTF_8);
                 HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, updates::getCount, terminal, Optional.of(log))) {
             diagnostics.render();
-            new GameSimulation(state).step(0.125, Map.of());
+            new GameSimulation(state).step(0.125);
             updates.run();
             diagnostics.writeFinal();
             diagnostics.writeFinal();
         }
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertEquals(output, Files.readString(log));
-        assertTrue(output.contains("Physical bodies: 1\n\nSimulation seconds: 0.125\nUpdates: 1"));
+        assertTrue(output.contains("Physical bodies: 0\n\nSimulation seconds: 0.125\nUpdates: 1"));
         assertEquals(2, output.split("Simulation seconds: ", -1).length - 1);
     }
 

@@ -53,7 +53,7 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
             return;
         }
         double remaining = endTime - simulation.getState().getSimulationSeconds();
-        simulation.advance(Math.min(secondsPerUpdate, remaining), substeps, Map.of());
+        simulation.advance(Math.min(secondsPerUpdate, remaining), substeps);
         updates++;
         if (isComplete()) {
             onComplete.run();

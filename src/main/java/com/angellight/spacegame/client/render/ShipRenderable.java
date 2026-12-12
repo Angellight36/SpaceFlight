@@ -8,7 +8,7 @@ import com.angellight.engine.render.primitive.Square;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.client.camera.CameraOrientationTarget;
-
+//TODO: Needs significant changes
 /** Keeps the prototype square centered on the ship while observing its live heading for drawing. */
 public final class ShipRenderable extends Square implements CameraOrientationTarget {
     private final Angle2D heading;

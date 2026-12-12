@@ -1,7 +1,5 @@
 package com.angellight.spacegame.client.inspection;
 
-// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
-
 import java.awt.Graphics2D;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -34,7 +32,6 @@ public final class InspectionPanel extends Panel {
     private static final Choice UNIVERSE = new Choice("Universe", EntityInspection.ReferenceMode.UNIVERSE, 0);
 
     private final EntityInspection inspection;
-    private final DiagnosticRecordingControls recordingControls;
     private final Dropdown<Choice> observed;
     private final Dropdown<Choice> reference;
     private final Dropdown<RepresentationChoice> velocityAxes;
@@ -52,18 +49,8 @@ public final class InspectionPanel extends Panel {
     private int viewportHeight = 600;
     private int diagnosticsTop;
 
-    /**
-     * Registers the panel and its controls in paint and hit order.
-     *
-     * @param registry client UI registry that will own the inspection widgets
-     * @param inspection client-side selection and diagnostics model bound to the active publication
-     */
+    /** Registers inspection controls in paint and hit order. */
     public InspectionPanel(UIRegistry registry, EntityInspection inspection) {
-        this(registry, inspection, null);
-    }
-
-    /** Registers inspection and local diagnostic recording controls in paint and hit order. */
-    public InspectionPanel(UIRegistry registry, EntityInspection inspection, DiagnosticRecordingControl recordingControl) {
         this.inspection = Objects.requireNonNull(inspection, "inspection");
         observed = new Dropdown<>(this::selectObserved, this::closeReference);
         reference = new Dropdown<>(this::selectReference, this::closeObserved);
@@ -76,7 +63,6 @@ public final class InspectionPanel extends Panel {
         registry.register(details);
         registry.register(rate);
         registry.register(copy);
-        recordingControls = recordingControl == null ? null : new DiagnosticRecordingControls(registry, inspection, recordingControl);
         registry.register(readout);
         // Popups are drawn and hit above the details area.
         registry.register(observed);
@@ -135,7 +121,7 @@ public final class InspectionPanel extends Panel {
         }
         else if (current != displayed || entity != displayedEntity || !java.util.Objects.equals(navigation, displayedNavigation)) {
             String forceText = current == null ? "Force diagnostics unavailable for this update.\n" : ForceBreakdownText.format(current);
-            readout.setText(forceText + ContactDiagnosticsText.format(entity) + StructuralDiagnosticsText.format(entity) + (navigation == null ? "" : NavigationText.format(navigation)));
+            readout.setText(forceText + (navigation == null ? "" : NavigationText.format(navigation)));
         }
         displayed = current;
         displayedEntity = entity;
@@ -253,10 +239,6 @@ public final class InspectionPanel extends Panel {
         int x = LEFT + INSET;
         diagnosticsTop = 174;
         int compactHeight = HEADER_HEIGHT;
-        if (recordingControls != null) {
-            diagnosticsTop = recordingControls.layout(x, 144, contentWidth, Math.min(LEFT + 790, viewportHeight - LEFT) - INSET);
-            compactHeight = diagnosticsTop - LEFT;
-        }
         int height = Math.max(0, Math.min(expanded ? 790 : compactHeight, viewportHeight - 2 * LEFT));
         setBounds(LEFT, LEFT, width, height);
         observed.setBounds(x, 36, contentWidth, rowHeight(36));

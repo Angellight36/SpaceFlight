@@ -74,7 +74,7 @@ public final class NavigationCalculator {
                     displayVelocity = new SnapshotVector(radialVelocity, tangentialVelocity);
                 }
             }
-            double radius = target.orElseThrow().surfaceRadius() + observed.collisionRadius().orElse(0);
+            double radius = target.orElseThrow().surfaceRadius() + observed.surfaceRadius().orElse(0);
             if (radius > 0 && Double.isFinite(radius)) {
                 clearance = finite(distance - radius);
                 surfaceTime = timeToCircle(relativePosition, inertialRelativeVelocity, radius);

@@ -9,7 +9,6 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +42,7 @@ class SnapshotPlanetRenderingIntegrationTest {
 
         SnapshotGenerator generator = new SnapshotGenerator();
         SnapshotContext initialContext = new SnapshotContext(1, 0, 1, "single-planet");
-        generator.publish(state, Map.of(), initialContext);
+        generator.publish(state, initialContext);
         EntitySnapshot initialSnapshot = snapshotFor(generator.snapshots(), planet.getID());
         assertTrue(initialSnapshot.component(CelestialSnapshot.class).isPresent());
         assertTrue(initialSnapshot.component(VisualSnapshot.class).isPresent());
@@ -68,7 +67,7 @@ class SnapshotPlanetRenderingIntegrationTest {
 
         planet.physicalBody.setHeading(new Angle2D(Math.PI / 2));
         SnapshotContext rotatedContext = new SnapshotContext(2, 1d / 240, 1, "single-planet");
-        generator.publish(state, Map.of(), rotatedContext);
+        generator.publish(state, rotatedContext);
         EntitySnapshot rotatedSnapshot = snapshotFor(generator.snapshots(), planet.getID());
         presentation.apply(List.of(rotatedSnapshot));
 
@@ -90,7 +89,7 @@ class SnapshotPlanetRenderingIntegrationTest {
 
         camera.lockOrientationTo(body);
         planet.physicalBody.setHeading(new Angle2D(Math.PI));
-        generator.publish(state, Map.of(), new SnapshotContext(3, 2d / 240, 1, "single-planet"));
+        generator.publish(state, new SnapshotContext(3, 2d / 240, 1, "single-planet"));
         presentation.apply(List.of(snapshotFor(generator.snapshots(), planet.getID())));
 
         assertEquals(Math.PI / 2, camera.getOrientationRadians(), 1e-12);
@@ -100,7 +99,7 @@ class SnapshotPlanetRenderingIntegrationTest {
     }
 
     @Test
-    void visibleBandsReachButNeverCrossThePublishedColliderLimb() {
+    void visibleBandsReachButNeverCrossThePublishedCelestialSurface() {
         List<LimbView> cases = List.of(new LimbView(0, 19.375, 32, 1.1, -0.87, 0.72), new LimbView(1e8, 500000, 32, 0, 0.23, 0.3), new LimbView(1e12, 500000.013, 276, 0.47, 0.23, 0.88), new LimbView(1e12, 6400000.125, 1000, -0.35, 2.6, -1.3));
         for (LimbView view : cases) {
             GameState state = new GameState(SimulationEnvironment.SINGLE_PLANET);
@@ -109,10 +108,10 @@ class SnapshotPlanetRenderingIntegrationTest {
             CelestialBody planet = BodyFactory.forSystem(state.identification, system).planet().radius(view.radius()).position(view.origin(), -view.origin()).spawn();
             planet.physicalBody.setHeading(new Angle2D(view.bodyAngle()));
             SnapshotGenerator generator = new SnapshotGenerator();
-            generator.publish(state, Map.of(), new SnapshotContext(1, 0, 1, "single-planet"));
+            generator.publish(state, new SnapshotContext(1, 0, 1, "single-planet"));
             EntitySnapshot snapshot = snapshotFor(generator.snapshots(), planet.getID());
-            double collisionRadius = snapshot.physics().collisionRadius().orElseThrow();
-            assertEquals(planet.physicalBody.getCollider().getRadius(), collisionRadius);
+            double surfaceRadius = snapshot.component(CelestialSnapshot.class).orElseThrow().radius();
+            assertEquals(planet.getRadius(), surfaceRadius);
 
             RenderableRegistry registry = new RenderableRegistry();
             SnapshotPresentation presentation = new SnapshotPresentation(registry);
@@ -120,14 +119,14 @@ class SnapshotPlanetRenderingIntegrationTest {
             BodyRenderable body = assertInstanceOf(BodyRenderable.class, presentation.find(planet.getID()));
             Camera camera = new Camera(registry, new WorldScale(view.zoom()));
             double bearing = view.bodyAngle() + view.localLimbAngle();
-            double distance = collisionRadius + 36 / view.zoom();
+            double distance = surfaceRadius + 36 / view.zoom();
             camera.pan(distance * Math.cos(bearing), distance * Math.sin(bearing));
             camera.setOrientationRadians(view.cameraAngle());
             Frame frame = new Frame(registry, new UIRegistry(), camera);
             BufferedImage image = draw(frame, camera.getX(), camera.getY(), view.zoom());
             double centerX = snapshot.physics().position().x() - camera.getX();
             double centerY = snapshot.physics().position().y() - camera.getY();
-            assertLimbCoverage(image, centerX, centerY, collisionRadius, body.getColor(), view);
+            assertLimbCoverage(image, centerX, centerY, surfaceRadius, body.getColor(), view);
         }
     }
 

@@ -7,7 +7,6 @@ import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalBody;
 import com.angellight.spacegame.physics.OrbitalSystem;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.physics.StarterMaterials;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /**
@@ -83,8 +82,8 @@ public class UniverseGenerator {
                 CelestialBody star = bodies.star().mass(1e24).radius(1e7).spawn();
                 CelestialBody planet = spawnStarterPlanet(bodies, 1e8);
                 CelestialBody moon = bodies.moon().mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn();
-                StarterMaterials.configureRotation(star);
-                StarterMaterials.configureRotation(moon);
+                configureRotation(star);
+                configureRotation(moon);
                 initOrbit(planet.physicalBody, moon.physicalBody);
                 OrbitalSystem planetMoonSystem = new OrbitalSystem(planet.physicalBody, moon.physicalBody);
                 initOrbit(star.physicalBody, planetMoonSystem);
@@ -96,8 +95,17 @@ public class UniverseGenerator {
 
         private static CelestialBody spawnStarterPlanet(SystemBodyFactory bodies, double x) {
                 CelestialBody planet = bodies.planet().mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn();
-                StarterMaterials.configureRotation(planet);
+                configureRotation(planet);
                 return planet;
+        }
+
+        /** Preserves the starter system's disk inertia and one-day planet/moon spin. */
+        private static void configureRotation(CelestialBody body) {
+                double radius = body.getRadius();
+                body.physicalBody.setMomentOfInertia(0.5 * body.physicalBody.getMass() * radius * radius);
+                if (body.getKind() == CelestialBody.Kind.PLANET || body.getKind() == CelestialBody.Kind.MOON) {
+                        body.physicalBody.setAngularVelocity(2 * Math.PI / 86_400);
+                }
         }
 
         /**

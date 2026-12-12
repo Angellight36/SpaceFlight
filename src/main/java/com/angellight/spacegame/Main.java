@@ -37,7 +37,7 @@ public final class Main {
         Camera camera = new Camera(renderables, new WorldScale(environment.getInitialPixelsPerWorldUnit()));
         ClientLoop client = new ClientLoop(clientTransport, renderables, camera, uiElements);
         LocalSaves saves = new LocalSaves(server, client, new SaveStorage(saveDirectory()));
-        new InspectionPanel(uiElements, client.getInspection(), client);
+        new InspectionPanel(uiElements, client.getInspection());
         new SaveLoadPanel(uiElements, saves);
         Frame frames = new Frame(renderables, uiElements, camera);
 
@@ -63,7 +63,6 @@ public final class Main {
         @Override
         public void run() {
             server.stop();
-            serverLoop.stopDiagnosticRecording();
             connection.close();
             listener.close();
             saves.close();

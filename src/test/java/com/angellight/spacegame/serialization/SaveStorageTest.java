@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,7 +34,7 @@ class SaveStorageTest {
         assertFalse(Files.exists(directory));
 
         GameState original = GameInitializer.create(SimulationEnvironment.SOLAR_SYSTEM);
-        new GameSimulation(original).advance(0.125, 8, Map.of());
+        new GameSimulation(original).advance(0.125, 8);
         storage.save("first flight.save", original);
         assertTrue(Files.isRegularFile(directory.resolve("first flight.save")));
         GameState restored = storage.load("first flight.save");
@@ -44,8 +43,7 @@ class SaveStorageTest {
         assertEquals(serialized(restored), serialized(secondLoad));
         assertNotSame(original.physics, restored.physics);
         assertNotSame(restored.identification, secondLoad.identification);
-        assertNotSame(restored.getPlayer(1).spacecraft(), secondLoad.getPlayer(1).spacecraft());
-        new GameSimulation(restored).advance(0.125, 8, Map.of());
+        new GameSimulation(restored).advance(0.125, 8);
         assertEquals(0.25, restored.getSimulationSeconds());
         assertEquals(0.125, secondLoad.getSimulationSeconds());
     }

@@ -4,7 +4,6 @@ import com.angellight.engine.Registry;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.Vec2;
-import com.angellight.spacegame.physics.Collider;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
 import com.angellight.spacegame.serialization.DataNode;
@@ -45,7 +44,7 @@ public class Universe implements Identification, Storable<Universe> {
 
     /**
      * Finds the nearest celestial surface across all systems, using live double
-     * positions and collider radii (geometric radius when collisions are disabled).
+     * positions and each body's geometric radius.
      * Signed surface distance favors a containing body; ties retain registration
      * order. Returns null in an empty universe. This query changes no world state.
      *
@@ -59,8 +58,7 @@ public class Universe implements Identification, Storable<Universe> {
         for (StarSystem system : starSystems) {
             for (CelestialBody body : system.bodies) {
                 Vec2 center = body.physicalBody.getPosition();
-                Collider collider = body.physicalBody.getCollider();
-                double radius = collider == null ? body.getRadius() : collider.getRadius();
+                double radius = body.getRadius();
                 double distance = Math.hypot(position.x - center.x, position.y - center.y) - radius;
                 if (nearest == null || distance < nearestDistance) {
                     nearest = body;

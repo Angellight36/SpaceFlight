@@ -107,34 +107,36 @@ public final class NetworkLatencyProbe {
         long nextPaint = start;
         long stop = start + TimeUnit.SECONDS.toNanos(seconds + 2L);
         long warmup = start + TimeUnit.SECONDS.toNanos(2);
-        long lastAck = 0;
-        long lastPainted = 0;
         long lastPong = 0;
         long nextReport = warmup;
-        List<Long> authoritative = new ArrayList<>();
         List<Long> painted = new ArrayList<>();
         List<Long> rtt = new ArrayList<>();
+        long observedUpdate = -1;
+        long pendingPaintAt = -1;
         try {
             while (System.nanoTime() < stop) {
                 long now = System.nanoTime();
                 if (now >= nextTick) {
-                    client.step(1.0 / UPDATES, keyboard, mouse(start, now, client, camera));
+                    client.step(1.0 / UPDATES, keyboard, mouse(start, now));
                     keyboard.setDown(KeyboardKey.F3, false);
+                    var entities = client.getEntitySnapshots();
+                    if (!entities.isEmpty() && entities.get(0).context().update() != observedUpdate) {
+                        observedUpdate = entities.get(0).context().update();
+                        pendingPaintAt = System.nanoTime();
+                    }
                     nextTick = Math.max(nextTick + TICK, now + TICK / 2);
                 }
                 if (now >= nextPaint) {
                     view.refresh();
                     view.paint(graphics);
+                    if (pendingPaintAt >= 0) {
+                        painted.add(System.nanoTime() - pendingPaintAt);
+                        pendingPaintAt = -1;
+                    }
                     nextPaint = Math.max(nextPaint + PAINT, now + PAINT / 2);
                 }
                 var reading = client.diagnostics().reading();
                 if (now >= warmup) {
-                    if (reading.acknowledgedSequence() != lastAck && reading.authoritativeNanos() >= 0) {
-                        authoritative.add(reading.authoritativeNanos());
-                    }
-                    if (reading.paintedSequence() != lastPainted && reading.presentationNanos() >= 0) {
-                        painted.add(reading.presentationNanos());
-                    }
                     if (reading.pong() != null && reading.pong().sequence() != lastPong) {
                         rtt.add(reading.rttNanos());
                     }
@@ -143,8 +145,6 @@ public final class NetworkLatencyProbe {
                         nextReport += TimeUnit.SECONDS.toNanos(1);
                     }
                 }
-                lastAck = reading.acknowledgedSequence();
-                lastPainted = reading.paintedSequence();
                 if (reading.pong() != null) {
                     lastPong = reading.pong().sequence();
                 }
@@ -157,14 +157,13 @@ public final class NetworkLatencyProbe {
             graphics.dispose();
         }
         report("Application RTT", rtt);
-        report("Input -> authoritative snapshot received", authoritative);
-        report("Input -> presentation paint", painted);
-        if (rtt.isEmpty() || authoritative.isEmpty() || painted.isEmpty()) {
-            throw new IllegalStateException("Incomplete sample: check server version, connection, and assigned ship");
+        report("Applied snapshot -> presentation paint", painted);
+        if (rtt.isEmpty() || painted.isEmpty()) {
+            throw new IllegalStateException("Incomplete sample: check server version and connection");
         }
     }
 
-    private static MouseInput mouse(long start, long now, ClientLoop client, Camera camera) {
+    private static MouseInput mouse(long start, long now) {
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(now - start);
         if (elapsedMillis < 1000) {
             return IDLE;
@@ -172,17 +171,7 @@ public final class NetworkLatencyProbe {
         if (elapsedMillis < 1100) {
             return new MouseInput(true, 0, 0, 480, 350, Set.of(MouseButton.PRIMARY));
         }
-        double heading = camera.getOrientationRadians();
-        var assignment = client.getAssignment().orElse(null);
-        if (assignment != null) {
-            for (var entity : client.getEntitySnapshots()) {
-                if (entity.identity().id() == assignment.spacecraftId()) {
-                    heading = entity.physics().heading();
-                    break;
-                }
-            }
-        }
-        double screenAngle = heading - camera.getOrientationRadians();
+        double screenAngle = (elapsedMillis - 1100) * 0.002;
         double distance = 20 + (elapsedMillis * INPUT_HZ / 1000) % 70;
         int x = 480 + (int) Math.round(distance * Math.cos(screenAngle));
         int y = 350 - (int) Math.round(distance * Math.sin(screenAngle));
@@ -191,7 +180,7 @@ public final class NetworkLatencyProbe {
 
     private static void printSample(NetworkDiagnostics.Reading reading, Transport.Statistics local, int entities) {
         var client = reading.rates();
-        System.out.printf(Locale.ROOT, "client fps=%.1f receive=%.1f/s decoded=%.1f/s apply=%.1f/s coalesced=%.1f/s entities=%d payload=%.1f KiB age=%.2fms decode=%.3fms appWait=%.3fms applyCost=%.3fms queues=%d/%d peak=%d/%d rxTxKiBps=%.2f/%.2f intents=%.1f/s intentKiBps=%.2f%n", client.fps(), client.received(), client.decoded(), client.applied(), client.coalesced(), entities, client.payloadBytes() / 1024.0, ms(reading.snapshotAgeNanos()), ms(client.decodeNanos()), ms(client.queuedNanos()), ms(client.applyNanos()), local.incoming(), local.outgoing(), local.peakIncoming(), local.peakPeerOutgoing(), reading.receivedPerSecond() / 1024, reading.sentPerSecond() / 1024, client.intents(), client.intentBytesPerSecond() / 1024);
+        System.out.printf(Locale.ROOT, "client fps=%.1f receive=%.1f/s decoded=%.1f/s apply=%.1f/s coalesced=%.1f/s entities=%d payload=%.1f KiB age=%.2fms decode=%.3fms appWait=%.3fms applyCost=%.3fms queues=%d/%d peak=%d/%d rxTxKiBps=%.2f/%.2f%n", client.fps(), client.received(), client.decoded(), client.applied(), client.coalesced(), entities, client.payloadBytes() / 1024.0, ms(reading.snapshotAgeNanos()), ms(client.decodeNanos()), ms(client.queuedNanos()), ms(client.applyNanos()), local.incoming(), local.outgoing(), local.peakIncoming(), local.peakPeerOutgoing(), reading.receivedPerSecond() / 1024, reading.sentPerSecond() / 1024);
         if (reading.pong() == null) {
             return;
         }

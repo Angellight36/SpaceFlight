@@ -47,7 +47,7 @@ final class ForceBreakdownText {
         text.append("\nOther prepared force is a residual, not individual force logging.\n");
         text.append("It can contain floating-point summation error.\n");
         text.append("Central gravity can change speed without changing two-body orbital energy.\n");
-        text.append("The controlled-input HUD can be newer while paused.\n");
+        text.append("The time-control HUD can be newer while paused.\n");
         return text.toString();
     }
 

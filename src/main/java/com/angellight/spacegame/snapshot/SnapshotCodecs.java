@@ -1,7 +1,5 @@
 package com.angellight.spacegame.snapshot;
 
-// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,12 +29,9 @@ public final class SnapshotCodecs {
     private static final SerializationCodec<EntityIdentity> IDENTITY = new EntityIdentityCodec();
     private static final SerializationCodec<PhysicsSnapshot> PHYSICS = new PhysicsSnapshotCodec();
     private static final SerializationCodec<ShipSnapshot> SHIP = new ShipSnapshotCodec();
-    private static final SerializationCodec<StructuralSnapshot> STRUCTURAL = new StructuralSnapshotCodec();
     private static final SerializationCodec<CelestialSnapshot> CELESTIAL = new CelestialSnapshotCodec();
     private static final SerializationCodec<ForceSampleSnapshot> FORCE = new ForceSampleSnapshotCodec();
-    private static final SerializationCodec<CollisionSnapshot> COLLISION = new CollisionSnapshotCodec();
     private static final SerializationCodec<VisualSnapshot> VISUAL = new VisualCodec();
-    private static final SerializationCodec<ColliderGeometrySnapshot> COLLIDER_GEOMETRY = new ColliderGeometryCodec();
     private static final SerializationCodec<BodyReference> REFERENCE = new BodyReferenceCodec();
     private static final SerializationCodec<OrbitSnapshot> ORBIT = new OrbitSnapshotCodec();
     private static final SerializationCodec<OrbitPrediction> PREDICTION = new OrbitPredictionCodec();
@@ -57,12 +52,9 @@ public final class SnapshotCodecs {
         registry.register(EntityIdentity.class, IDENTITY);
         registry.register(PhysicsSnapshot.class, PHYSICS);
         registry.register(ShipSnapshot.class, SHIP);
-        registry.register(StructuralSnapshot.class, STRUCTURAL);
         registry.register(CelestialSnapshot.class, CELESTIAL);
         registry.register(ForceSampleSnapshot.class, FORCE);
-        registry.register(CollisionSnapshot.class, COLLISION);
         registry.register(VisualSnapshot.class, VISUAL);
-        registry.register(ColliderGeometrySnapshot.class, COLLIDER_GEOMETRY);
         registry.register(BodyReference.class, REFERENCE);
         registry.register(OrbitSnapshot.class, ORBIT);
         registry.register(OrbitPrediction.class, PREDICTION);
@@ -82,15 +74,12 @@ public final class SnapshotCodecs {
         SerializationBuffer components = new SerializationBuffer();
         components.put("Physics", PHYSICS.serialize(entity.physics()));
         putComponent(components, "Ship", entity.component(ShipSnapshot.class), SHIP);
-        putComponent(components, "Structural", entity.component(StructuralSnapshot.class), STRUCTURAL);
         putComponent(components, "Celestial", entity.component(CelestialSnapshot.class), CELESTIAL);
         putComponent(components, "ForceSample", entity.component(ForceSampleSnapshot.class), FORCE);
-        putComponent(components, "Collision", entity.component(CollisionSnapshot.class), COLLISION);
         putComponent(components, "Visual", entity.component(VisualSnapshot.class), VISUAL);
-        putComponent(components, "ColliderGeometry", entity.component(ColliderGeometrySnapshot.class), COLLIDER_GEOMETRY);
         putComponent(components, "Inspection", entity.component(InspectionSnapshot.class), INSPECTION);
         for (Class<? extends SnapshotComponent> type : entity.components().keySet()) {
-            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != StructuralSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != CollisionSnapshot.class && type != VisualSnapshot.class && type != ColliderGeometrySnapshot.class) {
+            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != VisualSnapshot.class) {
                 throw new IllegalArgumentException("Unsupported snapshot component: " + type.getName());
             }
         }
@@ -117,12 +106,9 @@ public final class SnapshotCodecs {
             Class<? extends SnapshotComponent> type = switch (entry.getKey()) {
                 case "Physics" -> PhysicsSnapshot.class;
                 case "Ship" -> ShipSnapshot.class;
-                case "Structural" -> StructuralSnapshot.class;
                 case "Celestial" -> CelestialSnapshot.class;
                 case "ForceSample" -> ForceSampleSnapshot.class;
-                case "Collision" -> CollisionSnapshot.class;
                 case "Visual" -> VisualSnapshot.class;
-                case "ColliderGeometry" -> ColliderGeometrySnapshot.class;
                 case "Inspection" -> InspectionSnapshot.class;
                 default -> throw new IllegalArgumentException("Unknown snapshot component: " + entry.getKey());
             };
@@ -245,21 +231,6 @@ public final class SnapshotCodecs {
         return new Point(vector.x(), vector.y());
     }
 
-    private static final class ColliderGeometryCodec implements SerializationCodec<ColliderGeometrySnapshot> {
-        @Override
-        public SerializationBuffer serialize(ColliderGeometrySnapshot value) {
-            SerializationBuffer data = new SerializationBuffer();
-            data.put("Shape", GeometryCodec.INSTANCE.serialize(value.geometry()));
-            data.put("CenterOfMass", point(value.centerOfMass()));
-            return data;
-        }
-
-        @Override
-        public ColliderGeometrySnapshot deserialize(DataNode data) {
-            return new ColliderGeometrySnapshot(data.get("Shape").asObject(Geometry.class), readPoint(data.get("CenterOfMass")));
-        }
-    }
-
     private static final class VisualCodec implements SerializationCodec<VisualSnapshot> {
         @Override
         public SerializationBuffer serialize(VisualSnapshot value) {
@@ -372,13 +343,13 @@ public final class SnapshotCodecs {
             putNumber(data, "Torque", value.torque());
             putNumber(data, "AngularMomentum", value.angularMomentum());
             putNumber(data, "MomentOfInertia", value.momentOfInertia());
-            putOptionalDouble(data, "CollisionRadius", value.collisionRadius());
+            putOptionalDouble(data, "SurfaceRadius", value.surfaceRadius());
             return data;
         }
 
         @Override
         public PhysicsSnapshot deserialize(DataNode data) {
-            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class), data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), data.get("Heading").asDouble(), data.get("AngularVelocity").asDouble(), data.get("AngularAcceleration").asDouble(), data.get("Torque").asDouble(), data.get("AngularMomentum").asDouble(), positive(data.get("MomentOfInertia")), optionalDouble(data.get("CollisionRadius")));
+            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class), data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), data.get("Heading").asDouble(), data.get("AngularVelocity").asDouble(), data.get("AngularAcceleration").asDouble(), data.get("Torque").asDouble(), data.get("AngularMomentum").asDouble(), positive(data.get("MomentOfInertia")), optionalDouble(data.get("SurfaceRadius")));
         }
     }
 
@@ -398,42 +369,6 @@ public final class SnapshotCodecs {
             double maximumThrust = data.children().containsKey("MaximumThrust") ? nonnegative(data.get("MaximumThrust")) : 0;
             double maximumTorque = data.children().containsKey("MaximumTorque") ? nonnegative(data.get("MaximumTorque")) : 0;
             return new ShipSnapshot(data.get("AppliedThrust").asObject(SnapshotVector.class), data.children().containsKey("Wreck") && data.get("Wreck").asBoolean(), maximumThrust, maximumTorque);
-        }
-    }
-
-    private static final class StructuralSnapshotCodec implements SerializationCodec<StructuralSnapshot> {
-        @Override
-        public SerializationBuffer serialize(StructuralSnapshot value) {
-            SerializationBuffer data = new SerializationBuffer();
-            putNumber(data, "Integrity", value.integrity());
-            putNumber(data, "MaximumIntegrity", value.maximumIntegrity());
-            putNumber(data, "BaseYieldStrengthPascals", value.baseYieldStrengthPascals());
-            putNumber(data, "EffectiveYieldStrengthPascals", value.effectiveYieldStrengthPascals());
-            putNumber(data, "BaseUltimateStrengthPascals", value.baseUltimateStrengthPascals());
-            putNumber(data, "EffectiveUltimateStrengthPascals", value.effectiveUltimateStrengthPascals());
-            putNumber(data, "AccumulatedStressPascals", value.accumulatedStressPascals());
-            putNumber(data, "StressCapacityPascals", value.stressCapacityPascals());
-            putNumber(data, "CurrentSustainedStressPascals", value.currentSustainedStressPascals());
-            putNumber(data, "EstimatedImpactForceNewtons", value.estimatedImpactForceNewtons());
-            putNumber(data, "EstimatedImpactStressPascals", value.estimatedImpactStressPascals());
-            putNumber(data, "LastImpactSimulationSeconds", value.lastImpactSimulationSeconds());
-            data.put("LastImpactSource", value.lastImpactSource());
-            data.put("LastImpactOtherBodyID", value.lastImpactOtherBodyId());
-            putNumber(data, "RecentDamage", value.recentDamage());
-            data.put("RecentDamageSource", value.recentDamageSource());
-            putNumber(data, "RecentDamageSimulationSeconds", value.recentDamageSimulationSeconds());
-            data.put("RecentDamageOtherBodyID", value.recentDamageOtherBodyId());
-            data.put("Failed", value.failed());
-            data.put("CatastrophicFailure", value.catastrophicFailure());
-            data.put("FailureSource", value.failureSource());
-            data.put("FailureOtherBodyID", value.failureOtherBodyId());
-            putNumber(data, "FailureSimulationSeconds", value.failureSimulationSeconds());
-            return data;
-        }
-
-        @Override
-        public StructuralSnapshot deserialize(DataNode data) {
-            return new StructuralSnapshot(nonnegative(data.get("Integrity")), positive(data.get("MaximumIntegrity")), nonnegative(data.get("BaseYieldStrengthPascals")), nonnegative(data.get("EffectiveYieldStrengthPascals")), nonnegative(data.get("BaseUltimateStrengthPascals")), nonnegative(data.get("EffectiveUltimateStrengthPascals")), nonnegative(data.get("AccumulatedStressPascals")), nonnegative(data.get("StressCapacityPascals")), optionalNonnegative(data, "CurrentSustainedStressPascals", 0), nonnegative(data.get("EstimatedImpactForceNewtons")), nonnegative(data.get("EstimatedImpactStressPascals")), optionalAtLeastMinusOne(data, "LastImpactSimulationSeconds", -1), optionalString(data, "LastImpactSource", "none"), optionalLong(data, "LastImpactOtherBodyID", -1), nonnegative(data.get("RecentDamage")), data.get("RecentDamageSource").asString(), optionalAtLeastMinusOne(data, "RecentDamageSimulationSeconds", -1), optionalLong(data, "RecentDamageOtherBodyID", -1), data.get("Failed").asBoolean(), data.get("CatastrophicFailure").asBoolean(), data.get("FailureSource").asString(), data.get("FailureOtherBodyID").asLong(), atLeastMinusOne(data.get("FailureSimulationSeconds")));
         }
     }
 
@@ -473,43 +408,6 @@ public final class SnapshotCodecs {
         }
     }
 
-    private static final class CollisionSnapshotCodec implements SerializationCodec<CollisionSnapshot> {
-        @Override
-        public SerializationBuffer serialize(CollisionSnapshot value) {
-            SerializationBuffer data = new SerializationBuffer();
-            putNumber(data, "BoundingRadius", value.boundingRadius());
-            putOptionalDouble(data, "KineticEnergy", value.kineticEnergy());
-            SerializationBuffer contacts = new SerializationBuffer();
-            int index = 0;
-            for (CollisionSnapshot.Contact contact : value.contacts()) {
-                SerializationBuffer entry = new SerializationBuffer();
-                entry.put("OtherBody", contact.otherBodyId());
-                entry.put("PointOffset", VECTOR.serialize(contact.pointOffset()));
-                entry.put("Normal", VECTOR.serialize(contact.normal()));
-                entry.put("Force", VECTOR.serialize(contact.force()));
-                contacts.put("Entry" + index++, entry);
-            }
-            contacts.put("Size", index);
-            data.put("Contacts", contacts);
-            return data;
-        }
-
-        @Override
-        public CollisionSnapshot deserialize(DataNode data) {
-            List<CollisionSnapshot.Contact> contacts = new ArrayList<>();
-            for (DataNode entry : data.get("Contacts").entries()) {
-                contacts.add(new CollisionSnapshot.Contact(nonnegativeLong(entry.get("OtherBody")), entry.get("PointOffset").asObject(SnapshotVector.class), entry.get("Normal").asObject(SnapshotVector.class), entry.get("Force").asObject(SnapshotVector.class)));
-            }
-            double radius = nonnegative(data.get("BoundingRadius"));
-            return new CollisionSnapshot(radius, optionalEnergy(data.get("KineticEnergy")), contacts);
-        }
-
-        /** Decodes optional diagnostic energy while preserving absent values. */
-    private static OptionalDouble optionalEnergy(DataNode node) {
-            return node.isNull() ? OptionalDouble.empty() : OptionalDouble.of(nonnegative(node));
-        }
-    }
-
     private static final class BodyReferenceCodec implements SerializationCodec<BodyReference> {
         @Override
         public SerializationBuffer serialize(BodyReference value) {
@@ -517,15 +415,12 @@ public final class SnapshotCodecs {
             data.put("Identity", IDENTITY.serialize(value.identity()));
             data.put("Physics", PHYSICS.serialize(value.physics()));
             putNumber(data, "SurfaceRadius", value.surfaceRadius());
-            putComponent(data, "ColliderGeometry", value.colliderGeometry(), COLLIDER_GEOMETRY);
             return data;
         }
 
         @Override
         public BodyReference deserialize(DataNode data) {
-            DataNode shape = data.children().get("ColliderGeometry");
-            Optional<ColliderGeometrySnapshot> collider = shape == null ? Optional.empty() : Optional.of(shape.asObject(ColliderGeometrySnapshot.class));
-            return new BodyReference(data.get("Identity").asObject(EntityIdentity.class), data.get("Physics").asObject(PhysicsSnapshot.class), nonnegative(data.get("SurfaceRadius")), collider);
+            return new BodyReference(data.get("Identity").asObject(EntityIdentity.class), data.get("Physics").asObject(PhysicsSnapshot.class), nonnegative(data.get("SurfaceRadius")));
         }
     }
 

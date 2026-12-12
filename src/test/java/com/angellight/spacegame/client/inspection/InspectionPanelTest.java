@@ -1,145 +1,88 @@
 package com.angellight.spacegame.client.inspection;
 
-import com.angellight.spacegame.GameStateProvider;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.util.Set;
-import java.util.function.LongSupplier;
+import java.util.List;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
-import com.angellight.engine.input.KeyboardState;
-import com.angellight.engine.input.MouseButton;
-import com.angellight.engine.input.MouseInput;
+
 import com.angellight.spacegame.GameInitializer;
-import com.angellight.spacegame.GameLoop;
-import com.angellight.spacegame.client.render.RenderableRegistry;
-import com.angellight.spacegame.client.input.PlayerControls;
 import com.angellight.spacegame.client.ui.UIRegistry;
+import com.angellight.spacegame.snapshot.EntityIdentity;
+import com.angellight.spacegame.snapshot.EntitySnapshot;
+import com.angellight.spacegame.snapshot.InspectionSnapshot;
+import com.angellight.spacegame.snapshot.SnapshotContext;
+import com.angellight.spacegame.snapshot.SnapshotGenerator;
+import com.angellight.spacegame.world.BodyFactory;
+import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
+import com.angellight.spacegame.world.StarSystem;
 
 class InspectionPanelTest {
     @Test
-    void selectorsChangeInspectionOnlyAndTrackNewBodies() {
-        Scene scene = new Scene(SimulationEnvironment.SOLAR_SYSTEM);
-        var followed = scene.loop.getCamera().getFollowTarget();
-        scene.choose(45, scene.indexOf("PLANET"));
-        scene.choose(90, scene.indexOf("STAR") + 2);
-        assertTrue(scene.inspection.get().identity().name().startsWith("PLANET"));
-        assertTrue(scene.inspection.get().inspectedOrbit().orElseThrow().reference().identity().name().startsWith("STAR"));
-        assertSame(followed, scene.loop.getCamera().getFollowTarget());
+    void inspectionTracksCelestialPublicationAndDrawsWithoutSimulationOwnership() {
+        var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        StarSystem system = state.universe.starSystems.iterator().next();
+        CelestialBody star = bodyOfKind(system, CelestialBody.Kind.STAR);
+        CelestialBody planet = bodyOfKind(system, CelestialBody.Kind.PLANET);
+        SnapshotGenerator generator = new SnapshotGenerator();
+        generator.publish(state, context(1));
+        SnapshotSource source = new SnapshotSource(generator.snapshots());
+        EntitySnapshot planetSnapshot = generator.snapshotOf(planet.physicalBody).orElseThrow();
+        EntityInspection inspection = new EntityInspection(source, planetSnapshot.identity());
+        UIRegistry ui = new UIRegistry();
+        new InspectionPanel(ui, inspection);
 
-        var state = scene.loop.getState();
-        var body = new com.angellight.spacegame.physics.PhysicalBody(state.identification, 1);
-        body.setPosition(1e12, 1e12);
-        state.physics.bodies.add(body);
-        scene.tick(300, 20, 0);
-        scene.paint();
-        scene.choose(45, scene.indexOf("BODY"));
-        assertEquals(scene.loop.getEntitySnapshot(body).orElseThrow().identity(), scene.inspection.get().identity());
-        scene.choose(90, 1);
-        assertEquals(EntityInspection.ReferenceMode.UNIVERSE, scene.inspection.getReferenceMode());
-        assertTrue(scene.inspection.get().inspectedOrbit().isEmpty());
-    }
+        inspection.observe(planet.getID());
+        assertEquals(planet.getID(), inspection.get().identity().id());
+        inspection.relativeTo(star.getID());
+        InspectionSnapshot relative = inspection.get().component(InspectionSnapshot.class).orElseThrow();
+        assertEquals(star.getID(), relative.reference().orElseThrow().identity().id());
+        assertTrue(inspection.get().inspectedOrbit().isPresent());
+        inspection.relativeToUniverse();
+        assertTrue(inspection.get().component(InspectionSnapshot.class).orElseThrow().reference().isEmpty());
 
-    @Test
-    void detailsUseTheDiagnosticCacheAndFrequencyAndKeepMouseInputOutOfFlight() {
-        Scene scene = new Scene(SimulationEnvironment.SOLAR_SYSTEM);
-        double scale = scene.loop.getCamera().getWorldScale().getPixelsPerWorldUnit();
-        scene.choose(90, scene.indexOf("MOON") + 2);
-        assertEquals(0, scene.inspection.getDiagnosticCalculationCount());
-        scene.click(60, 126);
-        assertTrue(scene.inspection.isDetailedForcesEnabled());
-        assertTrue(ForceBreakdownText.format(scene.inspection.getForceBreakdown().orElseThrow()).contains("relative to MOON"));
-        long count = scene.inspection.getDiagnosticCalculationCount();
-        scene.paint();
-        assertEquals(count, scene.inspection.getDiagnosticCalculationCount());
-        scene.clock.now += 200_000_000;
-        scene.tick(300, 250, 4);
-        scene.paint();
-        assertEquals(count + 1, scene.inspection.getDiagnosticCalculationCount());
+        CelestialBody asteroid = BodyFactory.forSystem(system.getIdentification(), system).asteroid().mass(1e10).radius(5).position(1e8, 0).spawn();
+        generator.publish(state, context(2));
+        source.replace(generator.snapshots());
+        inspection.refresh();
+        assertEquals(state.physics.bodies.size(), inspection.getEntities().size());
+        inspection.observe(asteroid.getID());
+        assertEquals(asteroid.getID(), inspection.get().identity().id());
+        assertNotNull(inspection.getNavigationReadout());
 
-        scene.tick(90, 206, -10);
-        assertEquals(20, scene.inspection.getDiagnosticRefreshHz());
-        scene.tick(140, 206, 0, MouseButton.PRIMARY);
-        scene.tick(850, 200, 0, MouseButton.PRIMARY);
-        assertEquals(0, scene.loop.getPlayerThrust().x);
-        scene.tick(850, 200, 0);
-        assertEquals(20.1, scene.inspection.getDiagnosticRefreshHz(), 1e-12);
-        assertEquals(scale, scene.loop.getCamera().getWorldScale().getPixelsPerWorldUnit());
-        scene.click(60, 126);
-        assertFalse(scene.inspection.isDetailedForcesEnabled());
-        assertTrue(scene.inspection.getForceBreakdown().isEmpty());
-
-        scene.loop.getPlayer().physicalBody.getHeadingRef().setAngle(Math.PI);
-        scene.tick(850, 200, -1, MouseButton.PRIMARY);
-        scene.tick(60, 200, 0, MouseButton.PRIMARY);
-        assertTrue(scene.loop.getPlayerThrust().x < 0);
-        assertFalse(scene.inspection.isDetailedForcesEnabled());
-        assertEquals(scale * 1.2, scene.loop.getCamera().getWorldScale().getPixelsPerWorldUnit(), 1e-12);
-    }
-
-    private static final class Scene {
-        private final UIRegistry ui = new UIRegistry();
-        private final Clock clock = new Clock();
-        private final GameLoop loop;
-        private final EntityInspection inspection;
-
-        private Scene(SimulationEnvironment environment) {
-            loop = new GameLoop(new GameStateProvider(GameInitializer.create(environment)), 1, new RenderableRegistry(), ui, new PlayerControls(), 10);
-            var bodies = loop.getState().universe.starSystems.get(0).bodies.iterator();
-            bodies.next();
-            var planet = bodies.next();
-            var planetPosition = planet.physicalBody.getPositionRef();
-            var shipBody = loop.getPlayer().physicalBody;
-            double rearSupport = shipBody.getCollider().getGeometry().support(-1, 0);
-            shipBody.setPosition(planetPosition.x + planet.physicalBody.getCollider().getRadius() + rearSupport + 1e-4, planetPosition.y);
-            shipBody.setVelocity(planet.physicalBody.getVelocityRef());
-            shipBody.getHeadingRef().setAngle(0);
-            inspection = new EntityInspection(loop::getEntitySnapshots, loop.getPlayerSnapshot().identity(), clock);
-            new InspectionPanel(ui, inspection);
-            paint();
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            ui.prepareFrame();
+            ui.drawScreen(graphics, image.getWidth(), image.getHeight());
+        } finally {
+            graphics.dispose();
         }
+        assertTrue(inspection.getEntities().size() >= 2);
+    }
 
-        private void paint() {
-            BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = image.createGraphics();
-            try {
-                ui.prepareFrame();
-                ui.drawScreen(graphics, image.getWidth(), image.getHeight());
-            } finally {
-                graphics.dispose();
+    private static SnapshotContext context(long update) {
+        return new SnapshotContext(update, update * 0.1, 1, SimulationEnvironment.SOLAR_SYSTEM.getArgument());
+    }
+
+    private static CelestialBody bodyOfKind(StarSystem system, CelestialBody.Kind kind) {
+        for (CelestialBody body : system.bodies) {
+            if (body.getKind() == kind) {
+                return body;
             }
         }
-
-        private void tick(int x, int y, int wheel, MouseButton... buttons) {
-            loop.step(1d / 240, new KeyboardState(), new MouseInput(true, 0, 0, x, y, Set.of(buttons), wheel));
-        }
-
-        private void click(int x, int y) {
-            tick(x, y, 0, MouseButton.PRIMARY);
-            tick(x, y, 0);
-            paint();
-        }
-
-        private void choose(int headerY, int index) {
-            click(60, headerY);
-            click(60, 106 + index * 22 + 11);
-        }
-
-        private int indexOf(String kind) {
-            int index = 0;
-            for (var entity : inspection.getEntities()) {
-                if (entity.identity().name().startsWith(kind)) {
-                    return index;
-                }
-                index++;
-            }
-            throw new AssertionError(kind);
-        }
+        throw new AssertionError("Missing celestial kind " + kind);
     }
 
-    private static final class Clock implements LongSupplier {
-        private long now;
-        @Override public long getAsLong() { return now; }
+    private static final class SnapshotSource implements Supplier<List<EntitySnapshot>> {
+        private List<EntitySnapshot> snapshots;
+        private SnapshotSource(List<EntitySnapshot> snapshots) { this.snapshots = snapshots; }
+        private void replace(List<EntitySnapshot> snapshots) { this.snapshots = snapshots; }
+        @Override public List<EntitySnapshot> get() { return snapshots; }
     }
 }

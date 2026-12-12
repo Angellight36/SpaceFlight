@@ -25,7 +25,6 @@ class GameSimulationHeadlessTest {
             assertFalse(log.contains("com.angellight.engine.window."));
             assertFalse(log.contains("com.angellight.spacegame.snapshot."));
             assertFalse(log.contains("com.angellight.spacegame.inspection."));
-            assertFalse(log.contains("com.angellight.spacegame.GameLoop source:"));
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();

@@ -52,7 +52,7 @@ public record CompoundGeometry(List<Part> parts) implements Geometry {
         return false;
     }
 
-    /** {@return a conservative box that can serve as one collider, aligned with this geometry's local axes} */
+    /** {@return a conservative box aligned with this geometry's local axes} */
     public OrientedBox boundingBox() {
         double upperX = support(1, 0);
         double lowerX = -support(-1, 0);

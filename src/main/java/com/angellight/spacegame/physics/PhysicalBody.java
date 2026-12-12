@@ -42,8 +42,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     private final ReferenceFrame coordinateFrame;
     private long pendingReferenceFrameID = -1;
     private double mass;
-    private Collider collider;
-    private StructuralIntegrity structuralIntegrity;
     private Geometry massGeometry;
     private Point centerOfMass = Point.ORIGIN;
     private final Angle2D heading = new Angle2D();
@@ -192,35 +190,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     }
 
     /**
-     * Returns the optional collision component; a bare physical body starts without
-     * one.
-     *
-     * @return attached collision proxy, or {@code null} for a body without collision geometry
-     */
-    public Collider getCollider() {
-        return collider;
-    }
-
-    /**
-     * Attaches a body-owned collider, or disables collisions with null; mass
-     * and rendering are unchanged.
-     *
-     * @param collider collision proxy to attach, or {@code null} to remove the current proxy
-     */
-    public void setCollider(final Collider collider) {
-        if (collider == this.collider) {
-            return;
-        }
-        if (collider != null) {
-            collider.attach(this);
-        }
-        if (this.collider != null) {
-            this.collider.detach();
-        }
-        this.collider = collider;
-    }
-
-    /**
      * Returns an independent snapshot of the stored heading, initially zero
      * radians.
      *
@@ -266,21 +235,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
         return mass;
     }
 
-    /** {@return this component's optional structural integrity state, or null when damage is disabled} */
-    public StructuralIntegrity getStructuralIntegrity() {
-        return structuralIntegrity;
-    }
-
-    /**
-     * Configures this body as one damageable structural component.
-     *
-     * @param structuralIntegrity mutable structural state owned by the body, or {@code null} to disable damage
-     */
-    public void setStructuralIntegrity(StructuralIntegrity structuralIntegrity) {
-        this.structuralIntegrity = java.util.Objects.requireNonNull(structuralIntegrity, "structuralIntegrity");
-    }
-
-    /** {@return the body's moment of inertia about its center of mass, in kg m²} */
+    /** {@return the body's moment of inertia about its center of mass, in kg mÂ²} */
     public double getMomentOfInertia() {
         return momentOfInertia;
     }
@@ -310,7 +265,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Allows an explicit inertia override; the center of mass and geometry placement remain unchanged.
      *
-     * @param momentOfInertia inertia in kg·m² about the body's center of mass
+     * @param momentOfInertia inertia in kgÂ·mÂ² about the body's center of mass
      */
     public void setMomentOfInertia(double momentOfInertia) {
         if (!Double.isFinite(momentOfInertia) || momentOfInertia <= 0) {
@@ -381,7 +336,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Sets angular acceleration in radians per second squared relative to the universe frame.
      *
-     * @param angularAcceleration inertial angular acceleration in rad/s²
+     * @param angularAcceleration inertial angular acceleration in rad/sÂ²
      */
     public void setAngularAcceleration(double angularAcceleration) {
         if (referenceFrame == ReferenceFrame.universe()) {
@@ -397,7 +352,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Sets angular acceleration relative to the assigned parent frame.
      *
-     * @param angularAcceleration angular acceleration relative to the parent frame, in rad/s²
+     * @param angularAcceleration angular acceleration relative to the parent frame, in rad/sÂ²
      */
     public void setLocalAngularAcceleration(double angularAcceleration) { this.angularAcceleration = angularAcceleration; }
 
@@ -414,7 +369,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Adds signed torque in newton meters for the current force-preparation interval.
      *
-     * @param torque signed torque in N·m, positive counterclockwise
+     * @param torque signed torque in NÂ·m, positive counterclockwise
      */
     public void addTorque(double torque) {
         accumulatedTorque += torque;
@@ -531,7 +486,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
      * Returns the last force/mass acceleration before contact impulses, in meters
      * per second squared.
      *
-     * @return acceleration in universe axes in m/s², measured before contact impulses
+     * @return acceleration in universe axes in m/sÂ², measured before contact impulses
      */
     public Vec2 getAcceleration() {
         if (referenceFrame == ReferenceFrame.universe()) {
@@ -543,8 +498,8 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Replaces the stored acceleration in meters per second squared.
      *
-     * @param x x acceleration in universe axes, in m/s²
-     * @param y y acceleration in universe axes, in m/s²
+     * @param x x acceleration in universe axes, in m/sÂ²
+     * @param y y acceleration in universe axes, in m/sÂ²
      */
     public void setAcceleration(final double x, final double y) {
         if (referenceFrame == ReferenceFrame.universe()) {
@@ -563,8 +518,8 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Replaces acceleration relative to the assigned parent frame.
      *
-     * @param x x acceleration in parent axes, in m/s²
-     * @param y y acceleration in parent axes, in m/s²
+     * @param x x acceleration in parent axes, in m/sÂ²
+     * @param y y acceleration in parent axes, in m/sÂ²
      */
     public void setLocalAcceleration(double x, double y) {
         acceleration.x = x;
@@ -574,7 +529,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Copies the stored acceleration in meters per second squared.
      *
-     * @param acceleration acceleration in universe axes, in m/s²
+     * @param acceleration acceleration in universe axes, in m/sÂ²
      */
     public void setAcceleration(final Vec2 acceleration) {
         setAcceleration(acceleration.x, acceleration.y);
@@ -625,7 +580,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Applies an instantaneous world-axis impulse and its center-of-mass torque impulse.
      *
-     * @param impulse linear impulse in universe axes, in N·s
+     * @param impulse linear impulse in universe axes, in NÂ·s
      * @param offset displacement in meters from the center of mass to the application point, in universe axes
      */
     public void applyImpulse(Vec2 impulse, Vec2 offset) {
@@ -725,7 +680,7 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
     /**
      * Sets the body's inertial acceleration.
      *
-     * @param acceleration acceleration in universe axes, in m/s²
+     * @param acceleration acceleration in universe axes, in m/sÂ²
      */
     public void setUniverseAcceleration(Vec2 acceleration) { setAcceleration(acceleration); }
 
@@ -787,11 +742,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             data.put("ID", object.id);
             data.put("ReferenceFrameID", object.referenceFrame.getOwnerID());
             data.put("Mass", object.mass);
-            if (object.collider == null) {
-                data.putNull("Collider");
-            } else {
-                data.put("Collider", object.collider);
-            }
             data.put("Heading", object.heading);
             data.put("Position", object.position);
             data.put("Velocity", object.velocity);
@@ -804,9 +754,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             data.put("AngularVelocity", object.angularVelocity);
             data.put("AngularAcceleration", object.angularAcceleration);
             data.put("AccumulatedTorque", object.accumulatedTorque);
-            if (object.structuralIntegrity != null) {
-                data.put("StructuralIntegrity", object.structuralIntegrity.serialize());
-            }
             return data;
         }
 
@@ -816,10 +763,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             IDGenerator identification = data.context().requireService(IDGenerator.class);
             PhysicalBody body = new PhysicalBody(identification, data.get("Mass").asDouble(), id);
             data.context().define(id, body);
-            DataNode collider = data.get("Collider");
-            if (!collider.isNull()) {
-                body.setCollider(collider.asObject(Collider.class));
-            }
             body.setHeading(data.get("Heading").asObject(Angle2D.class));
             body.setPosition(data.get("Position").asObject(Vec2.class));
             body.setVelocity(data.get("Velocity").asObject(Vec2.class));
@@ -837,9 +780,6 @@ public class PhysicalBody implements OrbitalBody, Identification, Storable<Physi
             body.angularVelocity = data.get("AngularVelocity").asDouble();
             body.angularAcceleration = data.get("AngularAcceleration").asDouble();
             body.accumulatedTorque = data.get("AccumulatedTorque").asDouble();
-            if (data.children().containsKey("StructuralIntegrity")) {
-                body.structuralIntegrity = StructuralIntegrity.deserialize(data.get("StructuralIntegrity"));
-            }
             return body;
         }
     }

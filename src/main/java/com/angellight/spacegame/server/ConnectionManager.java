@@ -4,43 +4,34 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 import com.angellight.spacegame.network.HandshakeChallengePacket;
 import com.angellight.spacegame.network.HandshakeResponsePacket;
 import com.angellight.spacegame.network.Packet;
 import com.angellight.spacegame.network.PacketSerializer;
-import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 
-/** Owns server-side connection associations and the application handshake lifecycle. */
+/** Owns transport authentication state without assigning gameplay identities. */
 final class ConnectionManager {
     static final long DEFAULT_HANDSHAKE_TIMEOUT_MILLIS = 10_000;
     private final System.Logger logger;
     private final Transport transport;
     private final long handshakeTimeoutNanos;
     private final SecureRandom challengeRandom = new SecureRandom();
-    private final Map<Long, GameState.Player> connectedPlayers = new HashMap<>();
+    private final Set<Long> authenticatedConnections = new HashSet<>();
+    private final Set<Long> authenticatedConnectionIds = Collections.unmodifiableSet(authenticatedConnections);
     private final Map<Long, PendingHandshake> pendingHandshakes = new HashMap<>();
-    private final Collection<GameState.Player> assignedPlayers = Collections.unmodifiableCollection(connectedPlayers.values());
-    private final Set<Long> assignedConnectionIds = Collections.unmodifiableSet(connectedPlayers.keySet());
 
-    /**
-     * Creates a connection manager using an already validated timeout.
-     *
-     * @param transport endpoint used to send challenges and disconnect rejected peers
-     * @param handshakeTimeoutNanos monotonic-clock duration allowed for a response
-     * @param logger logger retaining the server's existing network log category
-     */
+    /** Creates the connection manager using a validated monotonic-clock timeout. */
     ConnectionManager(Transport transport, long handshakeTimeoutNanos, System.Logger logger) {
         this.transport = Objects.requireNonNull(transport, "transport");
         if (handshakeTimeoutNanos < 1) {
@@ -59,7 +50,7 @@ final class ConnectionManager {
         return timeout;
     }
 
-    /** Converts constructor configuration before ServerLoop begins changing runtime state. */
+    /** Converts constructor configuration before the server changes runtime state. */
     static long timeoutNanos(long timeoutMillis) {
         if (timeoutMillis < 1 || timeoutMillis > Long.MAX_VALUE / 1_000_000L) {
             throw new IllegalArgumentException("Handshake timeout must be positive and finite in nanoseconds");
@@ -69,7 +60,7 @@ final class ConnectionManager {
 
     /** Starts protocol verification for a newly connected transport peer. */
     void beginHandshake(long connectionId) {
-        if (connectedPlayers.containsKey(connectionId) || pendingHandshakes.containsKey(connectionId)) {
+        if (authenticatedConnections.contains(connectionId) || pendingHandshakes.containsKey(connectionId)) {
             return;
         }
         logger.log(System.Logger.Level.INFO, "Connection {0} established; awaiting handshake", connectionId);
@@ -88,19 +79,13 @@ final class ConnectionManager {
         return pendingHandshakes.containsKey(connectionId);
     }
 
-    /**
-     * Verifies a response at its transport receipt time and removes successful pending state.
-     *
-     * @return true when the peer passed verification and can be assigned a player
-     */
+    /** Verifies a timely response and grants observer access without creating a player record. */
     boolean completeHandshake(TransportEvent.Message message) {
         long connectionId = message.connectionId();
         PendingHandshake pending = pendingHandshakes.get(connectionId);
         if (pending == null) {
             return false;
         }
-        // A timely response may wait behind a long physics tick. Network receipt,
-        // rather than eventual simulation-thread dispatch, defines the deadline.
         if (message.receivedNanos() - pending.startedNanos() >= handshakeTimeoutNanos) {
             rejectHandshakeAndDisconnect(connectionId, "timed out before a valid response arrived");
             return false;
@@ -120,6 +105,7 @@ final class ConnectionManager {
                 return false;
             }
             pendingHandshakes.remove(connectionId);
+            authenticatedConnections.add(connectionId);
             logger.log(System.Logger.Level.INFO, "Handshake succeeded for connection {0} using protocol {1}", connectionId, response.protocolVersion());
             return true;
         } catch (IllegalArgumentException invalid) {
@@ -142,55 +128,37 @@ final class ConnectionManager {
         }
     }
 
-    /** Disconnects messages that arrive before a connection has an active player assignment. */
-    void rejectUnassignedConnection(TransportEvent.Message message) {
-        logger.log(System.Logger.Level.WARNING, "Rejected packet from unassigned connection {0}", message.connectionId());
+    /** Disconnects messages that arrive before authentication completes. */
+    void rejectUnauthenticatedConnection(TransportEvent.Message message) {
+        logger.log(System.Logger.Level.WARNING, "Rejected packet from unauthenticated connection {0}", message.connectionId());
         transport.disconnect(message.connectionId());
     }
 
-    /** Removes connection state, returning its player so ServerLoop can clear gameplay-owned state. */
-    GameState.Player removeConnection(long connectionId) {
+    /** Removes handshake and authentication state when the transport peer disconnects. */
+    void removeConnection(long connectionId) {
         pendingHandshakes.remove(connectionId);
-        return connectedPlayers.remove(connectionId);
+        authenticatedConnections.remove(connectionId);
     }
 
-    /** Records or replaces the player associated with a verified transport peer. */
-    void associatePlayer(long connectionId, GameState.Player player) {
-        connectedPlayers.put(connectionId, Objects.requireNonNull(player, "player"));
+    /** Returns whether this connection completed the existing challenge-response protocol. */
+    boolean isAuthenticated(long connectionId) {
+        return authenticatedConnections.contains(connectionId);
     }
 
-    /** Returns the current player assignment for a transport peer, if one exists. */
-    Optional<GameState.Player> playerForConnection(long connectionId) {
-        return Optional.ofNullable(connectedPlayers.get(connectionId));
+    /** Exposes peer IDs for publication and local-save coordination. */
+    Set<Long> authenticatedConnectionIds() {
+        return authenticatedConnectionIds;
     }
 
-    /** Exposes assigned players for same-thread server maintenance without exposing mutable map operations. */
-    Collection<GameState.Player> assignedPlayers() {
-        return assignedPlayers;
-    }
-
-    /** Exposes assigned peer IDs for publication and local-save coordination. */
-    Set<Long> assignedConnectionIds() {
-        return assignedConnectionIds;
-    }
-
-    /** Returns a stable key/player pair for local save reassignment when exactly one peer is assigned. */
-    Map.Entry<Long, GameState.Player> soleAssignedConnection() {
-        if (connectedPlayers.size() != 1) {
-            throw new IllegalStateException("Exactly one assigned connection is required");
-        }
-        Map.Entry<Long, GameState.Player> assignment = connectedPlayers.entrySet().iterator().next();
-        return Map.entry(assignment.getKey(), assignment.getValue());
-    }
-
-    /** Returns the number of peers with active player assignments. */
-    int assignedConnectionCount() {
-        return connectedPlayers.size();
+    /** Returns the number of authenticated observer peers. */
+    int authenticatedConnectionCount() {
+        return authenticatedConnections.size();
     }
 
     /** Records the rejection reason before disconnecting a peer that failed protocol verification. */
     void rejectHandshakeAndDisconnect(long connectionId, String reason) {
         pendingHandshakes.remove(connectionId);
+        authenticatedConnections.remove(connectionId);
         logger.log(System.Logger.Level.WARNING, "Handshake rejected for connection {0}: {1}", connectionId, reason);
         transport.disconnect(connectionId);
     }

@@ -12,27 +12,16 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-import com.angellight.engine.input.KeyboardState;
-import com.angellight.engine.input.MouseButton;
-import com.angellight.engine.input.MouseInput;
-import com.angellight.engine.render.transform.WorldScale;
-import com.angellight.spacegame.client.ClientLoop;
 import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.GameInitializer;
-import com.angellight.spacegame.client.camera.Camera;
-import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportEvent;
 import com.angellight.spacegame.network.transport.TransportOptions;
-import com.angellight.spacegame.client.render.RenderableRegistry;
-import com.angellight.spacegame.ship.SpaceShipIntent;
-import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Counts existing UTF-8 snapshot fields and benchmarks compression without changing protocol behavior. */
@@ -50,49 +39,10 @@ public final class SnapshotPayloadAudit {
         audit(SimulationEnvironment.SOLAR_SYSTEM, 2);
         audit(SimulationEnvironment.SINGLE_PLANET, 1);
         audit(SimulationEnvironment.EMPTY_SPACE, 1);
-        auditInput();
     }
 
-    private static void auditInput() {
-        try (var listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport link = listener.connect()) {
-            var loop = new ServerLoop(GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE), listener, 1);
-            var renderables = new RenderableRegistry();
-            var client = new ClientLoop(link, renderables, new Camera(renderables, new WorldScale(1)), new UIRegistry());
-            KeyboardState keys = new KeyboardState();
-            double tick = 1.0 / 240;
-            loop.update(tick);
-            client.step(tick, keys, new MouseInput(false, 0, 0, Set.of()));
-            loop.update(tick);
-            client.step(tick, keys, new MouseInput(false, 0, 0, Set.of()));
-            client.step(tick, keys, mouse(400));
-            for (int i = 0; i < 240; i++) client.step(tick, keys, mouse(401 + i % 90));
-            printIntents(listener, "240 varying drag samples");
-            for (int i = 0; i < 240; i++) client.step(tick, keys, mouse(460));
-            printIntents(listener, "240 stationary drag samples");
-            client.step(tick, keys, new MouseInput(false, 0, 0, Set.of()));
-            printIntents(listener, "release");
-        }
-    }
-
-    private static MouseInput mouse(int x) {
-        return new MouseInput(true, 0, 0, x, 300, Set.of(MouseButton.PRIMARY));
-    }
-
-    private static void printIntents(Transport listener, String label) {
-        TransportEvent event;
-        int count = 0;
-        long bytes = 0;
-        while ((event = listener.pollEvent()) != null) {
-            if (event instanceof TransportEvent.Message message && PacketSerializer.deserialize(message.payload()) instanceof SpaceShipIntentPacket) {
-                count++;
-                bytes += message.payloadBytes();
-            }
-        }
-        System.out.printf(Locale.ROOT, "input %s packets=%d payloadBytes=%d%n", label, count, bytes);
-    }
-
-    private static void audit(SimulationEnvironment environment, int players) throws IOException {
-        var samples = samples(environment, players);
+    private static void audit(SimulationEnvironment environment, int observers) throws IOException {
+        var samples = samples(environment, observers);
         long total = 0;
         Map<String, Long> entityBytes = new TreeMap<>();
         Map<String, Long> componentBytes = new TreeMap<>();
@@ -114,7 +64,7 @@ public final class SnapshotPayloadAudit {
         if (total != splitTotal) {
             throw new IllegalStateException("Category totals do not match the serialized payload");
         }
-        System.out.printf(Locale.ROOT, "%n%s players=%d snapshots=%d averageBytes=%.1f%n", environment.getArgument(), players, samples.size(), (double) total / SAMPLES);
+        System.out.printf(Locale.ROOT, "%n%s observers=%d snapshots=%d averageBytes=%.1f%n", environment.getArgument(), observers, samples.size(), (double) total / SAMPLES);
         print("entity", entityBytes);
         print("component", componentBytes);
         print("field", details);
@@ -123,9 +73,9 @@ public final class SnapshotPayloadAudit {
         compression(payloads, 6);
     }
 
-    private static List<String> samples(SimulationEnvironment environment, int players) {
+    private static List<String> samples(SimulationEnvironment environment, int observers) {
         try (var listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport first = listener.connect();
-                Transport second = players > 1 ? listener.connect() : null) {
+                Transport second = observers > 1 ? listener.connect() : null) {
             long clientID = connectionID(first);
             long secondID = second == null ? -1 : connectionID(second);
             ServerLoop loop = new ServerLoop(GameInitializer.createWorld(environment), listener, ServerLoop.DEFAULT_PHYSICS_SUBSTEPS, 240);
@@ -141,8 +91,6 @@ public final class SnapshotPayloadAudit {
             }
             List<String> frames = new ArrayList<>();
             for (int i = 0; i < SAMPLES + 24; i++) {
-                var thrust = new SpaceShipIntent((0.02 + (i % 5) * 0.005) / 5, 0);
-                first.send(clientID, PacketSerializer.serialize(new SpaceShipIntentPacket(thrust, i + 1)));
                 loop.update(1.0 / 240);
                 String snapshot = receiveSnapshot(first);
                 if (i >= 24) {
@@ -216,7 +164,7 @@ public final class SnapshotPayloadAudit {
                 field = component;
                 switch (component) {
                     case "Identity", "Celestial" -> category = Category.STATIC_OR_ON_CHANGE;
-                    case "ForceSample", "Collision", "Inspection" -> category = Category.DIAGNOSTICS;
+                    case "ForceSample", "Inspection" -> category = Category.DIAGNOSTICS;
                     case "Orbits" -> {
                         category = Category.INSPECTION;
                         field = path.size() >= 6 && path.get(5).equals("Reference") ? "Orbit reference copy" : "Orbit prediction and structure";
@@ -224,7 +172,7 @@ public final class SnapshotPayloadAudit {
                     case "Physics" -> {
                         String value = path.size() > 5 ? path.get(5) : key;
                         switch (value) {
-                            case "Mass", "GravitationalMass", "MomentOfInertia", "CollisionRadius" -> {
+                            case "Mass", "GravitationalMass", "MomentOfInertia", "SurfaceRadius" -> {
                                 category = Category.STATIC_OR_ON_CHANGE;
                                 field = "Physics " + value;
                             }

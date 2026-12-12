@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.PhysicsRegistry;
-import com.angellight.spacegame.client.render.RenderableRegistry;
 
 /** Protects nearest-surface selection across hierarchy levels and live physical geometry. */
 class NearestBodyTest {
@@ -19,9 +18,9 @@ class NearestBodyTest {
     }
 
     @Test
-    void nearestSurfaceUsesLiveColliderRadiusInsteadOfCenterDistance() {
+    void nearestSurfaceUsesCelestialRadiusInsteadOfCenterDistance() {
         Universe universe = new Universe(TEST_IDS);
-        StarSystem system = new StarSystem(TEST_IDS, new PhysicsRegistry(TEST_IDS), new RenderableRegistry());
+        StarSystem system = new StarSystem(TEST_IDS, new PhysicsRegistry(TEST_IDS));
         universe.starSystems.add(system);
         SystemBodyFactory factory = BodyFactory.forSystem(system.getIdentification(), system);
         CelestialBody planet = factory.planet().radius(1000).spawn();
@@ -29,19 +28,22 @@ class NearestBodyTest {
         Vec2 observer = new Vec2(1000, 0);
         // The asteroid's center is closer, but the observer is on the planet's surface.
         assertSame(planet, universe.findNearestBody(observer));
-        planet.physicalBody.getCollider().setRadius(5);
-        assertSame(asteroid, universe.findNearestBody(observer));
-        planet.physicalBody.setCollider(null);
-        assertSame(planet, universe.findNearestBody(observer));
+
+        Universe smallBodyUniverse = new Universe(TEST_IDS);
+        StarSystem smallBodySystem = new StarSystem(TEST_IDS, new PhysicsRegistry(TEST_IDS));
+        smallBodyUniverse.starSystems.add(smallBodySystem);
+        SystemBodyFactory smallFactory = BodyFactory.forSystem(smallBodySystem.getIdentification(), smallBodySystem);
+        smallFactory.planet().radius(5).spawn();
+        CelestialBody nearbyAsteroid = smallFactory.asteroid().radius(1).position(1010, 0).spawn();
+        assertSame(nearbyAsteroid, smallBodyUniverse.findNearestBody(observer));
     }
 
     @Test
     void selectionTracksLivePositionsAcrossAllSystemsAtLargeWorldCoordinates() {
         Universe universe = new Universe(TEST_IDS);
         PhysicsRegistry physics = new PhysicsRegistry(TEST_IDS);
-        RenderableRegistry visuals = new RenderableRegistry();
-        StarSystem first = new StarSystem(physics.getIdentification(), physics, visuals);
-        StarSystem second = new StarSystem(physics.getIdentification(), physics, visuals);
+        StarSystem first = new StarSystem(physics.getIdentification(), physics);
+        StarSystem second = new StarSystem(physics.getIdentification(), physics);
         universe.starSystems.add(first);
         universe.starSystems.add(second);
         CelestialBody planet = BodyFactory.forSystem(first.getIdentification(), first).planet().radius(10).position(1e12, -1e12).spawn();

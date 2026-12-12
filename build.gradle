@@ -154,36 +154,6 @@ tasks.register('auditSnapshotPayload', JavaExec) {
     mainClass = 'com.angellight.spacegame.network.SnapshotPayloadAudit'
 }
 
-tasks.register('benchmarkContacts', JavaExec) {
-    group = 'verification'
-    description = 'Measures collision accuracy and solver cost across physics timestep sizes.'
-    classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.physics.ContactBenchmark'
-    def scenario = providers.gradleProperty('contactScenario').getOrElse('')
-    if (scenario.isEmpty()) args providers.gradleProperty('contactRepeats').getOrElse('15')
-    else args providers.gradleProperty('contactRepeats').getOrElse('15'), scenario
-}
-
-tasks.register('benchmarkMoonShipImpact', JavaExec) {
-    group = 'verification'
-    description = 'Measures the production Moon and starter spacecraft impact across nearby physics intervals.'
-    dependsOn tasks.named('benchmarkClasses')
-    classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.physics.MoonShipImpactBenchmark'
-    args providers.gradleProperty('impactRepeats').getOrElse('300')
-    systemProperty 'java.awt.headless', 'true'
-}
-
-tasks.register('benchmarkProjectileLoad', JavaExec) {
-    group = 'verification'
-    description = 'Measures physics cost in sparse worlds with increasing active projectile counts.'
-    dependsOn tasks.named('benchmarkClasses')
-    classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.combat.ProjectileLoadBenchmark'
-    args providers.gradleProperty('projectileCounts').getOrElse('16,64,128'), providers.gradleProperty('projectileUpdates').getOrElse('240'), providers.gradleProperty('projectileRepeats').getOrElse('5')
-    systemProperty 'java.awt.headless', 'true'
-}
-
 tasks.register('benchmarkReferenceFrames', JavaExec) {
     group = 'verification'
     description = 'Measures live reference-frame transformation cost across hierarchy depths.'
@@ -201,40 +171,9 @@ tasks.register('benchmarkSerializationParser', JavaExec) {
     args providers.gradleProperty('parserIterations').getOrElse('100')
 }
 
-tasks.register('benchmarkRestingContacts', JavaExec) {
-    group = 'verification'
-    description = 'Compares deterministic rotating and nonrotating surface contacts, friction and wreck loads.'
-    dependsOn tasks.named('benchmarkClasses')
-    classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.physics.RestingContactBenchmark'
-    if (providers.gradleProperty('contactProfile').isPresent()) {
-        doFirst { layout.buildDirectory.dir('investigations').get().asFile.mkdirs() }
-        jvmArgs '-XX:StartFlightRecording=filename=build/investigations/contact-profile.jfr,settings=profile,dumponexit=true'
-    }
-}
-
-tasks.register('reproduceRestingContacts', JavaExec) {
-    group = 'verification'
-    description = 'Runs deterministic 240 TPS surface-contact scenarios and retains opt-in solver traces.'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.physics.RestingContactReproductionRunner'
-    systemProperty 'java.awt.headless', 'true'
-    args providers.gradleProperty('restingSeconds').getOrElse('60'), providers.gradleProperty('restingOutput').getOrElse('build/investigations/resting-contact-reproduction/run-01'), providers.gradleProperty('restingScenario').getOrElse('all'), providers.gradleProperty('restingTraceEverySubdivision').getOrElse('false')
-}
-
-tasks.register('measureContactKinematics', JavaExec) {
-    group = 'verification'
-    description = 'Compares prepared contact acceleration with geometric gap and measures untraced deterministic rest.'
-    dependsOn tasks.named('testClasses')
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.physics.ContactKinematicsProbe'
-    systemProperty 'java.awt.headless', 'true'
-}
-
 tasks.register('benchmarkSimulationScale', JavaExec) {
     group = 'verification'
-    description = 'Measures production simulation cost for sparse and resting worlds across body counts and substeps.'
+    description = 'Measures production gravity integration cost across physical body counts and subdivisions.'
     dependsOn tasks.named('benchmarkClasses')
     classpath = sourceSets.benchmark.runtimeClasspath
     mainClass = 'com.angellight.spacegame.physics.SimulationScaleBenchmark'

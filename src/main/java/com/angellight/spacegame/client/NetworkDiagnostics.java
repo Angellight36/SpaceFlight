@@ -18,25 +18,16 @@ import com.angellight.spacegame.client.ui.UIComponent;
 /** Measures desktop receipt, application and paint on one clock and displays sampled server and transport data. */
 final class NetworkDiagnostics implements UIComponent {
     private static final long SECOND = 1_000_000_000L;
-    private static final int MAX_PENDING_INTENTS = 512;
     private final Transport transport;
-    private final Map<Long, Long> pending = new LinkedHashMap<>();
     private final Map<Long, Long> pendingProbes = new LinkedHashMap<>();
     private boolean visible;
-    private long intentSequence;
     private long probeSequence;
     private Long lastProbeAttempt;
     private long lastProbeAnswered;
-    private long latestAck;
-    private Long acknowledgedInput;
-    private Long paintInput;
-    private long appliedAck;
     private long latestRtt = -1;
-    private long latestAuthoritative = -1;
-    private long latestPresentation = -1;
     private long latestPaintDelay = -1;
     private long latestAppliedAt;
-    private long lastPaintedSequence;
+    private boolean paintPending;
     private long paintedAt;
     private Long producedNanos;
     private Long appliedReceipt;
@@ -54,8 +45,6 @@ final class NetworkDiagnostics implements UIComponent {
     private int applications;
     private int coalesced;
     private int decoded;
-    private int intentsSent;
-    private long intentBytes;
     private Long lastSnapshotReceived;
     private long receiveIntervals;
     private long receiveSpan;
@@ -63,7 +52,7 @@ final class NetworkDiagnostics implements UIComponent {
     private long decodeNanos;
     private long queuedNanos;
     private long applyNanos;
-    private Rates rates = new Rates(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    private Rates rates = new Rates(0, 0, 0, 0, 0, 0, 0, 0, 0);
 
     /** Creates client diagnostics using the transport's current counters as the initial rate baseline. */
     NetworkDiagnostics(Transport transport) {
@@ -73,22 +62,6 @@ final class NetworkDiagnostics implements UIComponent {
 
     /** Toggles the on-screen diagnostics display. */
     void toggle() { visible = !visible; }
-
-    /** Returns the next sequence to use for an outgoing control intent. */
-    long nextIntentSequence() { return intentSequence + 1; }
-
-    /** Tracks a successfully queued intent and its input timestamp for later latency measurement. */
-    void sentIntent(long sequence, long inputNanos, int bytes) {
-        intentSequence = sequence;
-        intentsSent++;
-        intentBytes += bytes;
-        if (pending.size() == MAX_PENDING_INTENTS) {
-            var oldest = pending.keySet().iterator();
-            oldest.next();
-            oldest.remove();
-        }
-        pending.put(sequence, inputNanos);
-    }
 
     /** Sends at most one diagnostic ping per second while the HUD is visible. */
     void probe(long connectionId, long now) {
@@ -146,34 +119,17 @@ final class NetworkDiagnostics implements UIComponent {
         queuedNanos += Math.max(0, decodeStart - message.receivedNanos());
     }
 
-    /** Matches an authoritative acknowledgement to the original input timestamp and drops older intents. */
-    void acknowledge(long sequence, long receivedNanos) {
-        if (sequence <= latestAck) {
-            return;
-        }
-        latestAck = sequence;
-        acknowledgedInput = pending.get(sequence);
-        pending.keySet().removeIf(new OlderIntent(sequence));
-        if (acknowledgedInput != null) {
-            latestAuthoritative = Math.max(0, receivedNanos - acknowledgedInput);
-        }
-    }
-
     /** Counts snapshots skipped while the client selects a newer publication. */
     void skippedSnapshots(int count) { coalesced += count; }
 
-    /** Records application timing and associates an acknowledged intent with the next paint. */
-    void appliedSnapshot(long sequence, Long produced, long received, long start, long completed) {
+    /** Records publication application timing and measures the next completed frame. */
+    void appliedSnapshot(Long produced, long received, long start, long completed) {
         applications++;
         producedNanos = produced;
         appliedReceipt = received;
         applyNanos += completed - start;
-        if (sequence <= appliedAck) {
-            return;
-        }
-        appliedAck = sequence;
-        paintInput = sequence == latestAck ? acknowledgedInput : null;
         latestAppliedAt = completed;
+        paintPending = true;
     }
 
     /** Rolls accumulated counters into per-second rates once at least one wall-clock second has elapsed. */
@@ -188,26 +144,23 @@ final class NetworkDiagnostics implements UIComponent {
         receivedPerSecond = (current.receivedBytes() - local.receivedBytes()) / seconds;
         local = current;
         double arrivalRate = receiveSpan == 0 ? 0 : receiveIntervals * 1e9 / receiveSpan;
-        rates = new Rates(frames / seconds, arrivalRate, applications / seconds, coalesced / seconds, average(snapshotBytes, snapshots), average(decodeNanos, decoded), average(queuedNanos, decoded), average(applyNanos, applications), decoded / seconds, intentsSent / seconds, intentBytes / seconds);
+        rates = new Rates(frames / seconds, arrivalRate, applications / seconds, coalesced / seconds, average(snapshotBytes, snapshots), average(decodeNanos, decoded), average(queuedNanos, decoded), average(applyNanos, applications), decoded / seconds);
         window = now;
-        frames = snapshots = applications = coalesced = decoded = intentsSent = 0;
+        frames = snapshots = applications = coalesced = decoded = 0;
         receiveIntervals = receiveSpan = 0;
-        snapshotBytes = decodeNanos = queuedNanos = applyNanos = intentBytes = 0;
+        snapshotBytes = decodeNanos = queuedNanos = applyNanos = 0;
     }
 
-    /** Clears latency associations after a state replacement while keeping outgoing sequence numbers monotonic. */
-    void clearIntents() {
-        pending.clear();
-        latestAck = appliedAck = lastPaintedSequence = 0;
-        acknowledgedInput = paintInput = null;
+    /** Clears snapshot timing after a state replacement. */
+    void clearSnapshotTiming() {
         producedNanos = appliedReceipt = null;
-        latestAuthoritative = latestPresentation = latestPaintDelay = -1;
-        // Keep the outgoing sequence monotonic across a local save replacement.
+        latestPaintDelay = -1;
+        paintPending = false;
     }
 
     /** Clears connection-specific latency and clock data after the peer disconnects. */
     void disconnected() {
-        clearIntents();
+        clearSnapshotTiming();
         pong = null;
         pendingProbes.clear();
         clockSample = null;
@@ -231,7 +184,7 @@ final class NetworkDiagnostics implements UIComponent {
             drawing.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
             drawing.setColor(Color.WHITE);
             line(drawing, 20, "NETWORK  [F3]");
-            line(drawing, 38, "RTT %s | Input to snapshot %s | Paint %s", ms(latestRtt), ms(latestAuthoritative), ms(latestPresentation));
+            line(drawing, 38, "RTT %s | snapshot age %s | apply-to-paint %s", ms(latestRtt), ms(snapshotAge(System.nanoTime())), ms(latestPaintDelay));
             line(drawing, 54, "Client %.1f FPS | rx %.1f/s | decoded %.1f/s | skip %.1f/s", rates.fps(), rates.received(), rates.decoded(), rates.coalesced());
             line(drawing, 70, "Snapshot %.1f KiB | decode %s | apply %s", rates.payloadBytes() / 1024.0, ms(rates.decodeNanos()), ms(rates.applyNanos()));
             line(drawing, 86, "Snapshot dispatch wait %s | apply to paint %s", ms(rates.queuedNanos()), ms(latestPaintDelay));
@@ -239,7 +192,7 @@ final class NetworkDiagnostics implements UIComponent {
             line(drawing, 118, "Client writer %s + %s | rejected %d", ms(local.writerQueueNanos()), ms(local.writerFlushNanos()), local.rejectedSends());
             line(drawing, 134, "Client %s", socket(local));
             line(drawing, 150, "Snapshot age ~%s | local since receipt %s", ms(snapshotAge(paintedAt)), ms(receiptAge(paintedAt)));
-            line(drawing, 166, "Apply %.1f/s | intents %.1f/s / %.2f KiB/s", rates.applied(), rates.intents(), rates.intentBytesPerSecond() / 1024);
+            line(drawing, 166, "Snapshots %.1f/s | applied %.1f/s", rates.received(), rates.applied());
             if (pong != null) {
                 drawServer(drawing, System.nanoTime());
             }
@@ -248,17 +201,15 @@ final class NetworkDiagnostics implements UIComponent {
         }
     }
 
-    /** Records a frame and the first paint latency for an applied, acknowledged input. */
+    /** Records frame rate and the first paint after the latest applied publication. */
     void recordPaint(long now) {
         frames++;
         paintedAt = now;
-        if (paintInput == null) {
+        if (!paintPending) {
             return;
         }
-        latestPresentation = Math.max(0, now - paintInput);
         latestPaintDelay = Math.max(0, now - latestAppliedAt);
-        lastPaintedSequence = appliedAck;
-        paintInput = null;
+        paintPending = false;
     }
 
     /** Renders the latest authoritative telemetry and transport measurements in the HUD panel. */
@@ -309,15 +260,12 @@ final class NetworkDiagnostics implements UIComponent {
     private static long average(long total, int count) { return count == 0 ? 0 : total / count; }
 
     /** Latest readings for launch probes and focused tests. */
-    Reading reading() { return new Reading(latestRtt, latestAuthoritative, latestPresentation, latestPaintDelay, latestAck, lastPaintedSequence, rates, pong, snapshotAge(paintedAt), receivedPerSecond, sentPerSecond); }
+    Reading reading() { return new Reading(latestRtt, latestPaintDelay, rates, pong, snapshotAge(paintedAt), receivedPerSecond, sentPerSecond); }
 
-    record Reading(long rttNanos, long authoritativeNanos, long presentationNanos, long paintDelayNanos, long acknowledgedSequence, long paintedSequence, Rates rates, PongPacket pong, long snapshotAgeNanos, double receivedPerSecond, double sentPerSecond) { }
+    record Reading(long rttNanos, long paintDelayNanos, Rates rates, PongPacket pong, long snapshotAgeNanos, double receivedPerSecond, double sentPerSecond) { }
 
-    record Rates(double fps, double received, double applied, double coalesced, long payloadBytes, long decodeNanos, long queuedNanos, long applyNanos, double decoded, double intents, double intentBytesPerSecond) { }
+    record Rates(double fps, double received, double applied, double coalesced, long payloadBytes, long decodeNanos, long queuedNanos, long applyNanos, double decoded) { }
 
     private record ClockSample(long server, long localMidpoint, long roundTrip, long received) { }
 
-    private record OlderIntent(long sequence) implements java.util.function.Predicate<Long> {
-        @Override public boolean test(Long candidate) { return candidate <= sequence; }
-    }
 }

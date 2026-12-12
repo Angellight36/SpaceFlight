@@ -9,8 +9,6 @@ import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.physics.PhysicalBody;
-import com.angellight.spacegame.physics.CircleCollider;
-import com.angellight.spacegame.physics.StructuralMaterials;
 import com.angellight.spacegame.client.render.BodyRenderable;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.Storable;
@@ -63,8 +61,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
 
     /**
      * Takes ownership of an unregistered physical component, allowing custom mass
-     * getters. Supplies a radius-matched circle collider if none exists, retaining
-     * an explicitly configured collider. The component must not be shared between entities.
+     * getters. The component must not be shared between entities.
      *
      * @param identification state-owned allocator for persistent IDs
      * @param kind classification used to configure the celestial body's appearance and material
@@ -72,10 +69,10 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
      * @param radius geometric radius in meters
      */
     public CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius) {
-        this(identification, kind, physicalBody, radius, identification.nextID(), true);
+        this(identification, kind, physicalBody, radius, identification.nextID());
     }
 
-    private CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius, long id, boolean defaultCollider) {
+    private CelestialBody(IDGenerator identification, Kind kind, PhysicalBody physicalBody, double radius, long id) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.id = id;
         this.kind = Objects.requireNonNull(kind, "kind cannot be null");
@@ -84,9 +81,6 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
         this.physicalBody = Objects.requireNonNull(physicalBody, "physicalBody cannot be null");
         if (physicalBody.getIdentification() != identification) {
             throw new IllegalArgumentException("Celestial body and physical body must share an IDGenerator");
-        }
-        if (defaultCollider && physicalBody.getCollider() == null) {
-            physicalBody.setCollider(new CircleCollider(radius));
         }
         renderable = new BodyRenderable(physicalBody.getPositionView(), radius, BodyRenderable.defaultColor(kind));
         renderables.add(renderable);
@@ -180,8 +174,7 @@ public class CelestialBody implements Identification, Storable<CelestialBody> {
             PhysicalBody physical = data.context().require(data.get("PhysicalBodyID").asLong(), PhysicalBody.class);
             data.context().claimOwnership(physical.getID());
             IDGenerator identification = data.context().requireService(IDGenerator.class);
-            CelestialBody body = new CelestialBody(identification, data.get("Kind").asEnum(Kind.class), physical, data.get("radius").asDouble(), identification.requireIssued(id), false);
-            StructuralMaterials.configureCelestial(body);
+            CelestialBody body = new CelestialBody(identification, data.get("Kind").asEnum(Kind.class), physical, data.get("radius").asDouble(), identification.requireIssued(id));
             data.context().define(id, body);
             if (!data.get("StarSystemID").isNull()) {
                 body.claimSystem(data.context().require(data.get("StarSystemID").asLong(), StarSystem.class));

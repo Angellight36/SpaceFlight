@@ -1,19 +1,12 @@
 package com.angellight.spacegame.orbit;
 
-// TODO [DAMAGE-REWORK] Review this code when reworking damage and collision results.
-
 import java.util.Optional;
 import java.util.OptionalDouble;
-import com.angellight.spacegame.geometry.Circle;
-import com.angellight.spacegame.geometry.Point;
-import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.snapshot.BodyReference;
-import com.angellight.spacegame.snapshot.ColliderGeometrySnapshot;
 import com.angellight.spacegame.snapshot.OrbitSnapshot;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
 import com.angellight.spacegame.physics.Constants;
-import com.angellight.spacegame.physics.ConvexContact;
 import com.angellight.spacegame.physics.ReferenceFrame;
 
 /** Reusable instantaneous two-body calculations; no entity access, integration, collision solving or world mutation. */
@@ -26,33 +19,21 @@ public final class OrbitalCalculator {
     }
 
     /**
-     * Derives the pair's relative state in a frozen frame, using only captured mass contracts.
+     * Derives the pair's relative state and geometric surface clearance in a frozen frame.
      *
      * @param body observed body physics from the same publication as the reference
      * @param reference frozen primary state defining origin, motion and axes
-     * @return instantaneous conic and bounds-based separation for the pair
+     * @return instantaneous conic and surface separation for the pair
      */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, BodyReference reference) {
-        return calculate(body, Optional.empty(), reference);
-    }
-
-    /**
-     * Uses collider support for current separation while keeping the orbital trajectory clearance conservative.
-     *
-     * @param body observed body physics from the same publication as the reference
-     * @param collider observed body's local collider geometry, when available for the current gap
-     * @param reference frozen primary state defining origin, motion and axes
-     * @return instantaneous conic and current collider gap when the shapes support it
-     */
-    public static OrbitSnapshot calculate(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference) {
         PhysicsSnapshot primary = reference.physics();
         ReferenceFrame.State frame = ReferenceFrame.capture(primary);
         SnapshotVector position = frame.getPos(body);
         // Orbital elements use the inertial velocity difference; rotating-frame
         // surface velocity remains available separately for landing inspection.
         SnapshotVector velocity = frame.getInertialRelativeVelocity(body);
-        double clearance = body.collisionRadius().orElse(0) + reference.surfaceRadius();
-        OptionalDouble separation = surfaceSeparation(body, collider, reference, position);
+        double clearance = body.surfaceRadius().orElse(0) + reference.surfaceRadius();
+        OptionalDouble separation = surfaceSeparation(body, reference, position);
         double mu = Constants.GravitationalConstant * (body.gravitationalMass() / body.mass()) * primary.gravitationalMass() + Constants.GravitationalConstant * (primary.gravitationalMass() / primary.mass()) * body.gravitationalMass();
         OrbitPrediction prediction = calculate(position, velocity, mu, clearance);
         OptionalDouble energy = OptionalDouble.empty();
@@ -65,37 +46,17 @@ public final class OrbitalCalculator {
         return new OrbitSnapshot(reference, separation, energy, prediction);
     }
 
-    /** Computes signed surface clearance from captured shapes, falling back to enclosing radii. */
-    private static OptionalDouble surfaceSeparation(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider, BodyReference reference, SnapshotVector relative) {
-        PhysicsSnapshot primary = reference.physics();
-        if (body.collisionRadius().isEmpty() || primary.collisionRadius().isEmpty()) {
+    /** Computes signed geometric surface clearance from captured celestial radii. */
+    private static OptionalDouble surfaceSeparation(PhysicsSnapshot body, BodyReference reference, SnapshotVector relative) {
+        if (body.surfaceRadius().isEmpty() || reference.surfaceRadius() <= 0 || !relative.isFinite()) {
             return OptionalDouble.empty();
         }
-        if (collider.isEmpty() && reference.colliderGeometry().isEmpty()) {
-            return finite(relative.length() - (body.collisionRadius().getAsDouble() + reference.surfaceRadius()));
-        }
-        if (!relative.isFinite()) {
-            return OptionalDouble.empty();
-        }
-
-        ColliderGeometrySnapshot first = shape(body, collider);
-        ColliderGeometrySnapshot second = shape(primary, reference.colliderGeometry());
-        Point firstOffset = first.centerOfMass().rotate(new Angle2D(body.heading()));
-        Point secondOffset = second.centerOfMass().rotate(new Angle2D(primary.heading()));
-        return finite(ConvexContact.separation(first.geometry(), body.heading(), relative.x() - firstOffset.x(), relative.y() - firstOffset.y(), second.geometry(), primary.heading(), -secondOffset.x(), -secondOffset.y()));
-    }
-
-    /** Uses captured collider geometry or constructs a circle from the published collision radius. */
-    private static ColliderGeometrySnapshot shape(PhysicsSnapshot body, Optional<ColliderGeometrySnapshot> collider) {
-        if (collider.isPresent()) {
-            return collider.orElseThrow();
-        }
-        return new ColliderGeometrySnapshot(new Circle(body.collisionRadius().orElseThrow()), Point.ORIGIN);
+        return finite(relative.length() - (body.surfaceRadius().getAsDouble() + reference.surfaceRadius()));
     }
 
     /**
      * Uses relative state and attractive relative-acceleration parameter mu (m³/s²).
-     * Clearance radius includes both colliders. Zero mu gives inertial motion;
+     * Clearance radius includes both geometric surfaces. Zero mu gives inertial motion;
      * negative mu is explicitly unsupported. Invalid/singular/numerically
      * unrepresentable inputs yield unavailable elements, never infinite apsides.
      *

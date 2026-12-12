@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 
 import com.angellight.engine.geometry.Bounds;
 import com.angellight.engine.geometry.Position;
-import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
@@ -31,9 +30,6 @@ import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
-import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.world.SimulationEnvironment;
-import com.angellight.spacegame.client.input.PlayerControls;
 
 /** Protects camera modes, target lifecycle, immutable zoom, and the real engine render/input transform. */
 class CameraTest {
@@ -156,7 +152,7 @@ class CameraTest {
     }
 
     @Test
-    void orientationLockPreservesViewAndCtrlDragOwnsPointerWithoutThrust() {
+    void orientationLockPreservesViewAndCtrlDragOwnsPointer() {
         RenderableRegistry visuals = new RenderableRegistry();
         CelestialBody first = bodyAt(0, 0);
         CelestialBody second = bodyAt(10, 0);
@@ -186,18 +182,12 @@ class CameraTest {
         second.renderable.setOrientation(2.9);
         assertEquals(0.6 + Math.PI / 2, camera.getOrientationRadians(), 1e-12);
 
-        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        var ship = new com.angellight.spacegame.ship.SpaceShip(state.identification, state.physics);
-        state.registerSpacecraft(ship);
-        PlayerControls flight = new PlayerControls(camera);
         CameraControls cameraInput = new CameraControls(camera);
         UIRegistry input = new UIRegistry();
-        input.register(flight);
         input.register(cameraInput);
         cameraInput.preparePointerRouting(true, false);
         input.routeMouse(new MouseInput(true, 0, 0, 100, 100, java.util.Set.of(MouseButton.PRIMARY)));
         input.routeMouse(new MouseInput(true, 0, 0, 150, 100, java.util.Set.of(MouseButton.PRIMARY)));
-        assertEquals(0, flight.collectIntent(new KeyboardState(), ship).power());
         input.routeMouse(new MouseInput(true, 0, 0, 150, 100, java.util.Set.of()));
     }
 

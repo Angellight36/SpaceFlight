@@ -10,7 +10,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,11 +62,11 @@ class SaveLoadPanelTest {
             assertNotSame(before, desktop.server.getState());
             assertEquals("Loaded " + filename, desktop.panel.getStatus());
             assertEquals(initial, serialized(desktop.server.getState()));
-            assertEquals(1, desktop.loop.getEntitySnapshots().size());
-            assertEquals(desktop.loop.getAssignment().orElseThrow().spacecraftId(), desktop.loop.getInspection().get().identity().id());
+            assertTrue(desktop.loop.isReady());
+            assertTrue(desktop.loop.getEntitySnapshots().isEmpty());
 
             GameState expected = storage.load(filename);
-            new GameSimulation(expected).advance(TICK_SECONDS, SUBSTEPS, Map.of());
+            new GameSimulation(expected).advance(TICK_SECONDS, SUBSTEPS);
             desktop.advanceServer();
             assertEquals(serialized(expected), serialized(desktop.server.getState()));
         }
@@ -96,12 +95,9 @@ class SaveLoadPanelTest {
     }
 
     @Test
-    void invalidAndIncompatibleSavesLeaveTheGameRunningAndAllowRetry(@TempDir Path directory) throws IOException {
+    void invalidSaveLeavesTheGameRunningAndAllowsRetry(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         Files.writeString(directory.resolve("bad.save"), "invalid");
-        GameState incompatible = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
-        incompatible.physics.bodies.remove(incompatible.getFirstPlayer().spacecraft().physicalBody);
-        storage.save("empty.save", incompatible);
         storage.save("valid.save", GameInitializer.create(SimulationEnvironment.SINGLE_PLANET));
         Desktop desktop = new Desktop(storage);
         GameState original = desktop.server.getState();
@@ -111,12 +107,6 @@ class SaveLoadPanelTest {
         assertTrue(desktop.panel.getStatus().startsWith("Could not load bad.save."));
         assertSame(original, desktop.server.getState());
         desktop.selectRow(1);
-        desktop.click(550, 110);
-        assertTrue(desktop.panel.getStatus().contains("missing from the physics registry"));
-        assertSame(original, desktop.server.getState());
-        assertTrue(original.getSimulationSeconds() > 0);
-
-        desktop.selectRow(2);
         desktop.click(550, 110);
         assertEquals("Loaded valid.save", desktop.panel.getStatus());
         assertEquals(SimulationEnvironment.SINGLE_PLANET, desktop.server.getState().getEnvironment());
@@ -140,7 +130,7 @@ class SaveLoadPanelTest {
     }
 
     @Test
-    void scrollableListConsumesWheelAndPanelOwnsDrag(@TempDir Path directory) throws IOException {
+    void scrollableListConsumesWheelAndPanelOwnsDragWithoutCreatingGameplayBodies(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         GameState state = GameInitializer.create(SimulationEnvironment.EMPTY_SPACE);
         for (int i = 10; i < 24; i++) storage.save("flight-" + i + ".save", state);
@@ -155,8 +145,7 @@ class SaveLoadPanelTest {
         desktop.step(470, 24, 0, MouseButton.SECONDARY);
         desktop.step(100, 300, 0, MouseButton.SECONDARY);
         desktop.advanceServer();
-        assertEquals(0, desktop.server.getState().getFirstPlayer().spacecraft().physicalBody.getVelocity().x);
-        assertEquals(0, desktop.server.getState().getFirstPlayer().spacecraft().physicalBody.getVelocity().y);
+        assertEquals(0, desktop.server.getState().physics.bodies.size());
     }
 
     private static String serialized(GameState state) {

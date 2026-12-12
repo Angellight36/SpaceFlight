@@ -60,19 +60,6 @@ public final class HandshakeTestSupport {
         client.step(halfSeconds, new KeyboardState(), new MouseInput(false, 0, 0, Set.of()));
     }
 
-    public static PlayerAssignmentPacket assignment(Transport client) throws InterruptedException {
-        TransportEvent event;
-        while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {
-            if (event instanceof TransportEvent.Message message) {
-                Packet<?> packet = PacketSerializer.deserialize(message.payload());
-                if (packet instanceof PlayerAssignmentPacket assignment) {
-                    return assignment;
-                }
-            }
-        }
-        throw new AssertionError("Missing player assignment");
-    }
-
     static boolean disconnected(Transport client) throws InterruptedException {
         TransportEvent event;
         while ((event = client.pollEvent(2, TimeUnit.SECONDS)) != null) {

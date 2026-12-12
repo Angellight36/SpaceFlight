@@ -144,7 +144,7 @@ public final class OrbitOverlay implements UIComponent {
         }
     }
 
-    /** Returns concise screen labels for the actual conic model and the observed collider gap. */
+    /** Returns concise screen labels for the actual conic model and geometric surface separation. */
     List<String> screenMessages() {
         OrbitSnapshot orbit = getOrbit();
         if (orbit == null) {
@@ -154,7 +154,7 @@ public final class OrbitOverlay implements UIComponent {
         messages.add("BALLISTIC TWO-BODY PATH · ignores thrust and contact support");
         if (orbit.surfaceSeparation().isPresent()) {
             double separation = orbit.surfaceSeparation().getAsDouble();
-            messages.add(String.format(Locale.ROOT, "Current signed collider gap: %+.5g m", separation));
+            messages.add(String.format(Locale.ROOT, "Current surface separation: %+.5g m", separation));
             double nearSurfaceTolerance = Math.max(0.05, orbit.reference().surfaceRadius() * 1e-7);
             if (Math.abs(separation) <= nearSurfaceTolerance) {
                 messages.add("Near surface: the ballistic path omits support forces");

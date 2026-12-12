@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
-import java.util.Map;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationParser;
@@ -23,7 +22,7 @@ public final class SerializationReloadProbe {
         if (state.identification.getCurrentCount() != expected) {
             throw new AssertionError("Restoration issued replacement IDs or lost the watermark");
         }
-        new GameSimulation(state).advance(0.01, 4, Map.of());
+        new GameSimulation(state).advance(0.01, 4);
         if (state.identification.getCurrentCount() != expected) {
             throw new AssertionError("Simulation issued IDs");
         }

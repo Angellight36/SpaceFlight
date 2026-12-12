@@ -65,7 +65,7 @@ public final class OrbitalTimestepBenchmark {
         Vec2 initialMomentum = momentum(state);
         GameSimulation simulation = new GameSimulation(state);
         long start = System.nanoTime();
-        for (int update = 0; update < updates; update++) simulation.advance(UPDATE_SECONDS, substeps, Map.of());
+        for (int update = 0; update < updates; update++) simulation.advance(UPDATE_SECONDS, substeps);
         long elapsed = System.nanoTime() - start;
         List<Vec2> positions = new ArrayList<>();
         List<Vec2> velocities = new ArrayList<>();
@@ -88,7 +88,7 @@ public final class OrbitalTimestepBenchmark {
         Vec2 initialMomentum = momentum(state);
         GameSimulation simulation = new GameSimulation(state);
         long start = System.nanoTime();
-        simulation.advance(duration, substeps, Map.of());
+        simulation.advance(duration, substeps);
         long elapsed = System.nanoTime() - start;
         List<Vec2> positions = new ArrayList<>();
         List<Vec2> velocities = new ArrayList<>();

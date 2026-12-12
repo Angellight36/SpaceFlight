@@ -95,9 +95,9 @@ public final class OrientedBox implements Geometry {
 
     /** Calculates area, centroid, and centroidal inertia for a uniformly filled box. */
     @Override
-    public MassProperties massProperties(double mass) {
-        MassProperties.validateMass(mass);
-        return new MassProperties(4 * halfWidth * halfHeight, new Point(x, y), mass * (halfWidth * halfWidth + halfHeight * halfHeight) / 3);
+    public GeometryMassProperties massProperties(double mass) {
+        GeometryMassProperties.validateMass(mass);
+        return new GeometryMassProperties(4 * halfWidth * halfHeight, new Point(x, y), mass * (halfWidth * halfWidth + halfHeight * halfHeight) / 3);
     }
 
     @Override

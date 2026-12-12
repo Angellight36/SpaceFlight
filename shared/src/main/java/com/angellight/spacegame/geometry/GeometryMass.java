@@ -16,8 +16,8 @@ final class GeometryMass {
      * Integrates area, centroid and unit polar inertia over the union boundary, then scales
      * the inertia to the supplied mass. All dimensions are expressed in geometry units.
      */
-    static MassProperties measure(Geometry geometry, double mass) {
-        MassProperties.validateMass(mass);
+    static GeometryMassProperties measure(Geometry geometry, double mass) {
+        GeometryMassProperties.validateMass(mass);
         // Center the integration coordinates near the occupied region.
         double x = 0.5 * geometry.support(1, 0) - 0.5 * geometry.support(-1, 0);
         double y = 0.5 * geometry.support(0, 1) - 0.5 * geometry.support(0, -1);
@@ -51,7 +51,7 @@ final class GeometryMass {
         double cx = sum.firstX / sum.area;
         double cy = sum.firstY / sum.area;
         double unitInertia = sum.polar / sum.area - cx * cx - cy * cy;
-        return new MassProperties(sum.area, new Point(x + cx, y + cy), mass * unitInertia);
+        return new GeometryMassProperties(sum.area, new Point(x + cx, y + cy), mass * unitInertia);
     }
 
     /** Converts supported compound shapes into transformed disk or polygon regions. */
@@ -63,17 +63,24 @@ final class GeometryMass {
                 Point origin = place(new Point(part.x(), part.y()), x, y, angle);
                 flatten(part.geometry(), origin.x(), origin.y(), angle + part.angle(), result);
             }
+        } else if (geometry instanceof ConvexPolygon polygon) {
+            addPolygon(polygon.vertices(), x, y, angle, result);
+        } else if (geometry instanceof OrientedBox box) {
+            addPolygon(box.vertices(), x, y, angle, result);
         } else {
-            List<Point> vertices = geometry instanceof ConvexPolygon polygon ? polygon.vertices() : ((OrientedBox) geometry).vertices();
-            List<Edge> edges = new ArrayList<>();
-            Point a = place(vertices.get(vertices.size() - 1), x, y, angle);
-            for (Point vertex : vertices) {
-                Point b = place(vertex, x, y, angle);
-                edges.add(new Edge(a, b.x() - a.x(), b.y() - a.y()));
-                a = b;
-            }
-            result.add(new Polygon(edges));
+            throw new UnsupportedOperationException("Uniform-density mass properties are not implemented for " + geometry.getClass().getName());
         }
+    }
+
+    private static void addPolygon(List<Point> vertices, double x, double y, double angle, List<Region> result) {
+        List<Edge> edges = new ArrayList<>();
+        Point a = place(vertices.get(vertices.size() - 1), x, y, angle);
+        for (Point vertex : vertices) {
+            Point b = place(vertex, x, y, angle);
+            edges.add(new Edge(a, b.x() - a.x(), b.y() - a.y()));
+            a = b;
+        }
+        result.add(new Polygon(edges));
     }
 
     /** Applies a local rotation and translation while flattening compound geometry. */

@@ -55,6 +55,16 @@ public class Registry<T> implements Iterable<T> {
         }
     }
 
+    /** Returns whether this exact object instance is registered. */
+    public boolean contains(T object) {
+        for (T member : members) {
+            if (member == object) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** {@return the number of registered object instances} */
     public int size() {
         return members.size();

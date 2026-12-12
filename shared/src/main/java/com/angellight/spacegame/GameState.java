@@ -2,6 +2,7 @@ package com.angellight.spacegame;
 
 import java.util.Objects;
 
+import com.angellight.spacegame.construction.ConstructionRegistry;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
@@ -19,6 +20,8 @@ public final class GameState implements Identification, Storable<GameState> {
     private final ID id;
     public final Universe universe;
     public final Registry<PhysicalBody> physics;
+    /** In-memory construction metadata; persistence and network replication remain outside this stage. */
+    public final ConstructionRegistry construction;
     private final SimulationEnvironment environment;
     private double simulationSeconds;
 
@@ -31,6 +34,7 @@ public final class GameState implements Identification, Storable<GameState> {
         physics = new Registry<>(PhysicalBody.class);
         Registry<CelestialBody> celestialBodies = new Registry<>(CelestialBody.class);
         universe = new Universe(identification, identities, celestialBodies, physics);
+        construction = new ConstructionRegistry(identification, identities, universe);
         identities.register(this);
         simulationSeconds = 0;
     }
@@ -41,6 +45,7 @@ public final class GameState implements Identification, Storable<GameState> {
         this.universe = Objects.requireNonNull(universe, "universe");
         this.environment = Objects.requireNonNull(environment, "environment");
         physics = universe.getPhysicalBodyRegistry();
+        construction = new ConstructionRegistry(identification, identities, universe);
         if (!Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
             throw new IllegalArgumentException("Simulation time must be finite and nonnegative");
         }

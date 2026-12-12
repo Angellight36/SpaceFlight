@@ -3,7 +3,7 @@ package com.angellight.spacegame.geometry;
 import com.angellight.spacegame.math.Angle2D;
 
 /** An immutable occupied region in local coordinates, independent of physics and rendering. */
-public sealed interface Geometry permits Circle, ConvexPolygon, OrientedBox, CompoundGeometry {
+public interface Geometry {
     /**
      * Radius of a conservative enclosing disk centered at the local origin.
      *
@@ -34,10 +34,15 @@ public sealed interface Geometry permits Circle, ConvexPolygon, OrientedBox, Com
      *
      * @param mass positive finite total inertial mass in kilograms for the uniform-density calculation
      * @return occupied area, local centroid, and inertia about that centroid at the given mass
+     *
+     * Built-in geometries provide this calculation. A custom geometry can override it when uniform-density mass
+     * properties are needed; construction occupancy itself does not require this calculation.
+     *
      * @throws IllegalArgumentException if mass is nonpositive or nonfinite, or the resulting area or inertia is
      *     invalid
+     * @throws UnsupportedOperationException when a custom geometry has not supplied a mass-properties calculation
      */
-    default MassProperties massProperties(double mass) {
+    default GeometryMassProperties massProperties(double mass) {
         return GeometryMass.measure(this, mass);
     }
 

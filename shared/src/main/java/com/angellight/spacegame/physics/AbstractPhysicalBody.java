@@ -8,7 +8,7 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.geometry.Geometry;
-import com.angellight.spacegame.geometry.MassProperties;
+import com.angellight.spacegame.geometry.GeometryMassProperties;
 import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
@@ -149,7 +149,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     public final void setMass(double mass) {
         requirePositiveFinite(mass, "mass");
         if (massGeometry != null) {
-            MassProperties properties = massGeometry.massProperties(mass);
+            GeometryMassProperties properties = massGeometry.massProperties(mass);
             centerOfMass = new Vec2(properties.centerOfMass().x(), properties.centerOfMass().y());
             momentOfInertia = properties.momentOfInertia();
         }
@@ -172,7 +172,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     }
 
     public final void setMassGeometry(Geometry geometry) {
-        MassProperties properties = Objects.requireNonNull(geometry, "geometry").massProperties(mass);
+        GeometryMassProperties properties = Objects.requireNonNull(geometry, "geometry").massProperties(mass);
         massGeometry = geometry;
         centerOfMass = new Vec2(properties.centerOfMass().x(), properties.centerOfMass().y());
         momentOfInertia = properties.momentOfInertia();

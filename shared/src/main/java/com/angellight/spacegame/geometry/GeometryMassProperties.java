@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param centerOfMass uniform-density centroid in local meters
  * @param momentOfInertia positive finite inertia about the centroid, in kg·m²
  */
-public record MassProperties(double area, Point centerOfMass, double momentOfInertia) {
+public record GeometryMassProperties(double area, Point centerOfMass, double momentOfInertia) {
     /**
      * Creates mass properties for a shape with a defined centroid and positive area.
      *
@@ -18,7 +18,7 @@ public record MassProperties(double area, Point centerOfMass, double momentOfIne
      * @param momentOfInertia positive finite inertia about the centroid, in kg·m²
      * @throws IllegalArgumentException if area or moment of inertia is nonpositive or nonfinite
      */
-    public MassProperties {
+    public GeometryMassProperties {
         Objects.requireNonNull(centerOfMass, "centerOfMass");
         if (!(area > 0) || !Double.isFinite(area) || !(momentOfInertia > 0) || !Double.isFinite(momentOfInertia)) {
             throw new IllegalArgumentException("Area and inertia must be positive and finite");

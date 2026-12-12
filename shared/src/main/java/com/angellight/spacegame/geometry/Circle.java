@@ -24,8 +24,8 @@ public record Circle(double radius) implements Geometry {
 
     @Override public boolean contains(double x, double y) { return Math.hypot(x, y) <= radius; }
 
-    @Override public MassProperties massProperties(double mass) {
-        MassProperties.validateMass(mass);
-        return new MassProperties(Math.PI * radius * radius, Point.ORIGIN, mass * radius * radius * 0.5);
+    @Override public GeometryMassProperties massProperties(double mass) {
+        GeometryMassProperties.validateMass(mass);
+        return new GeometryMassProperties(Math.PI * radius * radius, Point.ORIGIN, mass * radius * radius * 0.5);
     }
 }

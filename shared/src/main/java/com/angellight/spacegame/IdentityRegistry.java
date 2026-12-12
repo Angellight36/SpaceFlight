@@ -27,6 +27,16 @@ public final class IdentityRegistry {
         }
     }
 
+    /** Removes an identity only when it still maps to that exact object; the owner must not reissue the ID. */
+    public boolean remove(Identification object) {
+        Objects.requireNonNull(object, "object");
+        if (objects.get(object.getID()) != object) {
+            return false;
+        }
+        objects.remove(object.getID());
+        return true;
+    }
+
     /** Returns the identified object, or null if the identity has not been registered. */
     public Identification get(ID id) {
         return objects.get(Objects.requireNonNull(id, "id"));

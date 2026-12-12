@@ -1,21 +1,15 @@
 package com.angellight.spacegame.physics;
 
+import com.angellight.spacegame.MassProperties;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
 /** Identified rigid mass whose origin state is stored relative to its parent frame. */
-public interface PhysicalBody extends ReferenceFrame {
-    double getMass();
-
+public interface PhysicalBody extends ReferenceFrame, MassProperties {
     /** Gravitational mass defaults to inertial mass for ordinary bodies. */
     default double getGravitationalMass() {
         return getMass();
     }
-
-    /** Center-of-mass offset from the body origin, in body-local meters. */
-    Vec2 getCenterOfMass();
-
-    double getMomentOfInertia();
 
     /** Derives the parent-relative center-of-mass position from the fixed body-local offset. */
     default Vec2 getCenterOfMassPosition() {

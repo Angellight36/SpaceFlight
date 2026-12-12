@@ -8,6 +8,8 @@ import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Registry;
+import com.angellight.spacegame.collision.Collidable;
+import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
@@ -23,12 +25,14 @@ public final class ConstructionRegistry {
     private final Registry<Component> components = new Registry<>(Component.class);
     private final Registry<Connection> connections = new Registry<>(Connection.class);
     private final Registry<PhysicalBody> physicalBodies;
+    private final Registry<Collidable> collidables;
 
-    public ConstructionRegistry(IDGenerator identification, IdentityRegistry identities, ImmutableReferenceFrame rootFrame, Registry<PhysicalBody> physicalBodies) {
+    public ConstructionRegistry(IDGenerator identification, IdentityRegistry identities, ImmutableReferenceFrame rootFrame, Registry<PhysicalBody> physicalBodies, Registry<Collidable> collidables) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.rootFrame = Objects.requireNonNull(rootFrame, "rootFrame");
         this.physicalBodies = Objects.requireNonNull(physicalBodies, "physicalBodies");
+        this.collidables = Objects.requireNonNull(collidables, "collidables");
         if (identities.get(rootFrame.getID()) != rootFrame) {
             throw new IllegalArgumentException("Construction root frame must be registered in the identity registry");
         }
@@ -83,6 +87,33 @@ public final class ConstructionRegistry {
             return false;
         }
         physicalBodies.remove(body);
+        return true;
+    }
+
+    /** Explicitly enrolls a registered physical component in collision detection. */
+    public boolean registerForCollision(Component component) {
+        Objects.requireNonNull(component, "component");
+        if (getComponent(component.getID()) != component) {
+            throw new IllegalArgumentException("Register the component before enabling its collision participation");
+        }
+        if (!(component instanceof Collidable collidable)) {
+            throw new IllegalArgumentException("Only components implementing Collidable can participate in collision detection");
+        }
+        collidables.requireCompatible(collidable);
+        Collider collider = Objects.requireNonNull(collidable.getCollider(), "collider");
+        Objects.requireNonNull(collider.getGeometry(), "collider geometry");
+        boolean wasRegistered = collidables.contains(collidable);
+        collidables.add(collidable);
+        return !wasRegistered;
+    }
+
+    /** Removes only collision participation; construction and physics membership remain active. */
+    public boolean unregisterFromCollision(Component component) {
+        Objects.requireNonNull(component, "component");
+        if (getComponent(component.getID()) != component || !(component instanceof Collidable collidable) || !collidables.contains(collidable)) {
+            return false;
+        }
+        collidables.remove(collidable);
         return true;
     }
 
@@ -142,6 +173,9 @@ public final class ConstructionRegistry {
         }
         if (component instanceof PhysicalBody body) {
             physicalBodies.remove(body);
+        }
+        if (component instanceof Collidable collidable) {
+            collidables.remove(collidable);
         }
         components.remove(component);
         identities.remove(component);

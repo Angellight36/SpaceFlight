@@ -9,6 +9,8 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.Registry;
+import com.angellight.spacegame.collision.Collidable;
+import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.ImmutableReferenceFrame;
@@ -27,21 +29,24 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     private final IdentityRegistry identities;
     private final Registry<CelestialBody> registeredBodies;
     private final Registry<PhysicalBody> physicsRegistry;
+    private final Registry<Collidable> collidables;
 
-    public Universe(IDGenerator identification, IdentityRegistry identities, Registry<CelestialBody> registeredBodies, Registry<PhysicalBody> physicsRegistry) {
+    public Universe(IDGenerator identification, IdentityRegistry identities, Registry<CelestialBody> registeredBodies, Registry<PhysicalBody> physicsRegistry, Registry<Collidable> collidables) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.registeredBodies = Objects.requireNonNull(registeredBodies, "registeredBodies");
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
+        this.collidables = Objects.requireNonNull(collidables, "collidables");
         id = new ID(identification.nextID());
         identities.register(this);
     }
 
-    private Universe(IDGenerator identification, IdentityRegistry identities, Registry<CelestialBody> registeredBodies, Registry<PhysicalBody> physicsRegistry, long restoredID) {
+    private Universe(IDGenerator identification, IdentityRegistry identities, Registry<CelestialBody> registeredBodies, Registry<PhysicalBody> physicsRegistry, Registry<Collidable> collidables, long restoredID) {
         this.identification = Objects.requireNonNull(identification, "identification");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.registeredBodies = Objects.requireNonNull(registeredBodies, "registeredBodies");
         this.physicsRegistry = Objects.requireNonNull(physicsRegistry, "physicsRegistry");
+        this.collidables = Objects.requireNonNull(collidables, "collidables");
         id = new ID(identification.requireIssued(restoredID));
         identities.register(this);
     }
@@ -59,6 +64,11 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     /** {@return the typed physical-body registry associated with this world} */
     public Registry<PhysicalBody> getPhysicalBodyRegistry() {
         return physicsRegistry;
+    }
+
+    /** {@return the explicit collision-participant registry shared by this game state} */
+    public Registry<Collidable> getCollidableRegistry() {
+        return collidables;
     }
 
     /** Live ordered membership of celestial entities directly owned by the universe. */
@@ -95,6 +105,7 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
         }
         registeredBodies.requireCompatible(body);
         physicsRegistry.requireCompatible(body);
+        collidables.requireCompatible(body);
         identities.requireAvailable(body);
         if (body.getParentID() == null) {
             body.setParentIDRaw(id);
@@ -108,6 +119,29 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
         body.spawn(registeredBodies, physicsRegistry);
         identities.register(body);
         return body;
+    }
+
+    /** Explicitly enrolls one owned celestial body in collision detection. */
+    public boolean registerForCollision(CelestialBody body) {
+        Objects.requireNonNull(body, "body");
+        if (body.getUniverse() != this || !registeredBodies.contains(body)) {
+            throw new IllegalArgumentException("Register the celestial body with this universe before enabling collision participation");
+        }
+        Collider collider = Objects.requireNonNull(body.getCollider(), "collider");
+        Objects.requireNonNull(collider.getGeometry(), "collider geometry");
+        boolean wasRegistered = collidables.contains(body);
+        collidables.add(body);
+        return !wasRegistered;
+    }
+
+    /** Removes only collision participation; celestial ownership and physics membership remain active. */
+    public boolean unregisterFromCollision(CelestialBody body) {
+        Objects.requireNonNull(body, "body");
+        if (body.getUniverse() != this || !registeredBodies.contains(body) || !collidables.contains(body)) {
+            return false;
+        }
+        collidables.remove(body);
+        return true;
     }
 
     /** Finds the celestial surface nearest a point in inertial universe coordinates. */
@@ -152,7 +186,8 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
             IdentityRegistry identities = data.context().requireService(IdentityRegistry.class);
             Registry<CelestialBody> bodies = new Registry<>(CelestialBody.class);
             Registry<PhysicalBody> physics = new Registry<>(PhysicalBody.class);
-            Universe universe = new Universe(identification, identities, bodies, physics, data.get("ID").asLong());
+            Registry<Collidable> collidables = new Registry<>(Collidable.class);
+            Universe universe = new Universe(identification, identities, bodies, physics, collidables, data.get("ID").asLong());
             data.context().define(universe.getID().getValue(), universe);
             List<CelestialBody> restoredBodies = new ArrayList<>();
             for (DataNode entry : data.get("CelestialBodies").entries()) {

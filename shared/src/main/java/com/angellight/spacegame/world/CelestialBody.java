@@ -4,6 +4,9 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
+import com.angellight.spacegame.collision.Collidable;
+import com.angellight.spacegame.collision.Collider;
+import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryCodec;
 import com.angellight.spacegame.math.Angle2D;
@@ -15,7 +18,7 @@ import com.angellight.spacegame.serialization.SerializationCodec;
 import com.angellight.spacegame.serialization.Storable;
 
 /** A celestial entity whose single identity also identifies its physical frame and mass. */
-public class CelestialBody extends AbstractPhysicalBody implements Storable<CelestialBody> {
+public class CelestialBody extends AbstractPhysicalBody implements Storable<CelestialBody>, Collidable, Collider {
     private static final Codec CODEC = new Codec();
 
     /** Classification used by the current celestial appearance and world-generation presets. */
@@ -28,18 +31,21 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
 
     private final Kind kind;
     private final double radius;
+    private final Circle collisionGeometry;
     private Universe universe;
 
     public CelestialBody(IDGenerator identification, Kind kind, double mass, double radius) {
         super(identification, mass);
         this.kind = Objects.requireNonNull(kind, "kind");
         this.radius = requirePositiveFinite(radius, "radius");
+        collisionGeometry = new Circle(radius);
     }
 
     private CelestialBody(IDGenerator identification, Kind kind, double mass, double radius, long restoredID) {
         super(identification, mass, restoredID);
         this.kind = Objects.requireNonNull(kind, "kind");
         this.radius = requirePositiveFinite(radius, "radius");
+        collisionGeometry = new Circle(radius);
     }
 
     /** {@return this body's world-generation classification} */
@@ -64,6 +70,16 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
     /** {@return geometric radius in meters} */
     public double getRadius() {
         return radius;
+    }
+
+    @Override
+    public Collider getCollider() {
+        return this;
+    }
+
+    @Override
+    public Geometry getGeometry() {
+        return collisionGeometry;
     }
 
     /** Prepares this body's forces before the shared physics phase. */

@@ -3,6 +3,7 @@ package com.angellight.spacegame;
 import java.util.Objects;
 
 import com.angellight.spacegame.construction.ConstructionRegistry;
+import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
@@ -20,6 +21,8 @@ public final class GameState implements Identification, Storable<GameState> {
     private final ID id;
     public final Universe universe;
     public final Registry<PhysicalBody> physics;
+    /** Explicit collision participants, independent of physics integration and construction membership. */
+    public final Registry<Collidable> collidables;
     /** In-memory construction metadata; persistence and network replication remain outside this stage. */
     public final ConstructionRegistry construction;
     private final SimulationEnvironment environment;
@@ -32,9 +35,10 @@ public final class GameState implements Identification, Storable<GameState> {
         id = new ID(identification.nextID());
         identities = new IdentityRegistry();
         physics = new Registry<>(PhysicalBody.class);
+        collidables = new Registry<>(Collidable.class);
         Registry<CelestialBody> celestialBodies = new Registry<>(CelestialBody.class);
-        universe = new Universe(identification, identities, celestialBodies, physics);
-        construction = new ConstructionRegistry(identification, identities, universe, physics);
+        universe = new Universe(identification, identities, celestialBodies, physics, collidables);
+        construction = new ConstructionRegistry(identification, identities, universe, physics, collidables);
         identities.register(this);
         simulationSeconds = 0;
     }
@@ -45,7 +49,8 @@ public final class GameState implements Identification, Storable<GameState> {
         this.universe = Objects.requireNonNull(universe, "universe");
         this.environment = Objects.requireNonNull(environment, "environment");
         physics = universe.getPhysicalBodyRegistry();
-        construction = new ConstructionRegistry(identification, identities, universe, physics);
+        collidables = universe.getCollidableRegistry();
+        construction = new ConstructionRegistry(identification, identities, universe, physics, collidables);
         if (!Double.isFinite(simulationSeconds) || simulationSeconds < 0) {
             throw new IllegalArgumentException("Simulation time must be finite and nonnegative");
         }

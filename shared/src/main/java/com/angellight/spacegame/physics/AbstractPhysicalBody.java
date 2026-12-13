@@ -31,6 +31,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     private Geometry massGeometry;
     private final Vec2 accumulatedForce = new Vec2(0, 0);
     private double accumulatedTorque;
+    private final Vec2 accumulatedImpulse = new Vec2(0, 0);
+    private double accumulatedAngularImpulse;
+    private final Vec2 accumulatedDisplacement = new Vec2(0, 0);
+    private double accumulatedAngularDisplacement;
+    private double restitutionCoefficient;
+    private double frictionCoefficient;
     private final PositionView positionView = new RenderPosition(this);
 
     protected AbstractPhysicalBody(IDGenerator identification, double mass) {
@@ -248,6 +254,105 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         accumulatedForce.x = 0;
         accumulatedForce.y = 0;
         accumulatedTorque = 0;
+    }
+
+    @Override
+    public final void applyImpulse(Vec2 impulse) {
+        applyImpulse(impulse, getCenterOfMass());
+    }
+
+    @Override
+    public final void applyImpulse(Vec2 impulse, Vec2 applicationPosition) {
+        Objects.requireNonNull(impulse, "impulse");
+        Objects.requireNonNull(applicationPosition, "applicationPosition");
+        requireFinite(impulse.x, "impulse.x");
+        requireFinite(impulse.y, "impulse.y");
+        requireFinite(applicationPosition.x, "position.x");
+        requireFinite(applicationPosition.y, "position.y");
+        Vec2 parentImpulse = new Vec2(orientation.rotateX(impulse.x, impulse.y), orientation.rotateY(impulse.x, impulse.y));
+        accumulatedImpulse.x += parentImpulse.x;
+        accumulatedImpulse.y += parentImpulse.y;
+        Vec2 center = getCenterOfMass();
+        accumulatedAngularImpulse += (applicationPosition.x - center.x) * impulse.y - (applicationPosition.y - center.y) * impulse.x;
+    }
+
+    @Override
+    public final void applyAngularImpulse(double angularImpulse) {
+        requireFinite(angularImpulse, "angularImpulse");
+        accumulatedAngularImpulse += angularImpulse;
+    }
+
+    @Override
+    public final Vec2 getAccumulatedImpulse() {
+        return new Vec2(accumulatedImpulse.x, accumulatedImpulse.y);
+    }
+
+    @Override
+    public final double getAccumulatedAngularImpulse() {
+        return accumulatedAngularImpulse;
+    }
+
+    @Override
+    public final void clearImpulses() {
+        accumulatedImpulse.x = 0;
+        accumulatedImpulse.y = 0;
+        accumulatedAngularImpulse = 0;
+    }
+
+    @Override
+    public final void applyDisplacement(Vec2 parentRelativeTranslation, double angularDisplacement) {
+        Objects.requireNonNull(parentRelativeTranslation, "parentRelativeTranslation");
+        requireFinite(parentRelativeTranslation.x, "displacement.x");
+        requireFinite(parentRelativeTranslation.y, "displacement.y");
+        requireFinite(angularDisplacement, "angularDisplacement");
+        accumulatedDisplacement.x += parentRelativeTranslation.x;
+        accumulatedDisplacement.y += parentRelativeTranslation.y;
+        accumulatedAngularDisplacement += angularDisplacement;
+    }
+
+    @Override
+    public final Vec2 getAccumulatedDisplacement() {
+        return new Vec2(accumulatedDisplacement.x, accumulatedDisplacement.y);
+    }
+
+    @Override
+    public final double getAccumulatedAngularDisplacement() {
+        return accumulatedAngularDisplacement;
+    }
+
+    @Override
+    public final void clearDisplacements() {
+        accumulatedDisplacement.x = 0;
+        accumulatedDisplacement.y = 0;
+        accumulatedAngularDisplacement = 0;
+    }
+
+    @Override
+    public final double getRestitutionCoefficient() {
+        return restitutionCoefficient;
+    }
+
+    @Override
+    public final void setRestitutionCoefficient(double coefficient) {
+        requireFinite(coefficient, "restitutionCoefficient");
+        if (coefficient < 0 || coefficient > 1) {
+            throw new IllegalArgumentException("Restitution coefficient must be between zero and one");
+        }
+        restitutionCoefficient = coefficient;
+    }
+
+    @Override
+    public final double getFrictionCoefficient() {
+        return frictionCoefficient;
+    }
+
+    @Override
+    public final void setFrictionCoefficient(double coefficient) {
+        requireFinite(coefficient, "frictionCoefficient");
+        if (coefficient < 0) {
+            throw new IllegalArgumentException("Friction coefficient cannot be negative");
+        }
+        frictionCoefficient = coefficient;
     }
 
     /** {@return the body origin in the root's coordinates} */

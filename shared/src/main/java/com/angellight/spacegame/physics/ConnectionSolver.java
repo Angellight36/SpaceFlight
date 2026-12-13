@@ -414,7 +414,7 @@ public final class ConnectionSolver {
         correction.angular += (endpoint.lever.x * signedY - endpoint.lever.y * signedX) / endpoint.body.getMomentOfInertia();
     }
 
-    private static double[] solveSymmetric(double[][] matrix, double[] rightHandSide, double absoluteTolerance, boolean requireConsistent) {
+    static double[] solveSymmetric(double[][] matrix, double[] rightHandSide, double absoluteTolerance, boolean requireConsistent) {
         int dimension = rightHandSide.length;
         double[][] diagonalized = new double[dimension][];
         double[][] eigenvectors = new double[dimension][dimension];

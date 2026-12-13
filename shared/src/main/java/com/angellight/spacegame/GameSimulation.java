@@ -6,19 +6,22 @@ import java.util.function.DoubleConsumer;
 import com.angellight.spacegame.physics.ConnectionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.physics.PhysicsSolver;
+import com.angellight.spacegame.physics.RigidBodyResponseSolver;
 
-/** Advances authoritative forces, connection constraints and parent-relative motion. */
+/** Advances continuous loads, instantaneous responses, contact corrections and parent-relative motion. */
 public final class GameSimulation {
     private final GameState state;
     private final GravitySolver gravity;
     private final ConnectionSolver connections;
     private final PhysicsSolver physics;
+    private final RigidBodyResponseSolver response;
 
     public GameSimulation(GameState state) {
         this.state = Objects.requireNonNull(state, "state");
         gravity = new GravitySolver(state.physics, state.identities);
         connections = new ConnectionSolver(state.construction, state.physics, state.identities);
         physics = new PhysicsSolver(state.physics);
+        response = new RigidBodyResponseSolver(state.construction, state.physics, state.collidables, state.identities);
     }
 
     public GameState getState() { return state; }
@@ -42,15 +45,18 @@ public final class GameSimulation {
             throw new IllegalArgumentException("Physics interval or resulting clock is not representable");
         }
         for (int step = 0; step < physicsSteps; step++) {
-            connections.correctConstraints();
             state.universe.updateForces();
             gravity.updateForces();
             connections.updateForces();
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }
-            physics.update(dt);
-            connections.correctConstraints();
+            physics.integrateForces(dt);
+            response.resolveRequestedImpulses();
+            physics.integrateMotion(dt);
+            response.resolveCollisionImpulses();
+            response.resolveDisplacements();
+            response.resolvePostDisplacementVelocities();
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
     }

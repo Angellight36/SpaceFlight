@@ -30,6 +30,8 @@ class GameSerializationTest {
         body.setMassGeometry(massGeometry);
         body.setMomentOfInertia(25);
         body.setOrientation(new Angle2D(0.75));
+        body.setRestitutionCoefficient(0.35);
+        body.setFrictionCoefficient(0.7);
         body.applyForce(new Vec2(7, -2), new Vec2(5, 2));
         body.applyTorque(-4);
 
@@ -43,6 +45,8 @@ class GameSerializationTest {
         assertEquals(body.getAccumulatedForce().x, copy.getAccumulatedForce().x, 1e-12);
         assertEquals(body.getAccumulatedForce().y, copy.getAccumulatedForce().y, 1e-12);
         assertEquals(body.getAccumulatedTorque(), copy.getAccumulatedTorque(), 1e-12);
+        assertEquals(body.getRestitutionCoefficient(), copy.getRestitutionCoefficient(), 1e-12);
+        assertEquals(body.getFrictionCoefficient(), copy.getFrictionCoefficient(), 1e-12);
     }
 
     @Test

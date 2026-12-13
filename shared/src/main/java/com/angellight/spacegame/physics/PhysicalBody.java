@@ -54,4 +54,51 @@ public interface PhysicalBody extends ReferenceFrame, MassProperties {
 
     /** Clears prepared force and torque without changing motion. */
     void clearForces();
+
+    /** Requests an instantaneous body-local impulse through the center of mass. */
+    void applyImpulse(Vec2 impulse);
+
+    /** Requests an instantaneous body-local impulse at a body-local point. */
+    void applyImpulse(Vec2 impulse, Vec2 position);
+
+    /** Requests an instantaneous signed angular impulse about the center of mass. */
+    void applyAngularImpulse(double angularImpulse);
+
+    /** Accumulated requested impulse in parent-relative axes and newton seconds. */
+    Vec2 getAccumulatedImpulse();
+
+    /** Accumulated requested angular impulse about the center of mass. */
+    double getAccumulatedAngularImpulse();
+
+    /** Clears requested impulses without changing motion. */
+    void clearImpulses();
+
+    /** Requests translation in the immediate parent's axes and angular displacement in radians. */
+    void applyDisplacement(Vec2 parentRelativeTranslation, double angularDisplacement);
+
+    /** Requests translation in the immediate parent's axes without rotation. */
+    default void applyDisplacement(Vec2 parentRelativeTranslation) {
+        applyDisplacement(parentRelativeTranslation, 0);
+    }
+
+    /** Accumulated requested translation in the immediate parent's axes. */
+    Vec2 getAccumulatedDisplacement();
+
+    /** Accumulated requested angular displacement in radians. */
+    double getAccumulatedAngularDisplacement();
+
+    /** Clears requested displacements without changing pose. */
+    void clearDisplacements();
+
+    /** {@return the normal restitution coefficient, constrained to the inclusive range zero to one} */
+    double getRestitutionCoefficient();
+
+    /** Sets the normal restitution coefficient, constrained to the inclusive range zero to one. */
+    void setRestitutionCoefficient(double coefficient);
+
+    /** {@return the configured friction coefficient, which is inactive during this collision-response stage} */
+    double getFrictionCoefficient();
+
+    /** Sets a nonnegative friction coefficient. Tangential friction response is deferred. */
+    void setFrictionCoefficient(double coefficient);
 }

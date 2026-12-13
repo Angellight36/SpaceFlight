@@ -120,6 +120,8 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
             data.put("CenterOfMass", body.getCenterOfMass());
             data.put("AccumulatedForce", body.getAccumulatedForce());
             data.put("AccumulatedTorque", body.getAccumulatedTorque());
+            data.put("RestitutionCoefficient", body.getRestitutionCoefficient());
+            data.put("FrictionCoefficient", body.getFrictionCoefficient());
             if (body.getMassGeometry() != null) {
                 data.put("MassGeometry", GeometryCodec.INSTANCE.serialize(body.getMassGeometry()));
             }
@@ -155,6 +157,8 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
             Angle2D orientation = body.getOrientation();
             body.applyForce(new Vec2(orientation.inverseRotateX(accumulatedForce.x, accumulatedForce.y), orientation.inverseRotateY(accumulatedForce.x, accumulatedForce.y)));
             body.applyTorque(data.get("AccumulatedTorque").asDouble());
+            body.setRestitutionCoefficient(data.get("RestitutionCoefficient").asDouble());
+            body.setFrictionCoefficient(data.get("FrictionCoefficient").asDouble());
             if (!data.get("ParentID").isNull()) {
                 FrameHierarchy.stageParentID(body, new ID(data.get("ParentID").asLong()), data.context().requireService(IdentityRegistry.class));
             }

@@ -91,7 +91,13 @@ public final class FrameHierarchy {
         }
     }
 
-    static void changeParent(ReferenceFrame frame, ID parentID, IdentityRegistry identities, boolean preserveMotion) {
+    /** Attaches a newly registered immutable frame to its parent. */
+    public static void attachNew(ImmutableReferenceFrame frame, ID parentID, IdentityRegistry identities) {
+        if (frame.getParentID() != null || frame.getDepth() != 0 || !frame.getChildIDs().isEmpty()) throw new IllegalArgumentException("Expected a fresh frame");
+        changeParent(frame, parentID, identities, false);
+    }
+
+    static void changeParent(ImmutableReferenceFrame frame, ID parentID, IdentityRegistry identities, boolean preserveMotion) {
         if (identities.get(frame.getID()) != frame) {
             throw new IllegalArgumentException("Register the reference frame before changing its parent");
         }
@@ -129,7 +135,7 @@ public final class FrameHierarchy {
         }
 
         if (preserveMotion) {
-            preserveMotion(frame, oldParent, newParent, identities);
+            preserveMotion((ReferenceFrame) frame, oldParent, newParent, identities);
         } else if (oldParent != null && newParent != null) {
             ReferenceFrameTransform.commonAncestor(oldParent, newParent, identities);
         }

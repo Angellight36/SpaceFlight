@@ -83,22 +83,26 @@ the remote launcher, to override it explicitly. The startup log and F3 diagnosti
 show steps per tick. See the [milestone 10.9 performance investigation](docs/PHYSICS_PERFORMANCE.md)
 for corrected rotating contacts, measurements and remaining timestep limits.
 
-After the local client completes its handshake, the server creates its starter
-player. On a planet, the ship starts at a randomly selected unoccupied surface position,
-faces outward, and inherits the planet's translation and tangential surface velocity. The client follows the assigned spacecraft's visual after receiving
-its first snapshot. See [transport and single-player](docs/TRANSPORT.md) and
-[state and simulation ownership](docs/STATE_AND_SIMULATION.md).
+After the client completes its handshake, the server creates three physical
+components in a circular orbit around the starter planet. Two point connections
+attach each thruster to the beam. The client follows the beam and renders each
+component independently. Empty environments remain empty.
 
-Connections must answer the server's random challenge with protocol version 4
-before a player or spacecraft is created. The default deadline is 10 seconds;
+Hold **W** for both thrusters, **A** for the right thruster, or **D** for the
+left thruster. Combined keys activate the union of those thrusters. Releasing
+the keys leaves the construction coasting. Use **Shift+A/D** to cycle camera
+targets while flying. The other camera controls remain available.
+
+Each connection controls only its assigned thrusters. Disconnecting stops
+those thrusters and leaves the components in the world. Construction saving
+is deferred and saves containing constructions are rejected. Celestial-only
+worlds remain saveable.
+
+Connections must answer the server's random challenge with protocol version 5
+before a construction is created. The default deadline is 10 seconds;
 change it for desktop and dedicated servers with
-`-Dspaceflight.handshakeTimeoutMillis=15000`. This is protocol verification,
-not user authentication. See the transport guide for packet details.
-
-When the assigned ship fails, its physical wreck remains in the world and a
-**Respawn** button appears. The server validates the request, retains the same
-player, and assigns a new spacecraft. The client and server must both include
-this version's respawn and ship-targeted input packets.
+`-Dspaceflight.handshakeTimeoutMillis=15000`. This is protocol verification.
+See [transport and single-player](docs/TRANSPORT.md).
 
 For the Windows TCP server, use `deploy-server.ps1` to update `friend-server`
 and `connect.ps1` to join through `angellight.ddns.net:25565`. See

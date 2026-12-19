@@ -84,132 +84,54 @@ try (TcpTransport server = TcpTransport.listen(bind, TransportOptions.DEFAULT)) 
 }
 ```
 
-Each new connection first receives a `HANDSHAKE_CHALLENGE` containing a random
-256-bit challenge and the protocol version. It must return the matching
-`HANDSHAKE_RESPONSE` before the server creates a player or spacecraft. The
-current protocol version is 3. Malformed, unexpected, mismatched and
-incompatible responses are rejected, and incomplete handshakes expire after 10
-seconds. Configure the deadline for desktop and dedicated servers with
-`-Dspaceflight.handshakeTimeoutMillis=15000`; the value must be positive and is
-measured from the server's monotonic clock. This prevents ordinary TCP scans
-and unrelated traffic from creating gameplay entities, but it is not user
-authentication.
+Each new connection receives a `HANDSHAKE_CHALLENGE` containing a random
+256-bit challenge and protocol version 5. The matching `HANDSHAKE_RESPONSE`
+must arrive within 10 seconds by default. The timeout can be configured with
+`-Dspaceflight.handshakeTimeoutMillis=15000`. Protocol verification does not
+authenticate a user identity.
 
-Only verified connections receive assignments or world snapshots and may
-submit gameplay packets. After verification, spawn starts at the usual surface
-point or the origin, then moves outward along the X axis if the spot is
-occupied. The assignment packet contains the persistent player and spacecraft
-IDs. The simulation still uses the player's state-local control key for
-intent lookup. Disconnecting removes the connection and clears its intent,
-while the player and craft stay registered and continue to simulate. A
-reconnection creates a new player.
+For environments with a planet, the server creates three components in orbit
+for each verified connection. A `COMPONENT_ASSIGNMENT` packet supplies the beam
+and two thruster IDs. A `COMPONENT_CONTROL` request names one thruster and its
+throttle. The server checks the connection's assignment, component type and
+throttle range. Disconnecting clears the assigned throttles and revokes
+control. The components and connections remain in the simulation.
 
-After processing connection events, the server applies gameplay packets only
-for assigned peers. Ship intent stays active until replaced or disconnected.
-Time acceleration is the lowest connected player's request. Each new player
-starts at 1×, and an empty server also runs at 1×. A request of 0× pauses
-physics while the server continues processing messages. Invalid values,
-malformed payloads and server-only packet types leave the last accepted
-request and intent unchanged.
-
-The server publishes complete world snapshots at 30 Hz by default, using
-unscaled scheduler tick durations. The rate is configurable independently of
-the scheduler and physics steps. Paused worlds continue publishing, and
-assignment and local load trigger an immediate observation. Each publication
-is serialized and encoded once for all assigned peers.
-
-Numbered ship intents put the last sequence applied by physics into the
-publication, keyed by spacecraft identity. The server answers client probes
-with a pong containing recent measurements. Pongs use the reliable queue, and
-can wait for an in-flight frame or socket backpressure. See
-[network latency diagnostics](NETWORK_LATENCY.md).
+Time acceleration is the lowest connected client's request. A request of 0
+pauses physics while message handling and publication continue. Complete
+snapshots are published at 30 Hz by default and include local component
+geometry and authoritative poses.
 
 ## Multiplayer desktop client
 
-From the project directory, launch the TCP client against an existing server:
+Launch the TCP client against an existing server:
 
 ```powershell
 .\connect.ps1 -ServerHost localhost -Port 25565
 ```
 
-See [Windows deployment](MULTIPLAYER_DEPLOYMENT.md) for the dedicated server,
-the default tunnel endpoint and the PSMUX workflow.
+The client follows the assigned beam when its snapshot arrives. W activates
+both thrusters, A the right thruster, and D the left thruster. Shift+A/D cycles
+camera targets during flight. Changed throttle requests are retried if the
+outgoing queue cannot accept them.
 
-`ClientLoop` drains queued packets during the desktop update and applies the
-newest complete world snapshot from its server. A canonical header supplies the
-update number so the client can skip obsolete snapshots before deserializing
-their entities. It falls back to another candidate when the newest fails to
-decode. The latest applied publication
-and persistent assignment are available through `getLatestSnapshot()` and
-`getAssignment()` on the desktop thread. Disconnecting clears both and
-removes the remote visuals.
-
-`SnapshotPresentation` reuses Engine positions and SpaceFlight renderables.
-It updates the same compatible visual for a persistent ID and removes visuals
-absent from a new publication. It creates no simulation entities. The camera
-follows the visual matching the assigned spacecraft ID when it appears and
-keeps the same live Engine follow bounds as snapshots move it. For known
-environments, the first publication sets the existing environment's initial zoom.
-
-The existing ship controls send heading and time requests to the server.
-The captured screen displacement is transformed by the camera orientation at
-press time, then sent as normalized thrust power and a world heading target.
-The client does not calculate engine forces or inspect ship position to form
-the gesture. The server applies its PD controller and bounded mounted-thruster
-allocation. Releasing thrust sends a zero intent. Projectile requests are also
-supported in protocol version 3; clients send only their assigned craft ID and
-a sequence number, while the server chooses all launch parameters. Earlier
-clients are rejected by the handshake. The client queues
-changed requests and retries a request if the outgoing queue could not accept it.
-
-Use the existing drag, camera, grid, orbit, and bracket controls. The physics
-HUD shows the local time request beside the authoritative server multiplier.
-The inspection panel, HUD, and orbit overlay draw from the same received
-publication, with the assigned craft selected initially. Screen UI and
-camera controls stay local. Save and load remain on the authoritative side.
+See [Windows deployment](MULTIPLAYER_DEPLOYMENT.md) for the dedicated server
+and remote endpoint workflow.
 
 ## In-process single-player
 
-The usual desktop launcher starts an independent Engine scheduler for
-`ServerLoop` and a desktop Engine for `ClientLoop`. Their endpoints exchange
-the same serialized gameplay packets and complete snapshots as TCP. The
-client window closes both endpoints and stops the server scheduler.
+The desktop launcher starts an independent server scheduler and a desktop
+client. Both endpoints exchange the same packets and snapshots as TCP.
 
-The App module's Save games panel sends requests through `LocalSaves`, a local queue
-accessible only to the in-process server. File reads, serialization and
-state replacement run between simulation advances on the server thread.
-Save listing stays local to the panel. The desktop can continue to draw
-while the server is reading or writing the file.
-
-A successful load reuses the saved player with the current control key when
-available, otherwise the first saved player. A playerless save receives one
-new craft. The server clears old intents and requests, reissues the assignment
-and queues the replacement snapshot before resuming physics. The client
-suspends outgoing requests while a load is pending, clears held gestures and
-refreshes the world and inspection selection on reassignment. A load result
-is reported after the server installs the state. The local time preference
-can be sent again after the server publishes the new world.
+The Save games panel queues local operations at simulation boundaries.
+Construction persistence is deferred. Saving a world containing construction
+components or their reference frames is rejected. Celestial-only saves can be
+loaded, after which connected clients receive fresh component assignments.
 
 ## Integration verification
 
-`MultiplayerIntegrationTest` runs two independent loopback TCP connections
-against a scheduled `ServerLoop`. It compares complete publications, drives
-client controls on the desktop event thread, and checks assignments, held and
-released thrust, pause and resume, disconnect cleanup, and the remaining
-client's continued control. It also checks camera tracking and inspection,
-paints the HUD and orbital overlay, and opens two native client windows in
-the desktop-enabled suite.
-
-`LocalSavesTest` and `SaveLoadPanelTest` cover the in-process controls and
-desktop file operations, including repeat loads and a reload with thrust held.
-`InspectionDesktopTest` checks that closing the local window stops its server
-scheduler. The standalone headless launcher can be smoke-tested with:
-
-```powershell
-.\gradlew.bat runHeadless --args="--environment=empty-space --duration=0.03125 --substeps=2"
-```
-
-These checks exercise loopback networking and synthesized input. Physical
-input and focus switching between windows, and play on separate machines
-under real network latency, remain manual checks. TCP sends full snapshots
-without interpolation, and reconnecting assigns a new spacecraft.
+The multiplayer integration tests exercise independent client input, component
+assignment, snapshot presentation and disconnect cleanup. The server control
+tests check authorization, component type and throttle validation. Desktop
+smoke checks and longer network sessions remain useful for evaluating latency
+and rendering on the target machine.

@@ -1,200 +1,50 @@
-# Authoritative state and simulation boundaries
+# Authoritative state and simulation
 
-## Conventions and responsibilities
+## Ownership
 
-The reference was SurviveOneNight's existing `GameState` and `GameLoop`: shared
-Engine `Registry` instances contain actual entities, entity-owned physical
-components stay authoritative, and simulation proceeds through readable, ordered
-phases. That game currently uses static registries and still performs its physics
-inside its Engine loop; it does not already provide a standalone simulation class.
-SpaceFlight keeps the registry/phase conventions while making state instance-owned
-and extracting one `GameSimulation` class. The desktop and authoritative server
-use the existing Engine schedulers.
+`GameState` owns the universe, identity allocator, physical and collision
+registries, construction registry, environment and simulation clock.
+`GameInitializer.createWorld` generates celestial contents. The server creates
+starter components after a successful handshake. The headless runner uses the
+same simulation without creating a client or joining a player.
 
-| Class | Responsibility |
-| --- | --- |
-| `GameState` | Owns the ID generator and adopts the universe, physical registry, spacecraft membership, player/craft associations, environment metadata and elapsed simulation seconds. |
-| `GameStateProvider` | Holds an instance of game state for execution adapters such as the headless runner. |
-| `GameInitializer` | Explicit new-game creation: invokes the existing generator, registers the starter player/craft and applies the existing surface spawn. |
-| `GameSimulation` | Advances an existing state using explicit simulated duration and player intents, with caller-selected physics intervals. Owns gravity and rigid-impact advancement. |
-| `ServerLoop` | Owns authoritative physics, assignments, and local save/load commands on the server thread. |
-| `ClientLoop` | Sends input and maintains a snapshot-driven camera, UI, and presentation on the desktop thread. |
-| `SnapshotGenerator` | Captures immutable publications and optional final-force samples for all registered spacecraft. |
-| Camera, inspection, diagnostic caches, HUD/overlay | Client presentation and selection; none controls or owns authoritative world state. |
+Construction components own their physical state. The construction registry
+handles component and connection identities and explicit enrollment in physics
+and collision detection. A connection describes two local attachment points.
+The starter beam and two force components are connected by two points per
+thruster. There is no aggregate spacecraft entity.
 
-SurviveOneNight and Engine remain unchanged.
+A shared translating reference frame follows the planet's center while keeping
+its axes aligned with the universe. This keeps attachment coordinates precise
+at orbital distances. The simulation subtracts the anchor's force-derived
+acceleration from components in that frame. The frame is created when the
+first construction is spawned around the planet.
 
-The desktop launcher connects `ClientLoop` and `ServerLoop` with in-process
-transport. The same client also supports TCP. Camera input uses real elapsed time
-while simulation time follows server requests.
+## Simulation
 
-## Ownership and registration
+`GameSimulation.advance` divides the requested duration into physics intervals.
+Each interval prepares component forces, adds gravity and translating-frame
+acceleration corrections, and prepares connection reactions. Physics integrates
+forces and motion, and the rigid response solver resolves contacts and
+connection corrections. The optional observer samples the final interval's
+prepared forces. The simulation clock advances after each completed interval.
 
-`GameState.universe` directly owns celestial bodies. Each entity owns its
-`PhysicalBody`, and the universe registers that same component with physics.
-`GameState.physics` registers references to those **same components**, together
-with spacecraft components and any explicitly registered bare physical bodies.
-State does not maintain another position, velocity, mass or orientation model.
+`ServerLoop` processes transport events on its update thread. Each verified
+connection receives the IDs of its beam and thrusters. The server validates
+control requests against that connection's assignment. Disconnect clears the
+thruster settings and revokes the assignment while leaving the components in
+the world. Reconnection creates a new construction.
 
-`state.spacecraft` and `state.players` are live read-only membership views backed
-by Engine registries. `registerSpacecraft(ship)` performs identity-idempotent physical and
-entity registration. `addPlayer(id, ship)` also establishes the player association.
-Craft must target the same physical registry; a conflicting registry, player ID,
-or second controlling player for an already assigned craft is rejected before
-registration changes. Player `id()` values remain positive state-local control
-keys. `getID()` supplies
-the separate persistent object identity from the state-owned allocator; see
-[persistent identification](PERSISTENT_IDENTIFICATION.md). The player association
-is now an immutable class with privately allocated identity rather than a record.
-Uncontrolled registered spacecraft are supported.
+`SnapshotGenerator` captures physical state and local geometry. The client
+reconciles generic geometry renderables by identity and follows the assigned
+beam. Input and camera state remain local to the client.
 
-For example, an empty custom state can be populated without any startup generation:
+## Persistence
 
-```java
-GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-CelestialBody planet = BodyFactory.planet(state.identification).mass(7e11).radius(100).position(300, 400).spawn(state.universe);
-SpaceShip ship = new SpaceShip(state.identification, state.physics);
-ship.physicalBody.setPosition(999, 888);
-state.addPlayer(42, ship);
-```
+Celestial-only states can be saved and loaded. Construction components,
+connections and their reference frames are not yet serialized, so saving a
+world containing them is rejected. Loading a celestial-only world replaces
+the authoritative state and creates fresh assignments for connected clients.
 
-`new GameState(identification, universe, physics, environment, elapsedSeconds)`
-instead adopts an existing universe, registry and clock without generating or
-repositioning anything. The generator must match the one used by the universe and
-registry, and cannot already belong to another GameState. The loader rebuilds entities and associations with a fresh
-generator, preserving shared references and registration order, which affects pair
-summation/contact ordering.
-Direct mutation of the low-level universe/physical registries remains possible,
-as in the existing engine conventions; callers are responsible for maintaining
-their ownership contracts. There is no general entity transfer/despawn system yet.
-
-## Explicit physics execution
-
-```java
-GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-GameSimulation simulation = new GameSimulation(state);
-long playerId = state.getFirstPlayer().id();
-SpaceShipIntent intent = new SpaceShipIntent(0.25, 0.1);
-
-// Exactly one physics interval selected by the caller.
-simulation.step(0.001, Map.of(playerId, intent));
-
-// Or an explicit duration divided into caller-selected intervals.
-simulation.advance(0.1, 100, Map.of(playerId, intent));
-```
-
-The map keys identify players in this state. Values reuse the existing immutable
-intent: normalized forward power, a world-space heading target, and the target
-frame's angular reference rate. Missing intents
-mean no commanded thrust; momentum, gravity and contacts still operate. An intent
-for an unknown player is rejected before physics changes. Multiple entries route
-to independent registered spacecraft; the iteration order of the command map
-does not choose force-preparation order. There is no keyboard, mouse, window,
-render registry, snapshot generator or diagnostic cache needed to call these APIs.
-
-Each interval uses this sequence:
-
-1. Prepare each registered spacecraft's forces from its explicit intent.
-2. Prepare universe/system/body forces.
-3. Add shared pairwise gravity.
-4. Optionally sample prepared external forces before the final interval advances.
-5. Advance through swept rigid impacts. Each interrupted segment uses the same
-   constant-load motion equations, and the full interval consumes force and torque
-   accumulators once after parent-first commits.
-6. Advance the authoritative simulation clock to the completed interval.
-
-The [contact model](CONTACT_MODEL.md) describes the authoritative rigid response.
-Durations must be positive and finite, subdivision must be positive, and the
-resulting interval and clock must be representable. The caller decides when to
-pause simulation advancement.
-
-`GameSimulation` does not reference `PHYSICS_SUBSTEPS`, a desktop frequency or a
-snapshot rate. The independent Engine scheduler supplies the headless intervals and
-command cadence. Choosing different interval sizes normally changes a discrete
-integrator's results; compare identical intervals when exact reproduction matters.
-`step(dt, intents)` repeated N times and `advance(N * dt, N, intents)` have the
-same physical operations for a held command. Clock accumulation across different
-batch boundaries can differ by double roundoff; desktop batches retain the old
-single-addition final timestamp exactly.
-
-## Client adapter and observations
-
-`ServerLoop` consumes connection and gameplay events before it invokes
-`GameSimulation.advance`. For the local desktop, the server schedules 240
-updates per second and uses 10 physics substeps per update by default. At zero time
-acceleration it still publishes snapshots while preserving physical state.
-
-The optional `DoubleConsumer` hook samples prepared forces immediately before
-the final physics interval integrates them. `SnapshotGenerator` combines that
-sample with the completed outer update. Standalone simulation does not generate
-snapshots. The inspection benchmark runs the same simulation and sampling
-directly, without transport or a desktop.
-
-`ClientLoop` renders the latest complete publication. `SnapshotPresentation`
-creates client-owned visuals keyed by persistent identity and reuses compatible
-visual instances across updates. Inspection, the HUD, the orbit overlay, and
-camera tracking consume the publication and those client-side visuals; they do
-not access live authoritative physical objects.
-
-## Resuming and persistence
-
-The App module's desktop Save games panel queues a `LocalSaves` request. The local server
-writes or reads the state between simulation advances, and a successful load
-reassigns the retained local player, clears old commands, and publishes the
-replacement world. The client then rebinds its camera and inspection. See
-[the local transport flow](TRANSPORT.md#in-process-single-player).
-
-The current solvers have no required persistent state between intervals beyond
-the physical bodies themselves. Replacing `GameSimulation` with another instance
-for the same state preserves body identity, motion, angular state, collider
-properties, pending force/torque and elapsed time. No contents are regenerated.
-Operate on one owning thread and hand off at completed physics boundaries; there
-is no concurrent simulation ownership or rollback of a partially failed interval.
-
-The custom codecs preserve universe membership, entity/component
-identity, player/craft associations, registration order, elapsed seconds and
-physical/rotational/collider state. Heading
-coefficients matter for exact physical continuation. Commands, local player
-selection, time-acceleration preference, camera/zoom, render registries, force
-samples and diagnostic caches are transient. Snapshot identity comes from the
-persistent entity ID (or a bare body's ID). A newly attached client gets its
-first prepared-force sample after physics advances.
-
-`CelestialBody` and `UniverseGenerator` contain no rendering
-adapters or client-registry dependencies. `SnapshotPresentation` translates
-snapshot components into local renderables after a client receives a publication.
-The headless runner advances the same `GameSimulation` without creating client
-visuals. `HeadlessMain` owns startup and optional persistence, `HeadlessLoop`
-advances the simulation with Engine intervals, and `HeadlessDiagnostics` reports
-state on a separate schedule without creating frames.
-
-## Verification
-
-```powershell
-.\gradlew.bat test assemble benchmarkClasses -Pheadless=false --console=plain
-```
-
-The desktop-enabled suite includes all
-pre-existing tests remain in place, including actual Swing popup/input/focus
-checks, camera behavior, orbit/HUD rendering, contacts, pause and force diagnostics.
-
-New checks cover empty state versus explicit startup, state-local identity and
-physical registration, rejecting conflicting registrations, adopting existing
-hierarchy/clock, resuming with another simulation instance, caller-sized intervals,
-exact batch/individual physical equivalence, independent spacecraft commands,
-optional once-per-batch force sampling, explicit client player selection, attaching
-presentation without regeneration, dynamic visual membership and client hiding.
-
-`LegacyGameLoopReference` preserves the pre-refactor pipeline in test sources
-and uses the same desktop configuration. It compares the original solar,
-single-planet and empty-space environments over a sequence of thrust, off-center
-rotation, pause and time-acceleration changes. The
-refactored adapter matches **all physical values and complete immutable entity
-snapshots exactly**, including force-sampling times and control sample counts.
-
-`GameSimulationHeadlessTest` launches a separate JVM with `java.awt.headless=true`.
-Its test-only probe initializes all four environments and advances them using
-explicit 1 ms intervals. Class-load assertions verify that Engine input/window,
-game snapshots/inspection and `GameLoop` classes were not loaded; no AWT event
-thread starts. The process log is generated under `build/reports`. Lightweight
-entity view classes remain on the shared classpath as described above.
+See [transport](TRANSPORT.md) for the connection flow and
+[contact model](CONTACT_MODEL.md) for collision response details.

@@ -35,8 +35,8 @@
   real two-client TCP session, including sustained combat during contact-heavy play.
 - Extend structural failure consequences with persistent deformation, fracture,
   and mass- and momentum-conserving fragmentation.
-- Define further ship setup and removal across GameState entity/player membership,
-  physical registration and client visual bindings.
+- Add construction persistence when a durable component and connection format is
+  defined. Worlds containing constructions currently reject saving.
 - Replace the manually configured starter system in `UniverseGenerator.generate`
   with procedural generation when ready; hierarchical orbital initialization is implemented.
 - Add automatic reference-frame selection using body scale and gravitational

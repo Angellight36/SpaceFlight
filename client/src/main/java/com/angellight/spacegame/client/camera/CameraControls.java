@@ -89,14 +89,20 @@ public final class CameraControls implements InteractiveUIComponent {
      * @param wheelRotation scroll rotation left unconsumed by screen-space input routing
      */
     public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation) {
+        update(secondsPerStep, keyboard, wheelRotation, false);
+    }
+
+    /** Uses Shift+A/D for target cycling when unmodified A/D control thrust. */
+    public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation, boolean thrustControls) {
         camera.zoom(wheelRotation);
 
         boolean toggleDown = keyboard.isDown(KeyboardKey.SPACE);
         if (toggleDown && !toggleWasDown) {
             camera.toggleFollow();
         }
-        boolean nextDown = keyboard.isDown(KeyboardKey.D);
-        boolean previousDown = keyboard.isDown(KeyboardKey.A);
+        boolean cycleAllowed = !thrustControls || keyboard.isDown(KeyboardKey.SHIFT);
+        boolean nextDown = cycleAllowed && keyboard.isDown(KeyboardKey.D);
+        boolean previousDown = cycleAllowed && keyboard.isDown(KeyboardKey.A);
         if (nextDown && !nextWasDown) {
             camera.nextTarget();
         } else if (previousDown && !previousWasDown) {

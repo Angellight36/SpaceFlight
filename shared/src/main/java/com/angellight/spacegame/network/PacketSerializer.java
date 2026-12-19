@@ -16,6 +16,8 @@ public final class PacketSerializer {
     private static final int MAX_SECTION_DEPTH = 32;
     private static final String SNAPSHOT_UPDATE_PREFIX = "Type:WORLD_SNAPSHOT\nPayload{\n    Context{\n        Update:";
     private static final Map<PacketType, Binding<?>> TYPES = Map.ofEntries(
+            Map.entry(PacketType.COMPONENT_ASSIGNMENT, new Binding<>(ComponentAssignmentPacket.class, ComponentAssignmentPacket.CODEC)),
+            Map.entry(PacketType.COMPONENT_CONTROL, new Binding<>(ComponentControlPacket.class, ComponentControlPacket.CODEC)),
             Map.entry(PacketType.TIME_ACCELERATION, new Binding<>(TimeAccelerationPacket.class, TimeAccelerationPacket.CODEC)),
             Map.entry(PacketType.PLAYER_ASSIGNMENT, new Binding<>(PlayerAssignmentPacket.class, PlayerAssignmentPacket.CODEC)),
             Map.entry(PacketType.WORLD_SNAPSHOT, new Binding<>(WorldSnapshotPacket.class, WorldSnapshotPacket.CODEC)),

@@ -61,6 +61,13 @@ public final class ConstructionRegistry {
         return registerComponent(component, parentID);
     }
 
+    /** Creates a force-producing component in the supplied frame. Physics and collision enrollment remain explicit. */
+    public ForceComponent createForceComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia, Vec2 applicationPoint, Vec2 direction, double maximumForce) {
+        validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
+        ForceComponent component = new ForceComponent(identification, geometry, mass, centerOfMass, momentOfInertia, applicationPoint, direction, maximumForce);
+        return registerComponent(component, parentID);
+    }
+
     /** Explicitly adds a registered physical component to the integration registry. */
     public boolean registerForPhysics(Component component) {
         Objects.requireNonNull(component, "component");

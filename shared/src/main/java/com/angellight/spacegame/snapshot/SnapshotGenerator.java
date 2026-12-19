@@ -13,6 +13,8 @@ import java.util.OptionalDouble;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.Registry;
+import com.angellight.spacegame.construction.Component;
+import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.geometry.Circle;
 import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Angle2D;
@@ -59,7 +61,8 @@ public final class SnapshotGenerator {
         for (PhysicalBody body : state.physics) {
             CelestialBody owner = celestial.get(body);
             long id = body.getID().getValue();
-            String kind = owner == null ? "BODY" : owner.getKind().name();
+            Component component = state.construction.getComponent(body.getID());
+            String kind = owner != null ? owner.getKind().name() : component instanceof ForceComponent ? "FORCE" : component != null ? "COMPONENT" : "BODY";
             EntityIdentity identity = identities.get(body);
             if (identity == null || identity.id() != id) {
                 identity = new EntityIdentity(id, kind + " #" + id);
@@ -84,6 +87,19 @@ public final class SnapshotGenerator {
             EntityIdentity identity = identities.get(body);
             Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>();
             components.put(PhysicsSnapshot.class, physical);
+            Component component = state.construction.getComponent(body.getID());
+            if (component != null) {
+                Vec2 center = component.getCenterOfMass();
+                List<VisualSnapshot.Emitter> emitters = List.of();
+                if (component instanceof ForceComponent force) {
+                    Vec2 point = force.getApplicationPoint();
+                    Vec2 direction = force.getDirection();
+                    double throttle = force.getThrottle();
+                    double sign = throttle < 0 ? -1 : 1;
+                    emitters = List.of(new VisualSnapshot.Emitter(new Point(point.x - center.x, point.y - center.y), new Point(sign * direction.x, sign * direction.y), Math.abs(throttle)));
+                }
+                components.put(VisualSnapshot.class, new VisualSnapshot(component.getGeometry(), new Point(center.x, center.y), component instanceof ForceComponent ? 0xffe9a34a : 0xffaab9c6, 0, true, emitters));
+            }
             ForceSampleSnapshot forceSample = prepared.get(body);
             if (forceSample != null) {
                 components.put(ForceSampleSnapshot.class, forceSample);

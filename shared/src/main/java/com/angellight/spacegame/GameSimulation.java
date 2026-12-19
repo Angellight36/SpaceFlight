@@ -3,10 +3,18 @@ package com.angellight.spacegame;
 import java.util.Objects;
 import java.util.function.DoubleConsumer;
 
+import com.angellight.spacegame.construction.Component;
+import com.angellight.spacegame.construction.ForceComponent;
+
 import com.angellight.spacegame.physics.ConnectionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.physics.PhysicsSolver;
 import com.angellight.spacegame.physics.RigidBodyResponseSolver;
+import com.angellight.spacegame.physics.TranslatingReferenceFrame;
+import com.angellight.spacegame.physics.ReferenceFrameTransform;
+import com.angellight.spacegame.physics.ImmutableReferenceFrame;
+import com.angellight.spacegame.physics.PhysicalBody;
+import com.angellight.spacegame.math.Vec2;
 
 /** Advances continuous loads, instantaneous responses, contact corrections and parent-relative motion. */
 public final class GameSimulation {
@@ -46,7 +54,22 @@ public final class GameSimulation {
         }
         for (int step = 0; step < physicsSteps; step++) {
             state.universe.updateForces();
+            for (Component component : state.construction.getComponents()) {
+                if (component instanceof ForceComponent force && state.physics.contains(force)) {
+                    force.generateForce();
+                }
+            }
             gravity.updateForces();
+            for (Component component : state.construction.getComponents()) {
+                if (component instanceof PhysicalBody body && state.physics.contains(body)) {
+                    ImmutableReferenceFrame parent = state.identities.get(body.getParentID(), ImmutableReferenceFrame.class);
+                    if (parent instanceof TranslatingReferenceFrame frame) {
+                        Vec2 acceleration = frame.anchorAcceleration();
+                        Vec2 local = ReferenceFrameTransform.transformDirection(frame, body, acceleration, state.identities);
+                        body.applyForce(new Vec2(-local.x * body.getMass(), -local.y * body.getMass()));
+                    }
+                }
+            }
             connections.updateForces();
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);

@@ -18,7 +18,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 
 class HandshakeIntegrationTest {
     @Test
-    void authenticatedObserverReceivesWorldSnapshotWithoutPlayerAssignment() throws Exception {
+    void authenticatedPlayerReceivesComponentAssignmentAndWorldSnapshot() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
         int celestialBodies = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
@@ -33,14 +33,18 @@ class HandshakeIntegrationTest {
 
             TransportEvent event = client.pollEvent();
             assertInstanceOf(TransportEvent.Message.class, event);
+            ComponentAssignmentPacket assignment = assertInstanceOf(ComponentAssignmentPacket.class, PacketSerializer.deserialize(((TransportEvent.Message) event).payload()));
+            event = client.pollEvent();
+            assertInstanceOf(TransportEvent.Message.class, event);
             Packet<?> packet = PacketSerializer.deserialize(((TransportEvent.Message) event).payload());
             WorldSnapshotPacket snapshot = assertInstanceOf(WorldSnapshotPacket.class, packet);
-            assertEquals(celestialBodies, snapshot.entities().size());
-            assertEquals(celestialBodies, state.physics.size());
+            assertEquals(celestialBodies + 3, snapshot.entities().size());
+            assertEquals(celestialBodies + 3, state.physics.size());
+            boolean found = false;
             for (var entity : snapshot.entities()) {
-                assertTrue(entity.component(CelestialSnapshot.class).isPresent());
+                if (entity.identity().id() == assignment.structure()) found = true;
             }
-            assertFalse(client.pollEvent() instanceof TransportEvent.Message, "The server must not send PlayerAssignmentPacket");
+            assertTrue(found);
         }
     }
 

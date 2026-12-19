@@ -13,6 +13,7 @@ import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.client.camera.CameraControls;
+import com.angellight.spacegame.client.input.ThrustControls;
 import com.angellight.spacegame.client.inspection.EntityInspection;
 import com.angellight.spacegame.client.inspection.InspectionObservation;
 import com.angellight.spacegame.client.render.GridControls;
@@ -24,6 +25,8 @@ import com.angellight.spacegame.client.render.SnapshotPresentation;
 import com.angellight.spacegame.client.render.WorldGrid;
 import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.network.HandshakeChallengePacket;
+import com.angellight.spacegame.network.ComponentAssignmentPacket;
+import com.angellight.spacegame.network.ComponentControlPacket;
 import com.angellight.spacegame.network.HandshakeResponsePacket;
 import com.angellight.spacegame.network.Packet;
 import com.angellight.spacegame.network.PacketSerializer;
@@ -50,6 +53,11 @@ public final class ClientLoop implements SimulationLoop {
     private final CameraControls cameraControls;
     private final GridControls gridControls;
     private final OrbitControls orbitControls;
+    private final ThrustControls thrustControls = new ThrustControls();
+    private ComponentAssignmentPacket assignment;
+    private boolean followAssignment;
+    private double queuedLeft;
+    private double queuedRight;
     private boolean respondedToChallenge;
     private boolean increaseTimeWasDown;
     private boolean decreaseTimeWasDown;
@@ -103,9 +111,14 @@ public final class ClientLoop implements SimulationLoop {
         cameraControls.preparePointerRouting(keyboard.isDown(KeyboardKey.CONTROL), keyboard.isDown(KeyboardKey.SHIFT));
         double wheel = uiElements.routeMouse(mouse);
         uiElements.update();
-        cameraControls.update(secondsPerStep, keyboard, wheel);
+        cameraControls.update(secondsPerStep, keyboard, wheel, assignment != null);
         collectTimeAcceleration(keyboard);
         if (connectionId != null && respondedToChallenge) {
+            if (assignment != null && latest != null && localLoad == null) {
+                ThrustControls.Settings settings = thrustControls.read(keyboard);
+                if (settings.left() != queuedLeft && send(new ComponentControlPacket(assignment.left(), settings.left()))) queuedLeft = settings.left();
+                if (settings.right() != queuedRight && send(new ComponentControlPacket(assignment.right(), settings.right()))) queuedRight = settings.right();
+            }
             if (latest != null && localLoad == null && requestedAcceleration != queuedAcceleration && send(new TimeAccelerationPacket(requestedAcceleration))) {
                 queuedAcceleration = requestedAcceleration;
             }
@@ -158,6 +171,12 @@ public final class ClientLoop implements SimulationLoop {
                 if (packet instanceof HandshakeChallengePacket challenge) {
                     answerChallenge(message, challenge);
                 }
+                else if (packet instanceof ComponentAssignmentPacket assigned && respondedToChallenge) {
+                    assignment = assigned.isAssigned() ? assigned : null;
+                    followAssignment = assigned.isAssigned();
+                    queuedLeft = 0;
+                    queuedRight = 0;
+                }
                 else if (packet instanceof WorldSnapshotPacket snapshot) {
                     networkDiagnostics.snapshotArrived(message);
                     networkDiagnostics.snapshotDecoded(message, decodeStart, System.nanoTime());
@@ -200,6 +219,11 @@ public final class ClientLoop implements SimulationLoop {
                 setInitialScale(newest.context().environment());
             }
             presentation.apply(newest.entities());
+            if (followAssignment && assignment != null && presentation.find(assignment.structure()) != null) {
+                camera.follow(presentation.find(assignment.structure()));
+                camera.setWorldScale(new WorldScale(12));
+                followAssignment = false;
+            }
             latest = newest;
             inspection.refresh();
             status.published();
@@ -295,6 +319,10 @@ public final class ClientLoop implements SimulationLoop {
     }
 
     private void clearWorld() {
+        assignment = null;
+        followAssignment = false;
+        queuedLeft = 0;
+        queuedRight = 0;
         presentation.clear();
         latest = null;
         inspection.resetSelection(NO_ENTITY);

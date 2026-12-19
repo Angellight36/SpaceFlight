@@ -1,0 +1,107 @@
+package com.angellight.spacegame.server;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+
+import com.angellight.spacegame.GameInitializer;
+import com.angellight.spacegame.GameSimulation;
+import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.ID;
+import com.angellight.spacegame.construction.Connection;
+import com.angellight.spacegame.construction.ForceComponent;
+import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.math.Angle2D;
+import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.physics.Constants;
+import com.angellight.spacegame.physics.ReferenceFrameTransform;
+import com.angellight.spacegame.world.CelestialBody;
+import com.angellight.spacegame.world.SimulationEnvironment;
+
+class StageFourPhysicsTest {
+    @Test
+    void forceUsesLocalPointAndDirectionAndSupportsSignedThrottle() {
+        GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
+        ForceComponent force = state.construction.createForceComponent(state.universe.getID(), new Circle(1), 2, new Vec2(1, 0), 3, new Vec2(2, 0), new Vec2(0, 4), 10);
+        force.setOrientation(new Angle2D(Math.PI / 2));
+        force.setThrottle(-0.5);
+        force.generateForce();
+        assertEquals(5, force.getAccumulatedForce().x, 1e-12);
+        assertEquals(0, force.getAccumulatedForce().y, 1e-12);
+        assertEquals(-5, force.getAccumulatedTorque(), 1e-12);
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override public void execute() { force.setThrottle(Double.NaN); }
+        });
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override public void execute() { force.setDirection(new Vec2(0, 0)); }
+        });
+    }
+
+    @Test
+    void starterOrbitAndConnectionsRemainCompatibleDuringThrust() {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
+        ControlAssignment ids = StarterSpawner.spawn(state);
+        var beam = (com.angellight.spacegame.physics.PhysicalBody) state.construction.getComponent(new ID(ids.structure()));
+        ForceComponent left = (ForceComponent) state.construction.getComponent(new ID(ids.left()));
+        ForceComponent right = (ForceComponent) state.construction.getComponent(new ID(ids.right()));
+        CelestialBody planet = state.universe.bodies.iterator().next();
+        Vec2 position = ReferenceFrameTransform.capture(beam, state.identities).origin();
+        Vec2 center = planet.getUniverseCenterOfMassPosition();
+        Vec2 velocity = ReferenceFrameTransform.capture(beam, state.identities).velocity();
+        Vec2 carrier = planet.getUniverseCenterOfMassVelocity();
+        double dx = position.x - center.x;
+        double dy = position.y - center.y;
+        double radius = Math.hypot(dx, dy);
+        assertEquals(1.5 * planet.getRadius(), radius, 1e-6);
+        assertEquals(Math.sqrt(Constants.GravitationalConstant * planet.getMass() / radius), Math.hypot(velocity.x - carrier.x, velocity.y - carrier.y), 1e-8);
+        assertEquals(0, dx * (velocity.x - carrier.x) + dy * (velocity.y - carrier.y), 1e-3);
+        checkConnections(state);
+        left.setThrottle(1);
+        right.setThrottle(1);
+        new GameSimulation(state).advance(0.2, 20);
+        assertTrue(ReferenceFrameTransform.capture(beam, state.identities).velocity().y > velocity.y + 1);
+        assertEquals(0, beam.getAngularVelocity(), 1e-7);
+        checkConnections(state);
+        left.setThrottle(0);
+        new GameSimulation(state).advance(0.2, 20);
+        assertTrue(Math.abs(beam.getAngularVelocity()) > 1e-3);
+        checkConnections(state);
+    }
+
+    @Test
+    void multipleSolarSystemConstructionsRemainConnectedDuringFlight() {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        ControlAssignment first = StarterSpawner.spawn(state);
+        ControlAssignment second = StarterSpawner.spawn(state);
+        ((ForceComponent) state.construction.getComponent(new ID(first.right()))).setThrottle(1);
+        ((ForceComponent) state.construction.getComponent(new ID(second.left()))).setThrottle(1);
+        GameSimulation simulation = new GameSimulation(state);
+        for (int tick = 0; tick < 2400; tick++) {
+            try {
+                simulation.advance(1d / 240, 2);
+            } catch (IllegalStateException failure) {
+                throw new IllegalStateException("Flight failed at tick " + tick, failure);
+            }
+        }
+        assertEquals(8, state.construction.connectionCount());
+        checkConnectionGaps(state);
+    }
+
+    private static void checkConnections(GameState state) {
+        assertEquals(4, state.construction.connectionCount());
+        checkConnectionGaps(state);
+    }
+
+    private static void checkConnectionGaps(GameState state) {
+        for (Connection connection : state.construction.getConnections()) {
+            var first = state.construction.getComponent(connection.getFirstComponentID());
+            var second = state.construction.getComponent(connection.getSecondComponentID());
+            Vec2 point = ReferenceFrameTransform.transformPosition(second, first, connection.getSecondAttachmentPoint(), state.identities);
+            Vec2 expected = connection.getFirstAttachmentPoint();
+            assertTrue(Math.hypot(point.x - expected.x, point.y - expected.y) < 1e-7);
+        }
+    }
+}

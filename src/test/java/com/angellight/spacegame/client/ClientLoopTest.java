@@ -15,6 +15,7 @@ import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.client.render.BodyRenderable;
+import com.angellight.spacegame.client.render.GeometryRenderable;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.network.transport.InProcessTransport;
@@ -22,6 +23,7 @@ import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.server.ServerLoop;
 import com.angellight.spacegame.snapshot.CelestialSnapshot;
+import com.angellight.spacegame.snapshot.VisualSnapshot;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class ClientLoopTest {
@@ -45,18 +47,20 @@ class ClientLoopTest {
             server.update(0.01);
             loop.step(0.01, new KeyboardState(), IDLE);
             assertTrue(loop.isReady());
-            assertEquals(celestialBodyCount, loop.getLatestSnapshot().orElseThrow().entities().size());
-            assertEquals(celestialBodyCount, state.physics.size());
+            assertEquals(celestialBodyCount + 3, loop.getLatestSnapshot().orElseThrow().entities().size());
+            assertEquals(celestialBodyCount + 3, state.physics.size());
             for (var entity : loop.getEntitySnapshots()) {
-                assertTrue(entity.component(CelestialSnapshot.class).isPresent());
+                assertTrue(entity.component(CelestialSnapshot.class).isPresent() || entity.component(VisualSnapshot.class).isPresent());
             }
             var visual = renderables.iterator();
             int visualCount = 0;
             while (visual.hasNext()) {
-                assertTrue(visual.next() instanceof BodyRenderable);
+                var next = visual.next();
+                assertTrue(next instanceof BodyRenderable || next instanceof GeometryRenderable);
                 visualCount++;
             }
-            assertEquals(celestialBodyCount, visualCount);
+            assertEquals(celestialBodyCount + 3, visualCount);
+            assertTrue(camera.getFollowTarget() instanceof GeometryRenderable);
 
             double initialX = camera.getX();
             double initialY = camera.getY();

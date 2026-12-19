@@ -2,6 +2,10 @@ package com.angellight.spacegame.network;
 
 /** Identifies the supported categories of SpaceFlight packets. */
 public enum PacketType {
+    /** Server assignment of independently controlled construction components. */
+    COMPONENT_ASSIGNMENT,
+    /** Client request to change a force component's throttle. */
+    COMPONENT_CONTROL,
     /** Client request to change the rate of simulated time. */
     TIME_ACCELERATION,
     /** Server message assigning a player and spacecraft to the client. */

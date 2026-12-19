@@ -12,6 +12,10 @@ import java.util.concurrent.CompletableFuture;
 import com.angellight.engine.Engine;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.ID;
+import com.angellight.spacegame.construction.ForceComponent;
+import com.angellight.spacegame.network.ComponentAssignmentPacket;
+import com.angellight.spacegame.network.ComponentControlPacket;
 import com.angellight.spacegame.network.PacketSerializer;
 import com.angellight.spacegame.network.PingPacket;
 import com.angellight.spacegame.network.PongPacket;
@@ -43,6 +47,7 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private final ServerTelemetryMeter telemetry = new ServerTelemetryMeter();
     private final Map<Long, Float> timeAccelerationRequests = new HashMap<>();
     private final Map<Long, Long> probeTimes = new HashMap<>();
+    private final Map<Long, ControlAssignment> assignments = new HashMap<>();
     private final ArrayDeque<LocalCommand> localCommands = new ArrayDeque<>();
     private GameSimulation simulation;
     private SnapshotGenerator snapshots = new SnapshotGenerator();
@@ -237,6 +242,12 @@ public final class ServerLoop implements Engine.SimulationUpdate {
             throw new IOException("Save loading requires an in-process server");
         }
         simulation = new GameSimulation(state);
+        assignments.clear();
+        for (long connectionId : connections.authenticatedConnectionIds()) {
+            if (!assignStarter(connectionId)) {
+                transport.send(connectionId, PacketSerializer.serialize(ComponentAssignmentPacket.cleared()));
+            }
+        }
         snapshots = new SnapshotGenerator();
         publicationPhase = 0;
         publishForNewPeer = true;
@@ -338,10 +349,38 @@ public final class ServerLoop implements Engine.SimulationUpdate {
 
     /** Removes connection-owned time and probe state while retaining the world. */
     private void forgetConnection(long connectionId, String reason) {
+        ControlAssignment assignment = assignments.remove(connectionId);
+        if (assignment != null) {
+            deactivate(assignment.left());
+            deactivate(assignment.right());
+        }
         connections.removeConnection(connectionId);
         timeAccelerationRequests.remove(connectionId);
         probeTimes.remove(connectionId);
         LOGGER.log(System.Logger.Level.INFO, "Observer connection {0} disconnected: {1}", connectionId, reason);
+    }
+
+    private void deactivate(long id) {
+        if (getState().construction.getComponent(new ID(id)) instanceof ForceComponent force) {
+            force.setThrottle(0);
+        }
+    }
+
+    private boolean assignStarter(long connectionId) {
+        ControlAssignment assignment = StarterSpawner.spawn(getState());
+        if (assignment == null) return false;
+        assignments.put(connectionId, assignment);
+        ComponentAssignmentPacket packet = new ComponentAssignmentPacket(assignment.structure(), assignment.left(), assignment.right());
+        transport.send(connectionId, PacketSerializer.serialize(packet));
+        return true;
+    }
+
+    private void controlComponent(long connectionId, ComponentControlPacket packet) {
+        ControlAssignment assignment = assignments.get(connectionId);
+        if (!connections.isAuthenticated(connectionId) || assignment == null || !assignment.permits(packet.component()) || packet.throttle() < 0 || packet.throttle() > 1) return;
+        if (getState().construction.getComponent(new ID(packet.component())) instanceof ForceComponent force) {
+            force.setThrottle(packet.throttle());
+        }
     }
 
     private static void noRender() {
@@ -350,8 +389,14 @@ public final class ServerLoop implements Engine.SimulationUpdate {
     private final class ObserverHandler implements MessageHandler.GameplayHandlers {
         @Override
         public void authenticated(long connectionId) {
+            assignStarter(connectionId);
             timeAccelerationRequests.put(connectionId, DEFAULT_ACCELERATION);
             publishForNewPeer = true;
+        }
+
+        @Override
+        public void controlComponent(long connectionId, ComponentControlPacket packet) {
+            ServerLoop.this.controlComponent(connectionId, packet);
         }
 
         @Override

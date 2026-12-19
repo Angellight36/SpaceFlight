@@ -10,7 +10,7 @@ import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
 
 /** Minimal construction component that reuses the existing physical-body state and force behavior. */
-public final class PhysicalComponent extends AbstractPhysicalBody implements Component, Collidable, Collider {
+public class PhysicalComponent extends AbstractPhysicalBody implements Component, Collidable, Collider {
     private final Geometry geometry;
 
     PhysicalComponent(IDGenerator identification, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {

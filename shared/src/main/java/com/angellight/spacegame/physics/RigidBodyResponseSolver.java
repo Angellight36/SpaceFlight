@@ -68,7 +68,7 @@ public final class RigidBodyResponseSolver {
         List<ConstraintIsland> islands = createIslands(List.of(), Map.of());
         for (ConstraintIsland island : islands) {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.IMPULSE);
-            resolveImpulseRows(island, rows);
+            resolveImpulseRows(island, rows, ResponseKind.IMPULSE);
         }
         requireConnectionVelocities();
     }
@@ -80,7 +80,7 @@ public final class RigidBodyResponseSolver {
         List<ConstraintIsland> islands = createIslands(pairs, Map.of());
         for (ConstraintIsland island : islands) {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.IMPULSE);
-            resolveImpulseRows(island, rows);
+            resolveImpulseRows(island, rows, ResponseKind.IMPULSE);
         }
         requireConnectionVelocities();
     }
@@ -92,7 +92,7 @@ public final class RigidBodyResponseSolver {
         List<ConstraintIsland> islands = createIslands(pairs, Map.of());
         for (ConstraintIsland island : islands) {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.POST_DISPLACEMENT_VELOCITY);
-            resolveImpulseRows(island, rows);
+            resolveImpulseRows(island, rows, ResponseKind.POST_DISPLACEMENT_VELOCITY);
         }
         requireConnectionVelocities();
     }
@@ -224,9 +224,20 @@ public final class RigidBodyResponseSolver {
         return maximumDisplacementIterations;
     }
 
-    private void resolveImpulseRows(ConstraintIsland island, List<ConstraintRow> rows) {
+    private void resolveImpulseRows(ConstraintIsland island, List<ConstraintRow> rows, ResponseKind kind) {
         if (rows.isEmpty()) {
             return;
+        }
+        if (!island.connections.isEmpty() && !island.collisions.isEmpty()) {
+            List<ConstraintRow> bilateral = new ArrayList<>();
+            for (ConstraintRow row : rows) {
+                if (!row.unilateral) bilateral.add(row);
+            }
+            double[][] mobility = buildMobilityMatrix(bilateral);
+            double[] impulses = solveMixedConstraints(bilateral, mobility, VELOCITY_TOLERANCE);
+            applyVelocityCorrections(island, createCorrections(island, bilateral, impulses));
+            // Restitution uses velocities after the existing joints have been projected.
+            rows = captureRows(island, kind);
         }
         double[][] mobility = buildMobilityMatrix(rows);
         double[] multipliers = solveMixedConstraints(rows, mobility, VELOCITY_TOLERANCE);

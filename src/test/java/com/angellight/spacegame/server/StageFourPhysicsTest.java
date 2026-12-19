@@ -11,9 +11,12 @@ import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.ID;
+import com.angellight.spacegame.collision.CollisionDetector;
 import com.angellight.spacegame.construction.Connection;
 import com.angellight.spacegame.construction.ForceComponent;
+import com.angellight.spacegame.construction.PhysicalComponent;
 import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.OrientedBox;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.Constants;
@@ -88,6 +91,64 @@ class StageFourPhysicsTest {
         }
         assertEquals(8, state.construction.connectionCount());
         checkConnectionGaps(state);
+    }
+
+    @Test
+    void touchingStarterSurfacesRemainStableDuringThrustAndRotation() {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        ControlAssignment ids = StarterSpawner.spawn(state);
+        PhysicalComponent beam = (PhysicalComponent) state.construction.getComponent(new ID(ids.structure()));
+        ForceComponent left = (ForceComponent) state.construction.getComponent(new ID(ids.left()));
+        ForceComponent right = (ForceComponent) state.construction.getComponent(new ID(ids.right()));
+        assertEquals(0, surfaceGap(state, beam, left), 0);
+        assertEquals(0, surfaceGap(state, beam, right), 0);
+
+        GameSimulation simulation = new GameSimulation(state);
+        left.setThrottle(1);
+        right.setThrottle(1);
+        checkTouchingFlight(state, simulation, beam, left, right);
+        left.setThrottle(0);
+        checkTouchingFlight(state, simulation, beam, left, right);
+        assertTrue(Math.abs(ReferenceFrameTransform.capture(beam, state.identities).angularVelocity()) > 1e-3);
+    }
+
+    @Test
+    void connectedStarterComponentsStillDetectPenetration() {
+        GameState state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
+        ControlAssignment ids = StarterSpawner.spawn(state);
+        PhysicalComponent beam = (PhysicalComponent) state.construction.getComponent(new ID(ids.structure()));
+        ForceComponent thruster = (ForceComponent) state.construction.getComponent(new ID(ids.left()));
+        thruster.addPosition(new Vec2(0, 0.05));
+        assertEquals(-0.05, surfaceGap(state, beam, thruster), 1e-12);
+        CollisionDetector detector = new CollisionDetector(state.collidables, state.identities);
+        boolean detected = false;
+        for (var pair : detector.detect()) {
+            if ((pair.first() == beam && pair.second() == thruster) || (pair.first() == thruster && pair.second() == beam)) {
+                detected = true;
+                assertTrue(pair.contacts().get(0).penetrationDepth() > 0.049999);
+            }
+        }
+        assertTrue(detected, "Connected components must remain collidable");
+    }
+
+    private static void checkTouchingFlight(GameState state, GameSimulation simulation, PhysicalComponent beam, ForceComponent left, ForceComponent right) {
+        for (int tick = 0; tick < 240; tick++) {
+            simulation.advance(1d / 240, 10);
+            assertEquals(0, surfaceGap(state, beam, left), 1e-8);
+            assertEquals(0, surfaceGap(state, beam, right), 1e-8);
+            checkConnectionGaps(state);
+        }
+    }
+
+    private static double surfaceGap(GameState state, PhysicalComponent beam, ForceComponent thruster) {
+        var transform = ReferenceFrameTransform.resolveSpatial(thruster, beam, state.identities);
+        double top = Double.NEGATIVE_INFINITY;
+        for (var vertex : ((OrientedBox) thruster.getGeometry()).vertices()) {
+            Vec2 point = new Vec2(0, 0);
+            transform.transformPosition(new Vec2(vertex.x(), vertex.y()), point);
+            top = Math.max(top, point.y);
+        }
+        return -((OrientedBox) beam.getGeometry()).halfHeight() - top;
     }
 
     private static void checkConnections(GameState state) {

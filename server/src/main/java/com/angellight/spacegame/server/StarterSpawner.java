@@ -5,7 +5,6 @@ import com.angellight.spacegame.ID;
 import com.angellight.spacegame.construction.Component;
 import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.construction.PhysicalComponent;
-import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryMassProperties;
 import com.angellight.spacegame.geometry.OrientedBox;
 import com.angellight.spacegame.math.Angle2D;
@@ -17,8 +16,8 @@ import com.angellight.spacegame.world.CelestialBody;
 
 /** Creates independently registered components and point connections for a joining player. */
 final class StarterSpawner {
-    private static final Geometry BEAM = new OrientedBox(4, 0.5);
-    private static final Geometry THRUSTER = new OrientedBox(0.5, 0.625);
+    private static final OrientedBox BEAM = new OrientedBox(4, 0.5);
+    private static final OrientedBox THRUSTER = new OrientedBox(0.5, 0.625);
     private static final double BEAM_MASS = 800;
     private static final double THRUSTER_MASS = 100;
     private static final double MAXIMUM_THRUST = 4000;
@@ -69,7 +68,7 @@ final class StarterSpawner {
 
     private static ForceComponent createThruster(GameState state, ID parent, GeometryMassProperties mass, double offset) {
         ForceComponent component = state.construction.createForceComponent(parent, THRUSTER, THRUSTER_MASS, new Vec2(0, 0), mass.momentOfInertia(), new Vec2(0, 0), new Vec2(0, 1), MAXIMUM_THRUST);
-        component.setPosition(new Vec2(offset, -1.25));
+        component.setPosition(new Vec2(offset, -BEAM.halfHeight() - THRUSTER.halfHeight()));
         return component;
     }
 
@@ -87,8 +86,8 @@ final class StarterSpawner {
         state.construction.registerForCollision(thruster);
         // Both attachment pairs use identical local spacing to preserve rigid geometry.
         for (double x : new double[] { -0.25, 0.25 }) {
-            Vec2 beamPoint = new Vec2(offset + x, -0.5);
-            Vec2 thrusterPoint = new Vec2(x, 0.75);
+            Vec2 beamPoint = new Vec2(offset + x, -BEAM.halfHeight());
+            Vec2 thrusterPoint = new Vec2(x, THRUSTER.halfHeight());
             state.construction.createConnection(beam.getID(), thruster.getID(), beamPoint, thrusterPoint, Double.MAX_VALUE);
         }
     }

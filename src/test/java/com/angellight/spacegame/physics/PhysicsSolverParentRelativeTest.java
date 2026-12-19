@@ -11,7 +11,7 @@ import com.angellight.spacegame.math.Vec2;
 
 class PhysicsSolverParentRelativeTest {
     @Test
-    void anUnloadedStationaryChildKeepsItsLocalStateWhenItsParentAcceleratesAndRotates() {
+    void anUnloadedChildKeepsItsInertialMotionWhenItsParentAcceleratesAndRotates() {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody parent = new TestPhysicalBody(world.ids, 4);
         parent.setPosition(new Vec2(100, -50));
@@ -24,22 +24,17 @@ class PhysicsSolverParentRelativeTest {
         child.setPosition(new Vec2(5, 3));
         child.setOrientation(new Angle2D(1.3));
         world.spawn(child, parent.getID());
-        Vec2 initialPosition = child.getPosition();
-        Angle2D initialOrientation = child.getOrientation();
+        ReferenceFrameTransform.State initial = ReferenceFrameTransform.capture(child, world.identities);
         parent.applyForce(new Vec2(8, 4));
         parent.applyTorque(-1);
 
-        new PhysicsSolver(world.bodies).update(0.75);
-
-        assertEquals(initialPosition.x, child.getPosition().x, 0);
-        assertEquals(initialPosition.y, child.getPosition().y, 0);
-        assertEquals(initialOrientation.getTheta(), child.getOrientation().getTheta(), 1e-12);
-        assertEquals(0, child.getVelocity().x, 0);
-        assertEquals(0, child.getVelocity().y, 0);
-        assertEquals(0, child.getAngularVelocity(), 0);
-        assertEquals(0, child.getAcceleration().x, 0);
-        assertEquals(0, child.getAcceleration().y, 0);
-        assertEquals(0, child.getAngularAcceleration(), 0);
+        new PhysicsSolver(world.bodies, world.identities).update(0.001);
+        ReferenceFrameTransform.State result = ReferenceFrameTransform.capture(child, world.identities);
+        assertEquals(initial.velocity().x, result.velocity().x, 1e-5);
+        assertEquals(initial.velocity().y, result.velocity().y, 1e-5);
+        assertEquals(initial.angularVelocity(), result.angularVelocity(), 1e-12);
+        assertEquals(initial.origin().x + initial.velocity().x * 0.001, result.origin().x, 1e-8);
+        assertEquals(initial.origin().y + initial.velocity().y * 0.001, result.origin().y, 1e-8);
         assertNotEquals(100, parent.getPosition().x);
         assertNotEquals(0.7, parent.getOrientation().getTheta());
     }
@@ -60,7 +55,7 @@ class PhysicsSolverParentRelativeTest {
         world.spawn(child, localReference.getID());
         child.applyForce(new Vec2(4, 2));
 
-        new PhysicsSolver(world.bodies).update(0.5);
+        new PhysicsSolver(world.bodies, world.identities).update(0.5);
 
         assertEquals(3.75, child.getPosition().x, 1e-12);
         assertEquals(3.125, child.getPosition().y, 1e-12);
@@ -80,7 +75,7 @@ class PhysicsSolverParentRelativeTest {
         child.setVelocity(new Vec2(0.5, -0.25));
         world.spawn(child, distantParent.getID());
 
-        new PhysicsSolver(world.bodies).update(1);
+        new PhysicsSolver(world.bodies, world.identities).update(1);
 
         assertEquals(2.5, child.getPosition().x, 0);
         assertEquals(-3.25, child.getPosition().y, 0);

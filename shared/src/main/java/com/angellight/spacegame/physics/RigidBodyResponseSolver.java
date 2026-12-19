@@ -35,7 +35,6 @@ public final class RigidBodyResponseSolver {
     private final IdentityRegistry identities;
     private final CollisionDetector detector;
     private final SpatialTransform spatial = new SpatialTransform();
-    private final KinematicTransform kinematic = new KinematicTransform();
     private int maximumDisplacementIterations = DEFAULT_MAXIMUM_DISPLACEMENT_ITERATIONS;
 
     public RigidBodyResponseSolver(ConstructionRegistry construction, Registry<PhysicalBody> physicalBodies, Registry<Collidable> collidables, IdentityRegistry identities) {
@@ -51,23 +50,27 @@ public final class RigidBodyResponseSolver {
      * The impulse accumulator is expressed in parent-relative axes and angular impulse is about the center of mass.
      */
     public void resolveRequestedImpulses() {
-        List<ImpulseApplication> applications = new ArrayList<>();
+        List<BodyChanges.Change> changes = new ArrayList<>();
+        ImmutableReferenceFrame root = null;
         for (PhysicalBody body : physicalBodies) {
             Vec2 impulse = body.getAccumulatedImpulse();
-            double angularImpulse = body.getAccumulatedAngularImpulse();
-            applications.add(new ImpulseApplication(body, impulse, angularImpulse));
+            double angular = body.getAccumulatedAngularImpulse() / body.getMomentOfInertia();
+            if (impulse.x != 0 || impulse.y != 0 || angular != 0) {
+                ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
+                root = parent;
+                while (root.getParentID() != null) root = ReferenceFrameTransform.parentOf(root, identities);
+                Vec2 delta = FrameDynamics.rootOrientation(parent, identities).rotate(new Vec2(impulse.x / body.getMass(), impulse.y / body.getMass()));
+                changes.add(new BodyChanges.Change(body, delta, angular));
+            }
         }
-        for (ImpulseApplication application : applications) {
-            applyImpulse(application.body, application.impulse, application.angularImpulse);
-        }
-        for (PhysicalBody body : physicalBodies) {
-            body.clearImpulses();
-        }
+        if (!changes.isEmpty()) BodyChanges.apply(physicalBodies, identities, root, changes, false);
+        for (PhysicalBody body : physicalBodies) body.clearImpulses();
         List<ConstraintIsland> islands = createIslands(List.of(), Map.of());
         for (ConstraintIsland island : islands) {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.IMPULSE);
             resolveImpulseRows(island, rows);
         }
+        requireConnectionVelocities();
     }
 
     /** Detects current contacts and jointly resolves their normal impulses and active point-connection impulses. */
@@ -79,6 +82,7 @@ public final class RigidBodyResponseSolver {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.IMPULSE);
             resolveImpulseRows(island, rows);
         }
+        requireConnectionVelocities();
     }
 
     /** Removes any newly approaching normal or connection velocity introduced by pose corrections, without restitution. */
@@ -90,6 +94,7 @@ public final class RigidBodyResponseSolver {
             List<ConstraintRow> rows = captureRows(island, ResponseKind.POST_DISPLACEMENT_VELOCITY);
             resolveImpulseRows(island, rows);
         }
+        requireConnectionVelocities();
     }
 
     /**
@@ -134,9 +139,11 @@ public final class RigidBodyResponseSolver {
                 if (bestPose == null) {
                     restorePose(initialPose);
                     applyRequestedDisplacementsDirectly(requested);
+                    requireConnectionGeometry();
                     return;
                 }
                 restorePose(bestPose);
+                requireConnectionGeometry();
                 return;
             }
             if (!applied) {
@@ -173,6 +180,34 @@ public final class RigidBodyResponseSolver {
         }
         if (bestPose != null) {
             restorePose(bestPose);
+        }
+        requireConnectionGeometry();
+    }
+
+    private void requireConnectionGeometry() {
+        for (Connection connection : construction.getConnections()) {
+            Component first = construction.getComponent(connection.getFirstComponentID());
+            Component second = construction.getComponent(connection.getSecondComponentID());
+            if (first instanceof PhysicalBody a && second instanceof PhysicalBody b && physicalBodies.contains(a) && physicalBodies.contains(b)) {
+                Vec2 gap = ConstraintGeometry.difference(a, connection.getFirstAttachmentPoint(), b, connection.getSecondAttachmentPoint(), a, identities, false);
+                if (Math.hypot(gap.x, gap.y) > DISPLACEMENT_TOLERANCE) {
+                    throw new IllegalStateException("Point connection " + connection.getID() + " did not converge; gap is " + Math.hypot(gap.x, gap.y) + " meters");
+                }
+            }
+        }
+    }
+
+    private void requireConnectionVelocities() {
+        for (Connection connection : construction.getConnections()) {
+            Component first = construction.getComponent(connection.getFirstComponentID());
+            Component second = construction.getComponent(connection.getSecondComponentID());
+            if (first instanceof PhysicalBody a && second instanceof PhysicalBody b && physicalBodies.contains(a) && physicalBodies.contains(b)) {
+                Vec2 difference = ConstraintGeometry.difference(a, connection.getFirstAttachmentPoint(), b, connection.getSecondAttachmentPoint(), a, identities, true);
+                double error = Math.hypot(difference.x, difference.y);
+                if (error > VELOCITY_TOLERANCE * 10) {
+                    throw new IllegalStateException("Point connection " + connection.getID() + " velocity correction did not converge; residual is " + error + " m/s");
+                }
+            }
         }
     }
 
@@ -307,6 +342,7 @@ public final class RigidBodyResponseSolver {
         for (ActiveConnection connection : island.connections) {
             EndpointState first = captureEndpoint(connection.firstBody, connection.firstAttachmentPoint, island.commonFrame, kind);
             EndpointState second = captureEndpoint(connection.secondBody, connection.secondAttachmentPoint, island.commonFrame, kind);
+            first = measured(first, second, connection.firstAttachmentPoint, connection.secondAttachmentPoint, island.commonFrame, kind);
             rows.add(connectionRow(first, second, new Vec2(1, 0), kind));
             rows.add(connectionRow(first, second, new Vec2(0, 1), kind));
         }
@@ -316,6 +352,7 @@ public final class RigidBodyResponseSolver {
                 Vec2 secondPoint = contact.secondPoint();
                 EndpointState first = captureEndpoint(pair.first(), firstPoint, island.commonFrame, kind);
                 EndpointState second = captureEndpoint(pair.second(), secondPoint, island.commonFrame, kind);
+                first = measured(first, second, firstPoint, secondPoint, island.commonFrame, kind);
                 Vec2 normal = new Vec2(contact.normal());
                 ReferenceFrameTransform.resolveSpatial(pair.first(), island.commonFrame, identities, spatial);
                 spatial.transformDirection(normal, normal);
@@ -351,17 +388,14 @@ public final class RigidBodyResponseSolver {
     private EndpointState captureEndpoint(PhysicalBody body, Vec2 localPoint, ImmutableReferenceFrame commonFrame, ResponseKind kind) {
         Vec2 center = body.getCenterOfMass();
         Vec2 lever = new Vec2(localPoint.x - center.x, localPoint.y - center.y);
-        Vec2 measurement = new Vec2(0, 0);
-        if (kind != ResponseKind.DISPLACEMENT) {
-            ReferenceFrameTransform.resolveKinematic(body, commonFrame, identities, kinematic);
-            kinematic.transformDirection(lever, lever);
-            kinematic.transformVelocity(localPoint, measurement, measurement);
-        } else {
-            ReferenceFrameTransform.resolveSpatial(body, commonFrame, identities, spatial);
-            spatial.transformDirection(lever, lever);
-            spatial.transformPosition(localPoint, measurement);
-        }
-        return new EndpointState(body, measurement, lever);
+        ReferenceFrameTransform.resolveSpatial(body, commonFrame, identities, spatial);
+        spatial.transformDirection(lever, lever);
+        return new EndpointState(body, new Vec2(0, 0), lever);
+    }
+
+    private EndpointState measured(EndpointState first, EndpointState second, Vec2 firstPoint, Vec2 secondPoint, ImmutableReferenceFrame axes, ResponseKind kind) {
+        Vec2 difference = ConstraintGeometry.difference(first.body, firstPoint, second.body, secondPoint, axes, identities, kind != ResponseKind.DISPLACEMENT);
+        return new EndpointState(first.body, difference, first.lever);
     }
 
     private static double[][] buildMobilityMatrix(List<ConstraintRow> rows) {
@@ -519,55 +553,21 @@ public final class RigidBodyResponseSolver {
     }
 
     private void applyVelocityCorrections(ConstraintIsland island, Map<ID, BodyCorrection> corrections) {
-        for (BodyCorrection correction : corrections.values()) {
-            if (correction.centerX == 0 && correction.centerY == 0 && correction.angular == 0) {
-                continue;
-            }
-            PhysicalBody body = correction.body;
-            Vec2 deltaParent = transformDirectionToParent(island.commonFrame, body, new Vec2(correction.centerX, correction.centerY));
-            Vec2 centerVelocity = body.getCenterOfMassVelocity();
-            centerVelocity.x += deltaParent.x;
-            centerVelocity.y += deltaParent.y;
-            double angularVelocity = body.getAngularVelocity() + correction.angular;
-            Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
-            body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
-            body.setAngularVelocity(angularVelocity);
-        }
+        applyChanges(island.commonFrame, corrections, false);
     }
 
     private void applyPoseCorrections(ConstraintIsland island, Map<ID, BodyCorrection> corrections) {
+        applyChanges(island.commonFrame, corrections, true);
+    }
+
+    private void applyChanges(ImmutableReferenceFrame axes, Map<ID, BodyCorrection> corrections, boolean pose) {
+        List<BodyChanges.Change> changes = new ArrayList<>();
         for (BodyCorrection correction : corrections.values()) {
-            if (correction.centerX == 0 && correction.centerY == 0 && correction.angular == 0) {
-                continue;
+            if (correction.centerX != 0 || correction.centerY != 0 || correction.angular != 0) {
+                changes.add(new BodyChanges.Change(correction.body, new Vec2(correction.centerX, correction.centerY), correction.angular));
             }
-            Vec2 centerDeltaParent = transformDirectionToParent(island.commonFrame, correction.body, new Vec2(correction.centerX, correction.centerY));
-            applyPoseCorrection(correction.body, centerDeltaParent, correction.angular);
         }
-    }
-
-    private Vec2 transformDirectionToParent(ImmutableReferenceFrame commonFrame, PhysicalBody body, Vec2 direction) {
-        ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-        ReferenceFrameTransform.resolveSpatial(commonFrame, parent, identities, spatial);
-        spatial.transformDirection(direction, direction);
-        return direction;
-    }
-
-    private void applyPoseCorrection(PhysicalBody body, Vec2 centerDeltaParent, double angularDelta) {
-        Vec2 centerVelocity = body.getCenterOfMassVelocity();
-        Vec2 centerAcceleration = body.getCenterOfMassAcceleration();
-        double angularVelocity = body.getAngularVelocity();
-        double angularAcceleration = body.getAngularAcceleration();
-        Vec2 centerPosition = body.getCenterOfMassPosition();
-        centerPosition.x += centerDeltaParent.x;
-        centerPosition.y += centerDeltaParent.y;
-        Angle2D orientation = body.getOrientation();
-        orientation.addAngle(angularDelta);
-        Vec2 centerOffset = orientation.rotate(body.getCenterOfMass());
-        body.setPosition(new Vec2(centerPosition.x - centerOffset.x, centerPosition.y - centerOffset.y));
-        body.setOrientation(orientation);
-        body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
-        double angularVelocitySquared = angularVelocity * angularVelocity;
-        body.setAcceleration(new Vec2(centerAcceleration.x + angularAcceleration * centerOffset.y + angularVelocitySquared * centerOffset.x, centerAcceleration.y - angularAcceleration * centerOffset.x + angularVelocitySquared * centerOffset.y));
+        if (!changes.isEmpty()) BodyChanges.apply(physicalBodies, identities, axes, changes, pose);
     }
 
     private Map<ID, BodyCorrection> captureBaseCorrections(ConstraintIsland island, Map<ID, RequestedDisplacement> requested) {
@@ -626,18 +626,24 @@ public final class RigidBodyResponseSolver {
     }
 
     private void applyRequestedDisplacementsDirectly(Map<ID, RequestedDisplacement> requested) {
+        List<BodyChanges.Change> changes = new ArrayList<>();
+        ImmutableReferenceFrame root = null;
         for (RequestedDisplacement displacement : requested.values()) {
-            applyPoseCorrection(displacement.body, displacement.translation, displacement.angular);
+            ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(displacement.body, identities);
+            root = parent;
+            while (root.getParentID() != null) root = ReferenceFrameTransform.parentOf(root, identities);
+            Vec2 delta = FrameDynamics.rootOrientation(parent, identities).rotate(displacement.translation);
+            changes.add(new BodyChanges.Change(displacement.body, delta, displacement.angular));
         }
+        if (!changes.isEmpty()) BodyChanges.apply(physicalBodies, identities, root, changes, true);
     }
 
     private double maximumConstraintError(List<ConstraintIsland> islands) {
         double maximum = 0;
         for (ConstraintIsland island : islands) {
             for (ActiveConnection connection : island.connections) {
-                Vec2 first = transformPosition(connection.firstBody, island.commonFrame, connection.firstAttachmentPoint);
-                Vec2 second = transformPosition(connection.secondBody, island.commonFrame, connection.secondAttachmentPoint);
-                maximum = Math.max(maximum, Math.hypot(first.x - second.x, first.y - second.y));
+                Vec2 gap = ConstraintGeometry.difference(connection.firstBody, connection.firstAttachmentPoint, connection.secondBody, connection.secondAttachmentPoint, island.commonFrame, identities, false);
+                maximum = Math.max(maximum, Math.hypot(gap.x, gap.y));
             }
             for (CollisionPair pair : island.collisions) {
                 for (Contact contact : pair.contacts()) {
@@ -646,13 +652,6 @@ public final class RigidBodyResponseSolver {
             }
         }
         return maximum;
-    }
-
-    private Vec2 transformPosition(PhysicalBody body, ImmutableReferenceFrame commonFrame, Vec2 localPoint) {
-        ReferenceFrameTransform.resolveSpatial(body, commonFrame, identities, spatial);
-        Vec2 position = new Vec2(0, 0);
-        spatial.transformPosition(localPoint, position);
-        return position;
     }
 
     private List<PoseState> capturePose() {
@@ -683,16 +682,6 @@ public final class RigidBodyResponseSolver {
                 throw new IllegalStateException("Collision response requires collidable " + pair.second().getID() + " to be registered for physics integration");
             }
         }
-    }
-
-    private static void applyImpulse(PhysicalBody body, Vec2 impulse, double angularImpulse) {
-        Vec2 centerVelocity = body.getCenterOfMassVelocity();
-        centerVelocity.x += impulse.x / body.getMass();
-        centerVelocity.y += impulse.y / body.getMass();
-        double angularVelocity = body.getAngularVelocity() + angularImpulse / body.getMomentOfInertia();
-        Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
-        body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
-        body.setAngularVelocity(angularVelocity);
     }
 
     private static final class ConstraintIsland {
@@ -735,8 +724,6 @@ public final class RigidBodyResponseSolver {
     private record ConstraintRow(EndpointState first, EndpointState second, Vec2 firstAxis, Vec2 secondAxis, boolean unilateral, boolean allowRotation, double rightHandSide, ConstraintSource source) { }
 
     private record RequestedDisplacement(PhysicalBody body, Vec2 translation, double angular) { }
-
-    private record ImpulseApplication(PhysicalBody body, Vec2 impulse, double angularImpulse) { }
 
     private record PoseState(PhysicalBody body, Vec2 position, Angle2D orientation, Vec2 velocity, Vec2 acceleration, double angularVelocity, double angularAcceleration) { }
 

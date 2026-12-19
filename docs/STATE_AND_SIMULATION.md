@@ -14,17 +14,17 @@ and collision detection. A connection describes two local attachment points.
 The starter beam and two force components are connected by two points per
 thruster. There is no aggregate spacecraft entity.
 
-A shared translating reference frame follows the planet's center while keeping
-its axes aligned with the universe. This keeps attachment coordinates precise
-at orbital distances. The simulation subtracts the anchor's force-derived
-acceleration from components in that frame. The frame is created when the
-first construction is spawned around the planet.
+The structural component is parented to the planet, and the thrusters are
+parented to the structural component. Their attachment coordinates stay local
+to the construction. Coordinate ancestry and physical connections are
+independent. See [physical hierarchy](PHYSICAL_HIERARCHY.md) for the solver
+and integration conventions.
 
 ## Simulation
 
 `GameSimulation.advance` divides the requested duration into physics intervals.
-Each interval prepares component forces, adds gravity and translating-frame
-acceleration corrections, and prepares connection reactions. Physics integrates
+Each interval prepares component forces, adds gravity, and prepares connection
+reactions. Physics accounts explicitly for parent motion and integrates
 forces and motion, and the rigid response solver resolves contacts and
 connection corrections. The optional observer samples the final interval's
 prepared forces. The simulation clock advances after each completed interval.
@@ -41,8 +41,8 @@ beam. Input and camera state remain local to the client.
 
 ## Persistence
 
-Celestial-only states can be saved and loaded. Construction components,
-connections and their reference frames are not yet serialized, so saving a
+Celestial-only states can be saved and loaded. Construction components and
+connections are not yet serialized, so saving a
 world containing them is rejected. Loading a celestial-only world replaces
 the authoritative state and creates fresh assignments for connected clients.
 

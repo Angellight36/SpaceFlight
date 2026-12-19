@@ -17,22 +17,19 @@ import com.angellight.spacegame.math.Vec2;
  * Computes rigid point-connection reactions and corrects finite-step constraint drift.
  * Active links are solved together per connected component with a dense minimum-norm pseudoinverse. This supports
  * redundant loops without selecting reactions by registration order, at cubic cost in the number of constraint axes.
- * Relative eigenmodes below 1e-12 of the largest mode are treated as redundant.
- * Links may use different nonphysical reference-frame branches that share an ancestor. A connected physical body may
- * not parent another endpoint; load transfer through physical parent hierarchies is deferred.
+ * Eigenmodes below the dimension-scaled roundoff threshold are treated as redundant.
+ * Coordinate ancestry is independent of connectivity, including when endpoints are physical ancestors.
  */
 public final class ConnectionSolver {
     private static final double POSITION_TOLERANCE = Connection.ACTIVATION_TOLERANCE_METERS;
     private static final double VELOCITY_TOLERANCE = 1e-9;
     private static final double ACCELERATION_TOLERANCE = 1e-9;
-    private static final double RELATIVE_RANK_TOLERANCE = 1e-12;
     private static final int MAXIMUM_POSITION_ITERATIONS = 32;
 
     private final ConstructionRegistry construction;
     private final Registry<PhysicalBody> physicalBodies;
     private final IdentityRegistry identities;
     private final SpatialTransform spatial = new SpatialTransform();
-    private final KinematicTransform kinematic = new KinematicTransform();
 
     public ConnectionSolver(ConstructionRegistry construction, Registry<PhysicalBody> physicalBodies, IdentityRegistry identities) {
         this.construction = Objects.requireNonNull(construction, "construction");
@@ -66,7 +63,7 @@ public final class ConnectionSolver {
      */
     public void correctConstraints() {
         for (Island island : activeIslands()) {
-            List<MotionState> originalStates = captureMotion(island.bodies);
+            List<MotionState> originalStates = captureMotion();
             try {
                 correctPositions(island);
                 correctVelocities(island);
@@ -79,7 +76,7 @@ public final class ConnectionSolver {
 
     void correctPositionConstraints() {
         for (Island island : activeIslands()) {
-            List<MotionState> originalStates = captureMotion(island.bodies);
+            List<MotionState> originalStates = captureMotion();
             try {
                 correctPositions(island);
             } catch (RuntimeException exception) {
@@ -91,7 +88,7 @@ public final class ConnectionSolver {
 
     void correctVelocityConstraints() {
         for (Island island : activeIslands()) {
-            List<MotionState> originalStates = captureMotion(island.bodies);
+            List<MotionState> originalStates = captureMotion();
             try {
                 correctVelocities(island);
             } catch (RuntimeException exception) {
@@ -182,7 +179,6 @@ public final class ConnectionSolver {
                 addBody(islandBodies, connection.secondBody);
             }
             ImmutableReferenceFrame commonFrame = findCommonAncestor(islandBodies);
-            validateReferenceFrameSupport(islandBodies, commonFrame);
             islands.add(new Island(connected, islandBodies, commonFrame));
         }
         return islands;
@@ -200,26 +196,16 @@ public final class ConnectionSolver {
         return common;
     }
 
-    private void validateReferenceFrameSupport(List<PhysicalBody> islandBodies, ImmutableReferenceFrame commonFrame) {
-        for (PhysicalBody body : islandBodies) {
-            if (body.getID().equals(commonFrame.getID())) {
-                throw new IllegalStateException("A connected component cannot be an ancestor frame of another connected component");
-            }
-            ImmutableReferenceFrame frame = ReferenceFrameTransform.parentOf(body, identities);
-            while (frame != commonFrame) {
-                if (frame instanceof PhysicalBody) {
-                    throw new IllegalStateException("Connections across physical-body parent hierarchies are not supported yet");
-                }
-                frame = ReferenceFrameTransform.parentOf(frame, identities);
-            }
-        }
-    }
-
     private List<ConstraintState> captureStates(Island island, ConstraintTarget target) {
         List<ConstraintState> states = new ArrayList<>();
         for (ActiveConnection connection : island.connections) {
             EndpointState first = captureEndpoint(connection.firstBody, connection.firstAttachmentPoint, island.commonFrame, target);
             EndpointState second = captureEndpoint(connection.secondBody, connection.secondAttachmentPoint, island.commonFrame, target);
+            if (target != ConstraintTarget.ACCELERATION) {
+                first = new EndpointState(first.body, first.localPoint, ConstraintGeometry.difference(connection.firstBody, connection.firstAttachmentPoint,
+                        connection.secondBody, connection.secondAttachmentPoint, island.commonFrame, identities, target == ConstraintTarget.VELOCITY), first.lever, first.bodyToCommon);
+                second = new EndpointState(second.body, second.localPoint, new Vec2(0, 0), second.lever, second.bodyToCommon);
+            }
             states.add(new ConstraintState(first, second));
         }
         return states;
@@ -228,49 +214,12 @@ public final class ConnectionSolver {
     private EndpointState captureEndpoint(PhysicalBody body, Vec2 localPoint, ImmutableReferenceFrame commonFrame, ConstraintTarget target) {
         Vec2 center = body.getCenterOfMass();
         Vec2 lever = new Vec2(localPoint.x - center.x, localPoint.y - center.y);
-        Vec2 measurement = new Vec2(0, 0);
-        Angle2D bodyToCommon = null;
-        if (target == ConstraintTarget.POSITION) {
-            ReferenceFrameTransform.resolveSpatial(body, commonFrame, identities, spatial);
-            spatial.transformPosition(localPoint, measurement);
-            spatial.transformDirection(lever, lever);
-        } else {
-            ReferenceFrameTransform.resolveKinematic(body, commonFrame, identities, kinematic);
-            kinematic.transformDirection(lever, lever);
-            if (target == ConstraintTarget.VELOCITY) {
-                kinematic.transformVelocity(localPoint, measurement, measurement);
-            } else {
-                bodyToCommon = new Angle2D();
-                kinematic.getRotation(bodyToCommon);
-                kinematic.transformAcceleration(localPoint, measurement, measurement, measurement);
-                Vec2 delta = forceAccelerationDelta(body, localPoint, bodyToCommon);
-                measurement.x += delta.x;
-                measurement.y += delta.y;
-            }
-        }
+        ReferenceFrameTransform.resolveSpatial(body, commonFrame, identities, spatial);
+        spatial.transformDirection(lever, lever);
+        Angle2D bodyToCommon = new Angle2D();
+        spatial.getRotation(bodyToCommon);
+        Vec2 measurement = target == ConstraintTarget.ACCELERATION ? ConstraintGeometry.acceleration(body, localPoint, commonFrame, identities) : new Vec2(0, 0);
         return new EndpointState(body, localPoint, measurement, lever, bodyToCommon);
-    }
-
-    private static Vec2 forceAccelerationDelta(PhysicalBody body, Vec2 localPoint, Angle2D bodyToCommon) {
-        Vec2 centerOfMass = body.getCenterOfMass();
-        Angle2D orientation = body.getOrientation();
-        Vec2 centerOffset = orientation.rotate(centerOfMass);
-        Vec2 force = body.getAccumulatedForce();
-        double alpha = body.getAccumulatedTorque() / body.getMomentOfInertia();
-        double omega = body.getAngularVelocity();
-        double omegaSquared = omega * omega;
-        Vec2 desiredOriginAcceleration = new Vec2(force.x / body.getMass() + alpha * centerOffset.y + omegaSquared * centerOffset.x,
-                force.y / body.getMass() - alpha * centerOffset.x + omegaSquared * centerOffset.y);
-        Vec2 currentOriginAcceleration = body.getAcceleration();
-        Vec2 deltaOriginAcceleration = new Vec2(desiredOriginAcceleration.x - currentOriginAcceleration.x,
-                desiredOriginAcceleration.y - currentOriginAcceleration.y);
-        double deltaAngularAcceleration = alpha - body.getAngularAcceleration();
-        Vec2 pointFromOrigin = orientation.rotate(localPoint);
-        Vec2 pointAcceleration = new Vec2(deltaOriginAcceleration.x - deltaAngularAcceleration * pointFromOrigin.y,
-                deltaOriginAcceleration.y + deltaAngularAcceleration * pointFromOrigin.x);
-        orientation.setHeading(orientation.getCos(), -orientation.getSin());
-        orientation.addHeading(bodyToCommon);
-        return orientation.rotate(pointAcceleration);
     }
 
     private static double[] createRightHandSide(List<ConstraintState> states) {
@@ -338,58 +287,21 @@ public final class ConnectionSolver {
     }
 
     private void applyPoseCorrections(Island island, List<ConstraintState> states, double[] corrections) {
-        List<BodyCorrection> bodyCorrections = createBodyCorrections(island, states, corrections);
-        for (BodyCorrection correction : bodyCorrections) {
-            if (correction.centerX == 0 && correction.centerY == 0 && correction.angular == 0) {
-                continue;
-            }
-            PhysicalBody body = correction.body;
-            Vec2 centerVelocity = body.getCenterOfMassVelocity();
-            Vec2 centerAcceleration = body.getCenterOfMassAcceleration();
-            double angularVelocity = body.getAngularVelocity();
-            double angularAcceleration = body.getAngularAcceleration();
-            Vec2 centerDeltaParent = centerDeltaInParent(island, correction);
-            Vec2 centerPosition = body.getCenterOfMassPosition();
-            centerPosition.x += centerDeltaParent.x;
-            centerPosition.y += centerDeltaParent.y;
-            Angle2D orientation = body.getOrientation();
-            orientation.addAngle(correction.angular);
-            Vec2 centerOffset = orientation.rotate(body.getCenterOfMass());
-            body.setPosition(new Vec2(centerPosition.x - centerOffset.x, centerPosition.y - centerOffset.y));
-            body.setOrientation(orientation);
-            double angularVelocitySquared = angularVelocity * angularVelocity;
-            body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
-            body.setAngularVelocity(angularVelocity);
-            body.setAcceleration(new Vec2(centerAcceleration.x + angularAcceleration * centerOffset.y + angularVelocitySquared * centerOffset.x,
-                    centerAcceleration.y - angularAcceleration * centerOffset.x + angularVelocitySquared * centerOffset.y));
-            body.setAngularAcceleration(angularAcceleration);
-        }
+        applyChanges(island, createBodyCorrections(island, states, corrections), true);
     }
 
     private void applyVelocityCorrections(Island island, List<ConstraintState> states, double[] impulses) {
-        List<BodyCorrection> bodyCorrections = createBodyCorrections(island, states, impulses);
-        for (BodyCorrection correction : bodyCorrections) {
-            if (correction.centerX == 0 && correction.centerY == 0 && correction.angular == 0) {
-                continue;
-            }
-            PhysicalBody body = correction.body;
-            Vec2 centerDeltaParent = centerDeltaInParent(island, correction);
-            Vec2 centerVelocity = body.getCenterOfMassVelocity();
-            centerVelocity.x += centerDeltaParent.x;
-            centerVelocity.y += centerDeltaParent.y;
-            double angularVelocity = body.getAngularVelocity() + correction.angular;
-            Vec2 centerOffset = body.getOrientation().rotate(body.getCenterOfMass());
-            body.setVelocity(new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x));
-            body.setAngularVelocity(angularVelocity);
-        }
+        applyChanges(island, createBodyCorrections(island, states, impulses), false);
     }
 
-    private Vec2 centerDeltaInParent(Island island, BodyCorrection correction) {
-        ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(correction.body, identities);
-        ReferenceFrameTransform.resolveSpatial(island.commonFrame, parent, identities, spatial);
-        Vec2 delta = new Vec2(correction.centerX, correction.centerY);
-        spatial.transformDirection(delta, delta);
-        return delta;
+    private void applyChanges(Island island, List<BodyCorrection> corrections, boolean pose) {
+        List<BodyChanges.Change> changes = new ArrayList<>();
+        for (BodyCorrection correction : corrections) {
+            if (correction.centerX != 0 || correction.centerY != 0 || correction.angular != 0) {
+                changes.add(new BodyChanges.Change(correction.body, new Vec2(correction.centerX, correction.centerY), correction.angular));
+            }
+        }
+        if (!changes.isEmpty()) BodyChanges.apply(physicalBodies, identities, island.commonFrame, changes, pose);
     }
 
     private static List<BodyCorrection> createBodyCorrections(Island island, List<ConstraintState> states, double[] values) {
@@ -492,7 +404,9 @@ public final class ConnectionSolver {
         for (int index = 0; index < dimension; index++) {
             largestEigenvalue = Math.max(largestEigenvalue, Math.abs(diagonalized[index][index]));
         }
-        double eigenvalueTolerance = largestEigenvalue * RELATIVE_RANK_TOLERANCE;
+        // Jacobi diagonalization resolves entries to about 1e-14 of the matrix scale.
+        double relativeRoundoff = Math.max(1e-14, 32 * dimension * Math.ulp(1.0));
+        double eigenvalueTolerance = largestEigenvalue * relativeRoundoff;
         double[] solution = new double[dimension];
         for (int eigenIndex = 0; eigenIndex < dimension; eigenIndex++) {
             double eigenvalue = diagonalized[eigenIndex][eigenIndex];
@@ -525,7 +439,7 @@ public final class ConnectionSolver {
                 rightHandSideSquared += rightHandSide[row] * rightHandSide[row];
             }
             double residualMagnitude = Math.sqrt(residualSquared);
-            double allowedResidual = Math.max(absoluteTolerance, Math.sqrt(rightHandSideSquared) * 1e-10);
+            double allowedResidual = Math.max(absoluteTolerance, Math.sqrt(rightHandSideSquared) * relativeRoundoff);
             if (residualMagnitude > allowedResidual) {
                 throw new IllegalStateException("Connection constraint right-hand side is incompatible with its mobility matrix; residual is " + residualMagnitude);
             }
@@ -533,9 +447,9 @@ public final class ConnectionSolver {
         return solution;
     }
 
-    private List<MotionState> captureMotion(List<PhysicalBody> islandBodies) {
+    private List<MotionState> captureMotion() {
         List<MotionState> states = new ArrayList<>();
-        for (PhysicalBody body : islandBodies) {
+        for (PhysicalBody body : physicalBodies) {
             states.add(new MotionState(body, body.getPosition(), body.getOrientation(), body.getVelocity(), body.getAcceleration(), body.getAngularVelocity(), body.getAngularAcceleration()));
         }
         return states;

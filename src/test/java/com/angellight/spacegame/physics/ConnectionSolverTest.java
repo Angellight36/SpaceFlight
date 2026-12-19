@@ -33,7 +33,7 @@ class ConnectionSolverTest {
 
         assertEquals(3, first.getAccumulatedForce().x, 1e-10);
         assertEquals(9, second.getAccumulatedForce().x, 1e-10);
-        new PhysicsSolver(state.physics).update(0.5);
+        new PhysicsSolver(state.physics, state.identities).update(0.5);
         connections.correctConstraints();
 
         assertEquals(0.75, first.getVelocity().x, 1e-10);
@@ -108,7 +108,7 @@ class ConnectionSolverTest {
         state.construction.createConnection(crossbar.getID(), stem.getID(), new Vec2(0, 0.2), new Vec2(0, -1.5), 200);
         stem.applyTorque(3);
         ConnectionSolver connections = new ConnectionSolver(state.construction, state.physics, state.identities);
-        PhysicsSolver physics = new PhysicsSolver(state.physics);
+        PhysicsSolver physics = new PhysicsSolver(state.physics, state.identities);
 
         connections.correctConstraints();
         connections.updateForces();
@@ -252,7 +252,7 @@ class ConnectionSolverTest {
         state.construction.createConnection(first.getID(), second.getID(), new Vec2(0, 0), new Vec2(0, 0), 100);
         first.applyForce(new Vec2(0, 8));
         ConnectionSolver connections = new ConnectionSolver(state.construction, state.physics, state.identities);
-        PhysicsSolver physics = new PhysicsSolver(state.physics);
+        PhysicsSolver physics = new PhysicsSolver(state.physics, state.identities);
 
         connections.correctConstraints();
         connections.updateForces();

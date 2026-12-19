@@ -63,7 +63,7 @@ class StageFourPhysicsTest {
         right.setThrottle(1);
         new GameSimulation(state).advance(0.2, 20);
         assertTrue(ReferenceFrameTransform.capture(beam, state.identities).velocity().y > velocity.y + 1);
-        assertEquals(0, beam.getAngularVelocity(), 1e-7);
+        assertEquals(0, ReferenceFrameTransform.capture(beam, state.identities).angularVelocity(), 1e-7);
         checkConnections(state);
         left.setThrottle(0);
         new GameSimulation(state).advance(0.2, 20);

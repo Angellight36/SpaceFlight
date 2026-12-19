@@ -1,6 +1,7 @@
 package com.angellight.spacegame.server;
 
 import com.angellight.spacegame.GameState;
+import com.angellight.spacegame.ID;
 import com.angellight.spacegame.construction.Component;
 import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.construction.PhysicalComponent;
@@ -10,8 +11,7 @@ import com.angellight.spacegame.geometry.OrientedBox;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 import com.angellight.spacegame.physics.Constants;
-import com.angellight.spacegame.physics.TranslatingReferenceFrame;
-import com.angellight.spacegame.ID;
+import com.angellight.spacegame.physics.KinematicTransform;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
 import com.angellight.spacegame.world.CelestialBody;
 
@@ -40,33 +40,36 @@ final class StarterSpawner {
         double angle = findAngle(state, center, radius);
         double cos = Math.cos(angle);
         double sin = Math.sin(angle);
-        TranslatingReferenceFrame frame = frameFor(state, planet);
-        Vec2 position = new Vec2(radius * cos, radius * sin);
+        KinematicTransform planetMotion = new KinematicTransform();
+        ReferenceFrameTransform.resolveKinematicToRoot(planet, state.identities, planetMotion);
+        Angle2D planetOrientation = new Angle2D();
+        planetMotion.getRotation(planetOrientation);
+        Vec2 radial = planetOrientation.inverseRotate(new Vec2(radius * cos, radius * sin));
+        Vec2 localCenter = planet.getCenterOfMass();
+        Vec2 position = new Vec2(localCenter.x + radial.x, localCenter.y + radial.y);
         double speed = Math.sqrt(Constants.GravitationalConstant * planet.getGravitationalMass() / radius);
-        Vec2 velocity = new Vec2(-speed * sin, speed * cos);
+        Vec2 velocity = planetOrientation.inverseRotate(new Vec2(-speed * sin, speed * cos));
+        double omega = planetMotion.getAngularVelocity();
+        velocity.x += omega * radial.y;
+        velocity.y -= omega * radial.x;
         Angle2D heading = new Angle2D(angle);
+        heading.addHeading(planetOrientation.getCos(), -planetOrientation.getSin());
 
         GeometryMassProperties beamMass = BEAM.massProperties(BEAM_MASS);
         GeometryMassProperties thrusterMass = THRUSTER.massProperties(THRUSTER_MASS);
-        PhysicalComponent beam = state.construction.createPhysicalComponent(frame.getID(), BEAM, BEAM_MASS, new Vec2(0, 0), beamMass.momentOfInertia());
+        PhysicalComponent beam = state.construction.createPhysicalComponent(planet.getID(), BEAM, BEAM_MASS, new Vec2(0, 0), beamMass.momentOfInertia());
         place(beam, position, velocity, heading, 0, 0);
-        ForceComponent left = createThruster(state, frame.getID(), thrusterMass, position, velocity, heading, -3);
-        ForceComponent right = createThruster(state, frame.getID(), thrusterMass, position, velocity, heading, 3);
+        beam.setAngularVelocity(-omega);
+        ForceComponent left = createThruster(state, beam.getID(), thrusterMass, -3);
+        ForceComponent right = createThruster(state, beam.getID(), thrusterMass, 3);
         connect(state, beam, left, -3);
         connect(state, beam, right, 3);
         return new ControlAssignment(beam.getID().getValue(), left.getID().getValue(), right.getID().getValue());
     }
 
-    private static TranslatingReferenceFrame frameFor(GameState state, CelestialBody planet) {
-        for (ID child : planet.getChildIDs()) {
-            if (state.identities.get(child) instanceof TranslatingReferenceFrame frame) return frame;
-        }
-        return new TranslatingReferenceFrame(state.identification, planet, state.identities);
-    }
-
-    private static ForceComponent createThruster(GameState state, ID parent, GeometryMassProperties mass, Vec2 position, Vec2 velocity, Angle2D heading, double offset) {
+    private static ForceComponent createThruster(GameState state, ID parent, GeometryMassProperties mass, double offset) {
         ForceComponent component = state.construction.createForceComponent(parent, THRUSTER, THRUSTER_MASS, new Vec2(0, 0), mass.momentOfInertia(), new Vec2(0, 0), new Vec2(0, 1), MAXIMUM_THRUST);
-        place(component, position, velocity, heading, offset, -1.25);
+        component.setPosition(new Vec2(offset, -1.25));
         return component;
     }
 

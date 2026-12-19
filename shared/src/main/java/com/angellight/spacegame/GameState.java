@@ -91,13 +91,6 @@ public final class GameState implements Identification, Storable<GameState> {
             if (state.construction.componentCount() != 0 || state.construction.connectionCount() != 0) {
                 throw new IllegalStateException("Saving worlds containing constructions is not supported");
             }
-            for (var body : state.universe.bodies) {
-                for (ID child : body.getChildIDs()) {
-                    if (state.identities.get(child) instanceof com.angellight.spacegame.physics.TranslatingReferenceFrame) {
-                        throw new IllegalStateException("Saving worlds containing construction reference frames is not supported");
-                    }
-                }
-            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", state.id.getValue());
             data.put("Identification", state.identification);

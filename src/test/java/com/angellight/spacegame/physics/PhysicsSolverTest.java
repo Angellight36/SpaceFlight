@@ -39,7 +39,7 @@ class PhysicsSolverTest {
         body.setVelocity(new Vec2(1, 2));
         body.setAngularVelocity(0.5);
         world.spawn(body);
-        PhysicsSolver solver = new PhysicsSolver(world.bodies);
+        PhysicsSolver solver = new PhysicsSolver(world.bodies, world.identities);
 
         ReferenceFrameTransform.State before = ReferenceFrameTransform.capture(body, world.identities);
         Vec2 localOffset = body.getCenterOfMass();

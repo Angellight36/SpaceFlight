@@ -143,7 +143,7 @@ class ConstructionRegistryTest {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         PhysicalComponent component = state.construction.createPhysicalComponent(new Circle(1), 2, new Vec2(0, 0), 1);
         component.applyForce(new Vec2(2, 0));
-        PhysicsSolver solver = new PhysicsSolver(state.physics);
+        PhysicsSolver solver = new PhysicsSolver(state.physics, state.identities);
 
         solver.update(1);
         assertEquals(0, component.getPosition().x, 0);
@@ -233,7 +233,7 @@ class ConstructionRegistryTest {
         translating.applyForce(new Vec2(2, 0));
         rotating.applyTorque(2);
 
-        new PhysicsSolver(state.physics).update(1);
+        new PhysicsSolver(state.physics, state.identities).update(1);
 
         assertEquals(0.5, translating.getPosition().x, 1e-12);
         assertEquals(1, translating.getVelocity().x, 1e-12);

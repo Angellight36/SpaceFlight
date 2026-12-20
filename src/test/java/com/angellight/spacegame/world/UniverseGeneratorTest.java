@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.math.VectorMath;
 import com.angellight.spacegame.physics.Constants;
 import com.angellight.spacegame.physics.OrbitalSystem;
@@ -58,15 +58,15 @@ class UniverseGeneratorTest {
         OrbitalSystem planetMoon = new OrbitalSystem(planet, moon);
         UniverseGenerator.initOrbit(star, planetMoon);
         OrbitalSystem starAndPlanets = new OrbitalSystem(star, planetMoon);
-        Vec2 innerRelative = VectorMath.subtract(moon.getOrbitalVelocity(), planet.getOrbitalVelocity());
-        Vec2 outerRelative = VectorMath.subtract(planetMoon.getOrbitalVelocity(), star.getOrbitalVelocity());
+        Vec3 innerRelative = VectorMath.subtract(moon.getOrbitalVelocity(), planet.getOrbitalVelocity());
+        Vec3 outerRelative = VectorMath.subtract(planetMoon.getOrbitalVelocity(), star.getOrbitalVelocity());
 
         UniverseGenerator.initOrbit(center, starAndPlanets);
         double distance = VectorMath.distance(center.getOrbitalPosition(), starAndPlanets.getOrbitalPosition());
         double speed = Math.sqrt(Constants.GravitationalConstant * (center.getMass() + starAndPlanets.getMass()) / distance);
         assertVector(VectorMath.subtract(starAndPlanets.getOrbitalVelocity(), center.getOrbitalVelocity()), 0, speed);
         assertVector(center.getOrbitalVelocity(), 10, 20);
-        new OrbitalSystem(center, starAndPlanets).setOrbitalVelocity(new Vec2(0, 0));
+        new OrbitalSystem(center, starAndPlanets).setOrbitalVelocity(new Vec3(0, 0));
         assertVector(new OrbitalSystem(center, starAndPlanets).getOrbitalVelocity(), 0, 0);
         assertVector(VectorMath.subtract(moon.getOrbitalVelocity(), planet.getOrbitalVelocity()), innerRelative.x, innerRelative.y);
         assertVector(VectorMath.subtract(planetMoon.getOrbitalVelocity(), star.getOrbitalVelocity()), outerRelative.x, outerRelative.y);
@@ -104,7 +104,7 @@ class UniverseGeneratorTest {
         assertVector(body.getUniversePosition(), x, 0);
     }
 
-    private static void assertVector(Vec2 actual, double x, double y) {
+    private static void assertVector(Vec3 actual, double x, double y) {
         assertEquals(x, actual.x, 1e-9);
         assertEquals(y, actual.y, 1e-9);
     }

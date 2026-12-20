@@ -32,7 +32,7 @@ import com.angellight.spacegame.snapshot.SnapshotGenerator;
 /** Owns the authoritative celestial simulation, authenticated observers, and world publications. */
 public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable {
     /** Shared default number of physics subdivisions in one scheduled update. */
-    public static final int DEFAULT_PHYSICS_SUBSTEPS = 10;
+    public static final int DEFAULT_PHYSICS_SUBSTEPS = 1;
     /** Default authoritative publication frequency in hertz. */
     public static final int DEFAULT_SNAPSHOT_HZ = 30;
     /** Default wall-clock interval allowed for protocol verification. */
@@ -52,6 +52,7 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     private GameSimulation simulation;
     private SnapshotGenerator snapshots = new SnapshotGenerator();
     private boolean localCommandsClosed;
+    private boolean closed;
     private long snapshotUpdate;
     private double publicationPhase;
     private boolean publishForNewPeer;
@@ -119,7 +120,9 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
 
     /** Drains network and local work, advances the world, and publishes when a snapshot is due. */
     @Override
-    public void update(double secondsPerUpdate) {
+    public synchronized void update(double secondsPerUpdate) {
+        // A scheduler can still deliver callbacks from its current catch-up batch after stop.
+        if (closed) return;
         List<TransportEvent.Message> messages = new ArrayList<>();
         drainEvents(messages);
         if (runLocalCommands()) {
@@ -169,6 +172,8 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     /** Closes the authoritative native physics space and rejects queued local operations. */
     @Override
     public synchronized void close() {
+        if (closed) return;
+        closed = true;
         closeLocalSaveRequests();
         simulation.close();
     }

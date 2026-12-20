@@ -4,14 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 
 /** Protects nearest-surface selection across directly owned bodies and live physical geometry. */
 class NearestBodyTest {
     @Test
     void emptyUniverseHasNoReferenceBody() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
-        assertNull(state.universe.findNearestBody(new Vec2(0, 0)));
+        assertNull(state.universe.findNearestBody(new Vec3(0, 0)));
     }
 
     @Test
@@ -20,7 +20,7 @@ class NearestBodyTest {
         Universe universe = state.universe;
         CelestialBody planet = BodyFactory.planet(state.identification).radius(1000).spawn(universe);
         CelestialBody asteroid = BodyFactory.asteroid(state.identification).radius(1).position(1010, 0).spawn(universe);
-        Vec2 observer = new Vec2(1000, 0);
+        Vec3 observer = new Vec3(1000, 0);
         // The asteroid's center is closer, but the observer is on the planet's surface.
         assertSame(planet, universe.findNearestBody(observer));
 
@@ -37,9 +37,9 @@ class NearestBodyTest {
         Universe universe = state.universe;
         CelestialBody planet = BodyFactory.planet(state.identification).radius(10).position(1e12, -1e12).spawn(universe);
         CelestialBody moon = BodyFactory.moon(state.identification).radius(0.25).position(1e12 + 11, -1e12).spawn(universe);
-        Vec2 observer = new Vec2(1e12 + 10.5, -1e12);
+        Vec3 observer = new Vec3(1e12 + 10.5, -1e12);
         assertSame(moon, universe.findNearestBody(observer));
-        moon.setPosition(new Vec2(1e12 + 100, -1e12));
+        moon.setPosition(new Vec3(1e12 + 100, -1e12));
         assertSame(planet, universe.findNearestBody(observer));
     }
 }

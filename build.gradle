@@ -213,11 +213,31 @@ tasks.register('benchmarkOrbitalTimesteps', JavaExec) {
     mainClass = 'com.angellight.spacegame.physics.OrbitalTimestepBenchmark'
 }
 
-tasks.register('benchmarkPlanetTexture', JavaExec) {
+tasks.register('benchmarkSceneRendering', JavaExec) {
     group = 'verification'
-    description = 'Measures viewport-clipped planet texture cost at orbital and close zoom.'
+    description = 'Measures the retained CPU scene rasterizer.'
     dependsOn tasks.named('benchmarkClasses')
     classpath = sourceSets.benchmark.runtimeClasspath
-    mainClass = 'com.angellight.spacegame.client.render.PlanetTextureBenchmark'
+    mainClass = 'com.angellight.spacegame.client.render.SceneRenderBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('benchmarkMigrationPhysics', JavaExec) {
+    group = 'verification'
+    description = 'Measures profiled physics across the migration frequency and workload matrix.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.MigrationPhysicsBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'spaceflight.jolt.profile', 'true'
+    args providers.gradleProperty('benchmarkRepeats').getOrElse('3'), providers.gradleProperty('benchmarkMaximum').getOrElse('100'), providers.gradleProperty('benchmarkMode').getOrElse('native')
+}
+
+tasks.register('benchmarkCelestialSimulation', JavaExec) {
+    group = 'verification'
+    description = 'Measures complete solar-system integration across physics frequencies.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.CelestialSimulationBenchmark'
     systemProperty 'java.awt.headless', 'true'
 }

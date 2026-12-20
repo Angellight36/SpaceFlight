@@ -8,7 +8,7 @@ import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Compares starter-system drift across subdivisions; arguments select simulated seconds and maximum subdivisions. */
@@ -62,13 +62,13 @@ public final class OrbitalTimestepBenchmark {
     private static Result run(int substeps, int updates) {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         double initialEnergy = energy(state);
-        Vec2 initialMomentum = momentum(state);
+        Vec3 initialMomentum = momentum(state);
         GameSimulation simulation = new GameSimulation(state);
         long start = System.nanoTime();
         for (int update = 0; update < updates; update++) simulation.advance(UPDATE_SECONDS, substeps);
         long elapsed = System.nanoTime() - start;
         List<InertialState> finalStates = inertialStates(state);
-        Vec2 finalMomentum = momentum(finalStates);
+        Vec3 finalMomentum = momentum(finalStates);
         double momentumScale = momentumScale(finalStates);
         return result(substeps, elapsed, finalStates, (energy(finalStates) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
     }
@@ -76,20 +76,20 @@ public final class OrbitalTimestepBenchmark {
     private static Result runInterval(double duration, int substeps) {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         double initialEnergy = energy(state);
-        Vec2 initialMomentum = momentum(state);
+        Vec3 initialMomentum = momentum(state);
         GameSimulation simulation = new GameSimulation(state);
         long start = System.nanoTime();
         simulation.advance(duration, substeps);
         long elapsed = System.nanoTime() - start;
         List<InertialState> finalStates = inertialStates(state);
-        Vec2 finalMomentum = momentum(finalStates);
+        Vec3 finalMomentum = momentum(finalStates);
         double momentumScale = momentumScale(finalStates);
         return result(substeps, elapsed, finalStates, (energy(finalStates) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)), distance(finalMomentum, initialMomentum) / Math.max(1, momentumScale));
     }
 
     private static Result result(int substeps, long elapsed, List<InertialState> states, double energyDrift, double momentumError) {
-        List<Vec2> positions = new ArrayList<>();
-        List<Vec2> velocities = new ArrayList<>();
+        List<Vec3> positions = new ArrayList<>();
+        List<Vec3> velocities = new ArrayList<>();
         for (InertialState state : states) {
             positions.add(state.position());
             velocities.add(state.velocity());
@@ -105,8 +105,8 @@ public final class OrbitalTimestepBenchmark {
         double total = 0;
         for (int firstIndex = 0; firstIndex < states.size(); firstIndex++) {
             InertialState first = states.get(firstIndex);
-            Vec2 velocity = first.velocity();
-            total += 0.5 * first.body().getMass() * (velocity.x * velocity.x + velocity.y * velocity.y);
+            Vec3 velocity = first.velocity();
+            total += 0.5 * first.body().getMass() * (velocity.dot(velocity));
             for (int secondIndex = firstIndex + 1; secondIndex < states.size(); secondIndex++) {
                 InertialState second = states.get(secondIndex);
                 double separation = distance(first.position(), second.position());
@@ -116,16 +116,17 @@ public final class OrbitalTimestepBenchmark {
         return total;
     }
 
-    private static Vec2 momentum(GameState state) {
+    private static Vec3 momentum(GameState state) {
         return momentum(inertialStates(state));
     }
 
-    private static Vec2 momentum(List<InertialState> states) {
-        Vec2 total = new Vec2(0, 0);
+    private static Vec3 momentum(List<InertialState> states) {
+        Vec3 total = new Vec3(0, 0);
         for (InertialState state : states) {
-            Vec2 velocity = state.velocity();
+            Vec3 velocity = state.velocity();
             total.x += state.body().getMass() * velocity.x;
             total.y += state.body().getMass() * velocity.y;
+            total.z += state.body().getMass() * velocity.z;
         }
         return total;
     }
@@ -133,7 +134,7 @@ public final class OrbitalTimestepBenchmark {
     private static double momentumScale(List<InertialState> states) {
         double total = 0;
         for (InertialState state : states) {
-            total += state.body().getMass() * Math.hypot(state.velocity().x, state.velocity().y);
+            total += state.body().getMass() * state.velocity().length();
         }
         return total;
     }
@@ -149,16 +150,16 @@ public final class OrbitalTimestepBenchmark {
     private static InertialState inertialState(PhysicalBody body, IdentityRegistry identities) {
         KinematicTransform transform = new KinematicTransform();
         ReferenceFrameTransform.resolveKinematicToRoot(body, identities, transform);
-        Vec2 center = body.getCenterOfMass();
-        Vec2 worldPosition = new Vec2(0, 0);
-        Vec2 worldVelocity = new Vec2(0, 0);
+        Vec3 center = body.getCenterOfMass();
+        Vec3 worldPosition = new Vec3(0, 0);
+        Vec3 worldVelocity = new Vec3(0, 0);
         transform.transformPosition(center, worldPosition);
         transform.transformVelocity(center, worldVelocity, worldVelocity);
         return new InertialState(body, worldPosition, worldVelocity);
     }
 
-    private static double distance(Vec2 first, Vec2 second) { return Math.hypot(first.x - second.x, first.y - second.y); }
+    private static double distance(Vec3 first, Vec3 second) { return com.angellight.spacegame.math.VectorMath.distance(first, second); }
 
-    private record InertialState(PhysicalBody body, Vec2 position, Vec2 velocity) { }
-    private record Result(int substeps, long elapsedNanos, List<Vec2> positions, List<Vec2> velocities, double energyDrift, double momentumError) { }
+    private record InertialState(PhysicalBody body, Vec3 position, Vec3 velocity) { }
+    private record Result(int substeps, long elapsedNanos, List<Vec3> positions, List<Vec3> velocities, double energyDrift, double momentumError) { }
 }

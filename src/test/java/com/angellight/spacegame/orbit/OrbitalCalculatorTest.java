@@ -38,7 +38,7 @@ class OrbitalCalculatorTest {
             assertEquals(30, e.apoapsis().orElseThrow(), 1e-12);
             assertEquals(8, e.periapsisAltitude(), 1e-12);
             assertEquals(28, e.apoapsisAltitude().orElseThrow(), 1e-12);
-            assertEquals(sign * 10 * Math.sqrt(15), e.angularMomentum(), 1e-12);
+            assertEquals(10 * Math.sqrt(15), e.angularMomentum(), 1e-12);
         }
     }
 
@@ -102,31 +102,31 @@ class OrbitalCalculatorTest {
 
     @Test
     void zeroGravityUsesFutureLinearClosestApproachAndNegativeGravityIsUnsupported() {
-        OrbitPrediction incoming = OrbitalCalculator.calculate(new SnapshotVector(10, 0), new SnapshotVector(-1, 0.05), 0, 1);
+        OrbitPrediction incoming = OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), new SnapshotVector(-1, 0.05, 0), 0, 1);
         assertEquals(OrbitType.INERTIAL, incoming.type());
         assertEquals(TrajectoryClass.SURFACE_INTERSECTING, incoming.classification());
         assertTrue(incoming.elements().isEmpty());
-        assertEquals(TrajectoryClass.INERTIAL, OrbitalCalculator.calculate(new SnapshotVector(10, 0), new SnapshotVector(1, 0), 0, 1).classification());
-        assertEquals(OrbitType.UNSUPPORTED, OrbitalCalculator.calculate(new SnapshotVector(10, 0), SnapshotVector.ZERO, -100, 1).type());
+        assertEquals(TrajectoryClass.INERTIAL, OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), new SnapshotVector(1, 0, 0), 0, 1).classification());
+        assertEquals(OrbitType.UNSUPPORTED, OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), SnapshotVector.ZERO, -100, 1).type());
     }
 
     @Test
     void singularAndUnrepresentableStatesAreUnavailableRatherThanNaNElements() {
-        for (SnapshotVector r : new SnapshotVector[] {SnapshotVector.ZERO, new SnapshotVector(Double.NaN, 1), new SnapshotVector(Double.MAX_VALUE, Double.MAX_VALUE)}) {
+        for (SnapshotVector r : new SnapshotVector[] {SnapshotVector.ZERO, new SnapshotVector(Double.NaN, 1, 0), new SnapshotVector(Double.MAX_VALUE, Double.MAX_VALUE, 0)}) {
             OrbitPrediction prediction = OrbitalCalculator.calculate(r, SnapshotVector.ZERO, 100, 1);
             assertEquals(OrbitType.DEGENERATE, prediction.type());
             assertTrue(prediction.elements().isEmpty());
         }
-        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0), new SnapshotVector(Double.MAX_VALUE, 1), 100, 1).elements().isEmpty());
-        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0), SnapshotVector.ZERO, Double.NaN, 1).gravitationalParameter().isEmpty());
-        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0), SnapshotVector.ZERO, 100, -1).elements().isEmpty());
+        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), new SnapshotVector(Double.MAX_VALUE, 1, 0), 100, 1).elements().isEmpty());
+        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), SnapshotVector.ZERO, Double.NaN, 1).gravitationalParameter().isEmpty());
+        assertTrue(OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), SnapshotVector.ZERO, 100, -1).elements().isEmpty());
     }
 
     private static OrbitPrediction calculate(double radial, double tangential, double clearance) {
-        return OrbitalCalculator.calculate(new SnapshotVector(10, 0), new SnapshotVector(radial, tangential), 100, clearance);
+        return OrbitalCalculator.calculate(new SnapshotVector(10, 0, 0), new SnapshotVector(radial, tangential, 0), 100, clearance);
     }
 
     private static SnapshotVector rotate(double x, double y, double angle) {
-        return new SnapshotVector(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle));
+        return new SnapshotVector(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), 0);
     }
 }

@@ -9,9 +9,9 @@ import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.construction.PhysicalComponent;
 import com.angellight.spacegame.construction.PointConnection;
-import com.angellight.spacegame.geometry.Circle;
-import com.angellight.spacegame.geometry.OrientedBox;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.geometry.Sphere;
+import com.angellight.spacegame.geometry.Box;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Measures the native construction-body step across sparse, constrained, touching and thrust workloads. */
@@ -97,42 +97,42 @@ public final class JoltPhysicsBenchmark {
 
     private static void createSparse(GameState state, int count) {
         for (int index = 0; index < count; index++) {
-            Vec2 position = gridPosition(index, 20);
-            body(state, new Circle(0.5), 2, 1, position);
+            Vec3 position = gridPosition(index, 20);
+            body(state, new Sphere(0.5), 2, 1, position);
         }
     }
 
     private static void createChain(GameState state, int count) {
         PhysicalComponent previous = null;
         for (int index = 0; index < count; index++) {
-            PhysicalComponent current = body(state, new Circle(0.25), 1, 0.125, new Vec2(index * 2, 0));
+            PhysicalComponent current = body(state, new Sphere(0.25), 1, 0.125, new Vec3(index * 2, 0));
             if (previous != null) {
-                connect(state, previous, new Vec2(1, 0), current, new Vec2(-1, 0));
+                connect(state, previous, new Vec3(1, 0), current, new Vec3(-1, 0));
             }
             previous = current;
         }
     }
 
     private static void createBranch(GameState state, int count) {
-        PhysicalComponent hub = body(state, new Circle(0.25), 1, 0.125, new Vec2(0, 0));
+        PhysicalComponent hub = body(state, new Sphere(0.25), 1, 0.125, new Vec3(0, 0));
         for (int index = 1; index < count; index++) {
-            Vec2 position = gridPosition(index - 1, 2);
-            PhysicalComponent leaf = body(state, new Circle(0.25), 1, 0.125, position);
-            connect(state, hub, new Vec2(position.x * 0.5, position.y * 0.5), leaf, new Vec2(-position.x * 0.5, -position.y * 0.5));
+            Vec3 position = gridPosition(index - 1, 2);
+            PhysicalComponent leaf = body(state, new Sphere(0.25), 1, 0.125, position);
+            connect(state, hub, new Vec3(position.x * 0.5, position.y * 0.5), leaf, new Vec3(-position.x * 0.5, -position.y * 0.5));
         }
     }
 
     private static void createTouching(GameState state, int count) {
         for (int index = 0; index < count; index++) {
-            PhysicalComponent body = body(state, new OrientedBox(0.5, 0.5), 1, 1, new Vec2(index, 0));
+            PhysicalComponent body = body(state, new Box(0.5, 0.5, 0.5), 1, 1, new Vec3(index, 0));
             state.construction.registerForCollision(body);
         }
     }
 
     private static void createFreeThrust(GameState state, int count, List<ForceComponent> forces) {
         for (int index = 0; index < count; index++) {
-            ForceComponent thruster = state.construction.createForceComponent(state.universe.getID(), new Circle(0.25), 2, new Vec2(0, 0), 1,
-                    new Vec2(0.1, 0), new Vec2(0, 1), 10);
+            ForceComponent thruster = state.construction.createForceComponent(state.universe.getID(), new Sphere(0.25), 2, new Vec3(0, 0), new Sphere(0.25).massProperties(2).inertia(),
+                    new Vec3(0.1, 0), new Vec3(0, 1), 10);
             thruster.setPosition(gridPosition(index, 20));
             thruster.setThrottle(1);
             state.construction.registerForPhysics(thruster);
@@ -141,26 +141,27 @@ public final class JoltPhysicsBenchmark {
     }
 
     private static void createThrust(GameState state, int count, List<ForceComponent> forces) {
-        OrientedBox beamShape = new OrientedBox(4, 0.5);
-        OrientedBox thrusterShape = new OrientedBox(0.5, 0.625);
+        Box beamShape = new Box(4, 0.5, 0.5);
+        Box thrusterShape = new Box(0.5, 0.625, 0.5);
         int remaining = count;
         int craft = 0;
         while (remaining > 0) {
             double x = craft * 20d;
-            PhysicalComponent beam = body(state, beamShape, 800, 1080, new Vec2(x, 0));
+            PhysicalComponent beam = body(state, beamShape, 800, 1080, new Vec3(x, 0));
             state.construction.registerForCollision(beam);
             remaining--;
             int thrusters = Math.min(2, remaining);
             for (int side = 0; side < thrusters; side++) {
                 double offset = side == 0 ? -3 : 3;
-                ForceComponent thruster = state.construction.createForceComponent(beam.getID(), thrusterShape, 100, new Vec2(0, 0), 33,
-                        new Vec2(0, 0), new Vec2(0, 1), 4000);
-                thruster.setPosition(new Vec2(offset, -1.125));
+                ForceComponent thruster = state.construction.createForceComponent(beam.getID(), thrusterShape, 100, new Vec3(0, 0), thrusterShape.massProperties(100).inertia(),
+                        new Vec3(0, 0), new Vec3(0, 1), 4000);
+                thruster.setPosition(new Vec3(offset, -1.125));
                 thruster.setThrottle(1);
                 state.construction.registerForPhysics(thruster);
                 state.construction.registerForCollision(thruster);
-                connect(state, beam, new Vec2(offset - 0.25, -0.5), thruster, new Vec2(-0.25, 0.625));
-                connect(state, beam, new Vec2(offset + 0.25, -0.5), thruster, new Vec2(0.25, 0.625));
+                connect(state, beam, new Vec3(offset - 0.25, -0.5), thruster, new Vec3(-0.25, 0.625));
+                connect(state, beam, new Vec3(offset + 0.25, -0.5), thruster, new Vec3(0.25, 0.625));
+                connect(state, beam, new Vec3(offset, -0.5, 0.25), thruster, new Vec3(0, 0.625, 0.25));
                 forces.add(thruster);
                 remaining--;
             }
@@ -168,20 +169,20 @@ public final class JoltPhysicsBenchmark {
         }
     }
 
-    private static PhysicalComponent body(GameState state, com.angellight.spacegame.geometry.Geometry geometry, double mass, double moment, Vec2 position) {
-        PhysicalComponent body = state.construction.createPhysicalComponent(geometry, mass, new Vec2(0, 0), moment);
+    private static PhysicalComponent body(GameState state, com.angellight.spacegame.geometry.Geometry geometry, double mass, double moment, Vec3 position) {
+        PhysicalComponent body = state.construction.createPhysicalComponent(geometry, mass, new Vec3(0, 0), geometry.massProperties(mass).inertia());
         body.setPosition(position);
         state.construction.registerForPhysics(body);
         return body;
     }
 
-    private static PointConnection connect(GameState state, PhysicalComponent first, Vec2 firstPoint, PhysicalComponent second, Vec2 secondPoint) {
+    private static PointConnection connect(GameState state, PhysicalComponent first, Vec3 firstPoint, PhysicalComponent second, Vec3 secondPoint) {
         return state.construction.createConnection(first.getID(), second.getID(), firstPoint, secondPoint, Double.MAX_VALUE);
     }
 
-    private static Vec2 gridPosition(int index, double spacing) {
+    private static Vec3 gridPosition(int index, double spacing) {
         int columns = 100;
-        return new Vec2(index % columns * spacing, index / columns * spacing);
+        return new Vec3(index % columns * spacing, index / columns * spacing);
     }
 
     static double maximumConnectionError(GameState state) {
@@ -190,9 +191,9 @@ public final class JoltPhysicsBenchmark {
             PointConnection connection = (PointConnection) storedConnection;
             var first = state.construction.getComponent(connection.getFirstComponentID());
             var second = state.construction.getComponent(connection.getSecondComponentID());
-            Vec2 secondPoint = ReferenceFrameTransform.transformPosition(second, first, connection.getSecondAttachmentPoint(), state.identities);
-            Vec2 firstPoint = connection.getFirstAttachmentPoint();
-            maximum = Math.max(maximum, Math.hypot(secondPoint.x - firstPoint.x, secondPoint.y - firstPoint.y));
+            Vec3 secondPoint = ReferenceFrameTransform.transformPosition(second, first, connection.getSecondAttachmentPoint(), state.identities);
+            Vec3 firstPoint = connection.getFirstAttachmentPoint();
+            maximum = Math.max(maximum, Math.sqrt(Math.pow(secondPoint.x - firstPoint.x, 2) + Math.pow(secondPoint.y - firstPoint.y, 2) + Math.pow(secondPoint.z - firstPoint.z, 2)));
         }
         return maximum;
     }

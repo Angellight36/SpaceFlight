@@ -12,9 +12,10 @@ import org.junit.jupiter.api.function.Executable;
 
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.physics.ReferenceFrameTransform;
-import com.angellight.spacegame.geometry.OrientedBox;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.geometry.Box;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationParser;
 import com.angellight.spacegame.world.CelestialBody;
@@ -26,14 +27,16 @@ class GameSerializationTest {
     void savePreservesMassGeometryAndPreparedLoads() {
         GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
         CelestialBody body = BodyFactory.planet(original.identification).spawn(original.universe);
-        OrientedBox massGeometry = new OrientedBox(2, 1, 3, 4, 0.2);
+        Box massGeometry = new Box(2, 1, 3);
         body.setMassGeometry(massGeometry);
-        body.setMomentOfInertia(25);
-        body.setOrientation(new Angle2D(0.75));
+        body.setInertiaTensor(new InertiaTensor(25, 30, 35, 1, 2, 3));
+        Quaternion rotation = new Quaternion();
+        Quaternion.fromRotationVector(new Vec3(0.2, -0.3, 0.75), rotation);
+        body.setOrientation(rotation);
         body.setRestitutionCoefficient(0.35);
         body.setFrictionCoefficient(0.7);
-        body.applyForce(new Vec2(7, -2), new Vec2(5, 2));
-        body.applyTorque(-4);
+        body.applyForce(new Vec3(7, -2), new Vec3(5, 2));
+        body.applyTorque(new Vec3(-4, 2, 1));
 
         GameState restored = restore(serialize(original));
         CelestialBody copy = restored.universe.bodies.iterator().next();
@@ -41,10 +44,10 @@ class GameSerializationTest {
         assertEquals(massGeometry, copy.getMassGeometry());
         assertEquals(body.getCenterOfMass().x, copy.getCenterOfMass().x, 1e-12);
         assertEquals(body.getCenterOfMass().y, copy.getCenterOfMass().y, 1e-12);
-        assertEquals(25, copy.getMomentOfInertia());
+        assertEquals(body.getInertiaTensor(), copy.getInertiaTensor());
         assertEquals(body.getAccumulatedForce().x, copy.getAccumulatedForce().x, 1e-12);
         assertEquals(body.getAccumulatedForce().y, copy.getAccumulatedForce().y, 1e-12);
-        assertEquals(body.getAccumulatedTorque(), copy.getAccumulatedTorque(), 1e-12);
+        assertEquals(body.getAccumulatedTorque().z, copy.getAccumulatedTorque().z, 1e-12);
         assertEquals(body.getRestitutionCoefficient(), copy.getRestitutionCoefficient(), 1e-12);
         assertEquals(body.getFrictionCoefficient(), copy.getFrictionCoefficient(), 1e-12);
     }
@@ -145,7 +148,11 @@ class GameSerializationTest {
             assertEquals(firstState.origin().y, secondState.origin().y, 1e-12);
             assertEquals(firstState.velocity().x, secondState.velocity().x, 1e-12);
             assertEquals(firstState.velocity().y, secondState.velocity().y, 1e-12);
-            assertEquals(firstState.angularVelocity(), secondState.angularVelocity(), 1e-12);
+            assertEquals(firstState.origin().z, secondState.origin().z, 1e-12);
+            assertEquals(firstState.velocity().z, secondState.velocity().z, 1e-12);
+            assertEquals(firstState.angularVelocity().x, secondState.angularVelocity().x, 1e-12);
+            assertEquals(firstState.angularVelocity().y, secondState.angularVelocity().y, 1e-12);
+            assertEquals(firstState.angularVelocity().z, secondState.angularVelocity().z, 1e-12);
         }
     }
 

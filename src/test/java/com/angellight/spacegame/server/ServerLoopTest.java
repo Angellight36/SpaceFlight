@@ -35,7 +35,7 @@ class ServerLoopTest {
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new FireProjectilePacket(0, 1))));
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new RespawnRequestPacket(0))));
             server.update(0.01);
-            assertEquals(initialBodyCount + 3, state.physics.size());
+            assertEquals(initialBodyCount + 10, state.physics.size());
             double beforePause = state.getSimulationSeconds();
 
             assertTrue(client.send(connectionId, PacketSerializer.serialize(new TimeAccelerationPacket(0))));
@@ -43,7 +43,7 @@ class ServerLoopTest {
             assertEquals(beforePause, state.getSimulationSeconds());
             WorldSnapshotPacket snapshot = latestSnapshot(client);
             assertEquals(0, snapshot.context().timeAcceleration());
-            assertEquals(initialBodyCount + 3, snapshot.entities().size());
+            assertEquals(initialBodyCount + 10, snapshot.entities().size());
         }
     }
 

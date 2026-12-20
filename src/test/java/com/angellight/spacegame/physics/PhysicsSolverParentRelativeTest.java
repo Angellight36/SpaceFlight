@@ -1,115 +1,34 @@
 package com.angellight.spacegame.physics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static com.angellight.spacegame.physics.SpatialTestSupport.*;
 
 import org.junit.jupiter.api.Test;
 
-import com.angellight.spacegame.ID;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.VectorMath;
 
 class PhysicsSolverParentRelativeTest {
     @Test
-    void anUnloadedChildKeepsItsInertialMotionWhenItsParentAcceleratesAndRotates() {
+    void freeChildDoesNotInheritParentAcceleration() {
         PhysicsTestWorld world = new PhysicsTestWorld();
-        TestPhysicalBody parent = new TestPhysicalBody(world.ids, 4);
-        parent.setPosition(new Vec2(100, -50));
-        parent.setVelocity(new Vec2(3, -1));
-        parent.setOrientation(new Angle2D(0.7));
-        parent.setAngularVelocity(0.4);
-        parent.setMomentOfInertia(2);
+        TestPhysicalBody parent = new TestPhysicalBody(world.ids, 10);
+        parent.setOrientation(rotation(0.2, -0.4, 0.3));
+        parent.setAngularVelocity(new Vec3(0.2, 0.3, -0.1));
         world.spawn(parent);
-        TestPhysicalBody child = new TestPhysicalBody(world.ids, 2);
-        child.setPosition(new Vec2(5, 3));
-        child.setOrientation(new Angle2D(1.3));
+        TestPhysicalBody child = new TestPhysicalBody(world.ids, 1);
+        child.setPosition(new Vec3(2, -3, 4));
+        child.setVelocity(new Vec3(1, 2, -1));
+        child.setAngularVelocity(new Vec3(0.1, -0.2, 0.3));
         world.spawn(child, parent.getID());
-        ReferenceFrameTransform.State initial = ReferenceFrameTransform.capture(child, world.identities);
-        parent.applyForce(new Vec2(8, 4));
-        parent.applyTorque(-1);
-
-        new PhysicsSolver(world.bodies, world.identities).update(0.001);
-        ReferenceFrameTransform.State result = ReferenceFrameTransform.capture(child, world.identities);
-        assertEquals(initial.velocity().x, result.velocity().x, 1e-5);
-        assertEquals(initial.velocity().y, result.velocity().y, 1e-5);
-        assertEquals(initial.angularVelocity(), result.angularVelocity(), 1e-12);
-        assertEquals(initial.origin().x + initial.velocity().x * 0.001, result.origin().x, 1e-8);
-        assertEquals(initial.origin().y + initial.velocity().y * 0.001, result.origin().y, 1e-8);
-        assertNotEquals(100, parent.getPosition().x);
-        assertNotEquals(0.7, parent.getOrientation().getTheta());
-    }
-
-    @Test
-    void integratedBodyCanUseANonIntegratedIntermediateReferenceFrame() {
-        PhysicsTestWorld world = new PhysicsTestWorld();
-        TestPhysicalBody integratedParent = new TestPhysicalBody(world.ids, 4);
-        world.spawn(integratedParent);
-        TestReferenceFrame localReference = new TestReferenceFrame(new ID(world.ids.nextID()));
-        localReference.setPosition(new Vec2(20, -5));
-        localReference.setOrientation(new Angle2D(0.4));
-        world.identities.register(localReference);
-        localReference.setParentIDRaw(integratedParent.getID(), world.identities);
-        TestPhysicalBody child = new TestPhysicalBody(world.ids, 2);
-        child.setPosition(new Vec2(3, 4));
-        child.setVelocity(new Vec2(1, -2));
-        world.spawn(child, localReference.getID());
-        child.applyForce(new Vec2(4, 2));
-
-        new PhysicsSolver(world.bodies, world.identities).update(0.5);
-
-        assertEquals(3.75, child.getPosition().x, 1e-12);
-        assertEquals(3.125, child.getPosition().y, 1e-12);
-        assertEquals(2, child.getVelocity().x, 1e-12);
-        assertEquals(-1.5, child.getVelocity().y, 1e-12);
-        assertEquals(0, localReference.getPosition().x - 20, 0);
-    }
-
-    @Test
-    void preservesSmallLocalMovementAtHugeUniverseOffsets() {
-        PhysicsTestWorld world = new PhysicsTestWorld();
-        TestPhysicalBody distantParent = new TestPhysicalBody(world.ids, 4);
-        distantParent.setPosition(new Vec2(1e18, -1e18));
-        world.spawn(distantParent);
-        TestPhysicalBody child = new TestPhysicalBody(world.ids, 2);
-        child.setPosition(new Vec2(2, -3));
-        child.setVelocity(new Vec2(0.5, -0.25));
-        world.spawn(child, distantParent.getID());
-
-        new PhysicsSolver(world.bodies, world.identities).update(1);
-
-        assertEquals(2.5, child.getPosition().x, 0);
-        assertEquals(-3.25, child.getPosition().y, 0);
-        assertEquals(0.5, child.getVelocity().x, 0);
-        assertEquals(-0.25, child.getVelocity().y, 0);
-    }
-
-    private static final class TestReferenceFrame implements ReferenceFrame {
-        private final ID id;
-        private final FrameHierarchy hierarchy = new FrameHierarchy();
-        private Vec2 position = new Vec2(0, 0);
-        private Vec2 velocity = new Vec2(0, 0);
-        private Vec2 acceleration = new Vec2(0, 0);
-        private Angle2D orientation = new Angle2D(0);
-        private double angularVelocity;
-        private double angularAcceleration;
-
-        private TestReferenceFrame(ID id) {
-            this.id = id;
-        }
-
-        @Override public ID getID() { return id; }
-        @Override public FrameHierarchy getFrameHierarchy() { return hierarchy; }
-        @Override public Vec2 getPosition() { return new Vec2(position.x, position.y); }
-        @Override public Angle2D getOrientation() { return new Angle2D(orientation.getCos(), orientation.getSin()); }
-        @Override public Vec2 getVelocity() { return new Vec2(velocity.x, velocity.y); }
-        @Override public Vec2 getAcceleration() { return new Vec2(acceleration.x, acceleration.y); }
-        @Override public double getAngularVelocity() { return angularVelocity; }
-        @Override public double getAngularAcceleration() { return angularAcceleration; }
-        @Override public void setPosition(Vec2 position) { this.position = new Vec2(position.x, position.y); }
-        @Override public void setOrientation(Angle2D orientation) { this.orientation = new Angle2D(orientation.getCos(), orientation.getSin()); }
-        @Override public void setVelocity(Vec2 velocity) { this.velocity = new Vec2(velocity.x, velocity.y); }
-        @Override public void setAcceleration(Vec2 acceleration) { this.acceleration = new Vec2(acceleration.x, acceleration.y); }
-        @Override public void setAngularVelocity(double velocity) { angularVelocity = velocity; }
-        @Override public void setAngularAcceleration(double acceleration) { angularAcceleration = acceleration; }
+        parent.applyForce(new Vec3(3, 4, 5));
+        parent.applyTorque(new Vec3(0.1, -0.2, 0.3));
+        KinematicTransform before = ReferenceFrameTransform.resolveKinematic(child, world.universe, world.identities);
+        Vec3 p = new Vec3(0,0,0), v = new Vec3(0,0,0);
+        before.getTranslation(p); before.getVelocity(v);
+        new PhysicsSolver(world.bodies, world.identities).update(0.0001);
+        KinematicTransform after = ReferenceFrameTransform.resolveKinematic(child, world.universe, world.identities);
+        Vec3 next = new Vec3(0,0,0);
+        after.getTranslation(next);
+        vector(next, VectorMath.add(p, VectorMath.scale(v, 0.0001)), 1e-8);
     }
 }

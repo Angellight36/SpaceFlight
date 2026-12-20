@@ -6,8 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.world.UniverseGenerator;
 
 class GravitationalMassTest {
@@ -16,8 +15,8 @@ class GravitationalMassTest {
         PhysicsTestWorld world = new PhysicsTestWorld();
         IndependentMassBody first = new IndependentMassBody(world.ids, 2, 3);
         IndependentMassBody second = new IndependentMassBody(world.ids, 5, 7);
-        first.setPosition(new Vec2(0, 0));
-        second.setPosition(new Vec2(3, 4));
+        first.setPosition(new Vec3(0, 0));
+        second.setPosition(new Vec3(3, 4));
         world.spawn(first);
         world.spawn(second);
         GravitySolver gravity = new GravitySolver(world.bodies, world.identities);
@@ -41,11 +40,11 @@ class GravitationalMassTest {
         TestPhysicalBody ordinary = new TestPhysicalBody(world.ids, 5);
         ordinary.setMass(7);
         TestPhysicalBody zeroGravity = new IndependentMassBody(world.ids, 2, 0);
-        zeroGravity.setPosition(new Vec2(3, 4));
+        zeroGravity.setPosition(new Vec3(3, 4));
         world.spawn(ordinary);
         world.spawn(zeroGravity);
-        ordinary.applyForce(new Vec2(2, 3));
-        zeroGravity.applyForce(new Vec2(4, 5));
+        ordinary.applyForce(new Vec3(2, 3));
+        zeroGravity.applyForce(new Vec3(4, 5));
         new GravitySolver(world.bodies, world.identities).updateForces();
         assertEquals(7, ordinary.getGravitationalMass());
         assertVector(ordinary.getAccumulatedForce(), 2, 3, 1e-12);
@@ -56,15 +55,15 @@ class GravitationalMassTest {
     void gravityUsesLocalSeparationBeneathADistantRotatedParent() {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody parent = new IndependentMassBody(world.ids, 1, 0);
-        parent.setPosition(new Vec2(1e18, -1e18));
-        parent.setOrientation(new Angle2D(0.7));
+        parent.setPosition(new Vec3(1e18, -1e18));
+        parent.setOrientation(SpatialTestSupport.rotation(0, 0, 0.7));
         world.spawn(parent);
         TestPhysicalBody first = new TestPhysicalBody(world.ids, 2);
-        first.setOrientation(new Angle2D(0.4));
+        first.setOrientation(SpatialTestSupport.rotation(0, 0, 0.4));
         world.spawn(first, parent.getID());
         TestPhysicalBody second = new TestPhysicalBody(world.ids, 3);
-        second.setPosition(new Vec2(1.5, 0));
-        second.setOrientation(new Angle2D(-0.6));
+        second.setPosition(new Vec3(1.5, 0));
+        second.setOrientation(SpatialTestSupport.rotation(0, 0, -0.6));
         world.spawn(second, parent.getID());
 
         new GravitySolver(world.bodies, world.identities).updateForces();
@@ -79,7 +78,7 @@ class GravitationalMassTest {
         PhysicsTestWorld world = new PhysicsTestWorld();
         IndependentMassBody invalid = new IndependentMassBody(world.ids, 2, Double.NaN);
         TestPhysicalBody ordinary = new TestPhysicalBody(world.ids, 5);
-        ordinary.setPosition(new Vec2(3, 4));
+        ordinary.setPosition(new Vec3(3, 4));
         world.spawn(invalid);
         world.spawn(ordinary);
         GravitySolver gravity = new GravitySolver(world.bodies, world.identities);
@@ -97,9 +96,9 @@ class GravitationalMassTest {
     @Test
     void circularSetupRejectsMismatchedReportedMassBeforeChangingVelocity() {
         TestPhysicalBody ordinary = new TestPhysicalBody(new com.angellight.spacegame.IDGenerator(), 6);
-        ordinary.setVelocity(new Vec2(3, 4));
+        ordinary.setVelocity(new Vec3(3, 4));
         IndependentMassBody exotic = new IndependentMassBody(new com.angellight.spacegame.IDGenerator(), 2, 3);
-        exotic.setPosition(new Vec2(10, 0));
+        exotic.setPosition(new Vec3(10, 0));
 
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override
@@ -112,7 +111,7 @@ class GravitationalMassTest {
         assertVector(exotic.getVelocity(), 0, 0, 0);
     }
 
-    private static void assertVector(Vec2 actual, double x, double y, double tolerance) {
+    private static void assertVector(Vec3 actual, double x, double y, double tolerance) {
         assertEquals(x, actual.x, tolerance);
         assertEquals(y, actual.y, tolerance);
     }

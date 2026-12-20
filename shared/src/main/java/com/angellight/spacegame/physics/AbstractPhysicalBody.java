@@ -22,6 +22,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     private final Vec3 velocity = new Vec3(0, 0, 0);
     private final Vec3 acceleration = new Vec3(0, 0, 0);
     private final Quaternion orientation = new Quaternion();
+    private final Vec3 loadWork = new Vec3(0, 0, 0), leverWork = new Vec3(0, 0, 0);
     private final Vec3 omega = new Vec3(0, 0, 0);
     private final Vec3 alpha = new Vec3(0, 0, 0);
     private final Vec3 force = new Vec3(0, 0, 0);
@@ -117,39 +118,48 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     final void markStateChanged() { stateRevision++; }
 
     @Override public final void applyForce(Vec3 local) {
-        Vec3 value = orientation.rotate(local);
-        force.set(VectorMath.add(force, value));
+        orientation.rotate(local, loadWork);
+        VectorMath.add(force, loadWork, force);
     }
 
     @Override public final void applyForce(Vec3 local, Vec3 point) {
         applyForce(local);
-        applyTorque(VectorMath.cross(VectorMath.subtract(point, center), local));
+        VectorMath.subtract(point, center, leverWork);
+        Vec3.cross(leverWork, local, leverWork);
+        applyTorque(leverWork);
     }
 
     @Override public final void applyTorque(Vec3 local) {
-        torque.set(VectorMath.add(torque, orientation.rotate(local)));
+        orientation.rotate(local, loadWork);
+        VectorMath.add(torque, loadWork, torque);
     }
 
     @Override public final Vec3 getAccumulatedForce() { return new Vec3(force); }
     @Override public final void getAccumulatedForce(Vec3 output) { output.set(force); }
+    @Override public final void getAccumulatedTorque(Vec3 output) { output.set(torque); }
     @Override public final Vec3 getAccumulatedTorque() { return new Vec3(torque); }
     @Override public final void clearForces() { force.set(0, 0, 0); torque.set(0, 0, 0); }
 
     @Override public final void applyImpulse(Vec3 local) {
-        impulse.set(VectorMath.add(impulse, orientation.rotate(local)));
+        orientation.rotate(local, loadWork);
+        VectorMath.add(impulse, loadWork, impulse);
     }
 
     @Override public final void applyImpulse(Vec3 local, Vec3 point) {
         applyImpulse(local);
-        applyAngularImpulse(VectorMath.cross(VectorMath.subtract(point, center), local));
+        VectorMath.subtract(point, center, leverWork);
+        Vec3.cross(leverWork, local, leverWork);
+        applyAngularImpulse(leverWork);
     }
 
     @Override public final void applyAngularImpulse(Vec3 local) {
-        angularImpulse.set(VectorMath.add(angularImpulse, orientation.rotate(local)));
+        orientation.rotate(local, loadWork);
+        VectorMath.add(angularImpulse, loadWork, angularImpulse);
     }
 
     @Override public final Vec3 getAccumulatedImpulse() { return new Vec3(impulse); }
     @Override public final void getAccumulatedImpulse(Vec3 output) { output.set(impulse); }
+    @Override public final void getAccumulatedAngularImpulse(Vec3 output) { output.set(angularImpulse); }
     @Override public final Vec3 getAccumulatedAngularImpulse() { return new Vec3(angularImpulse); }
     @Override public final void clearImpulses() { impulse.set(0, 0, 0); angularImpulse.set(0, 0, 0); }
 

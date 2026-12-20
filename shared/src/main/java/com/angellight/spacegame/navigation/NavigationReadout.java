@@ -18,17 +18,17 @@ import com.angellight.spacegame.snapshot.SnapshotVector;
  * @param targetSurfaceRelativeVelocity inertial velocity difference minus rigid surface rotation, when a distinct
  *     reference exists
  * @param inertialRadialVelocity outward component of inertial relative velocity, when a radial axis exists
- * @param inertialTangentialVelocity counterclockwise tangential component of inertial relative velocity, when
+ * @param inertialTangentialVelocity tangential magnitude of inertial relative velocity, when
  *     defined
  * @param surfaceRadialVelocity outward component of rotating-surface-relative velocity, when defined
- * @param surfaceTangentialVelocity counterclockwise tangential component of rotating-surface-relative velocity,
+ * @param surfaceTangentialVelocity tangential magnitude of rotating-surface-relative velocity,
  *     when defined
  * @param distance center-to-center range in meters, when a reference exists
  * @param surfaceClearance signed range in meters minus the combined bounding radii, when available
  * @param relativeSpeed magnitude of the selected relative velocity, in m/s, when defined
  * @param radialVelocity selected outward speed in m/s, when defined
  * @param closingSpeed negative of the selected radial speed, in m/s, positive when approaching
- * @param tangentialVelocity selected counterclockwise tangential speed in m/s, when defined
+ * @param tangentialVelocity selected tangential speed magnitude in m/s, when defined
  * @param timeToClosestApproach nonnegative constant-velocity time to closest approach, in seconds
  * @param closestApproachDistance predicted center distance at closest approach, in meters
  * @param timeToSurfaceIntersection projected straight-line time in seconds to the combined bounds, if a crossing

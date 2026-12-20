@@ -52,23 +52,28 @@ public final class KinematicTransform extends TransformAccumulator<KinematicTran
 
     public Vec3 transformAngularVelocity(Vec3 local) {
         Vec3 result = new Vec3(0, 0, 0);
-        spatial.transformDirection(local, result);
-        result.set(result.x + omega.x, result.y + omega.y, result.z + omega.z);
+        transformAngularVelocity(local, result);
         return result;
+    }
+
+    /** Transforms angular velocity into target axes. */
+    public void transformAngularVelocity(Vec3 local, Vec3 output) {
+        spatial.transformDirection(local, output);
+        output.set(output.x + omega.x, output.y + omega.y, output.z + omega.z);
     }
 
     public Vec3 transformAngularAcceleration(Vec3 localOmega, Vec3 localAlpha) {
         Vec3 result = new Vec3(0, 0, 0);
-        Vec3 rotatedOmega = new Vec3(0, 0, 0);
-        Vec3.cross(omega, rotatedDirection(localOmega, rotatedOmega), temp);
-        spatial.transformDirection(localAlpha, result);
-        result.set(result.x + alpha.x + temp.x, result.y + alpha.y + temp.y, result.z + alpha.z + temp.z);
+        transformAngularAcceleration(localOmega, localAlpha, result);
         return result;
     }
 
-    private Vec3 rotatedDirection(Vec3 input, Vec3 output) {
-        spatial.transformDirection(input, output);
-        return output;
+    /** Includes the change of angular axes in a rotating frame. */
+    public void transformAngularAcceleration(Vec3 localOmega, Vec3 localAlpha, Vec3 output) {
+        spatial.transformDirection(localOmega, p);
+        Vec3.cross(omega, p, cross);
+        spatial.transformDirection(localAlpha, output);
+        output.set(output.x + alpha.x + cross.x, output.y + alpha.y + cross.y, output.z + alpha.z + cross.z);
     }
 
     @Override KinematicTransform emptyTransform() { return new KinematicTransform(); }
@@ -92,10 +97,8 @@ public final class KinematicTransform extends TransformAccumulator<KinematicTran
     @Override void prepend(KinematicTransform parent) {
         parent.transformAcceleration(spatial.translation, velocity, acceleration, acceleration);
         parent.transformVelocity(spatial.translation, velocity, velocity);
-        Vec3 nextAlpha = parent.transformAngularAcceleration(omega, alpha);
-        Vec3 nextOmega = parent.transformAngularVelocity(omega);
-        alpha.set(nextAlpha);
-        omega.set(nextOmega);
+        parent.transformAngularAcceleration(omega, alpha, alpha);
+        parent.transformAngularVelocity(omega, omega);
         spatial.prepend(parent.spatial);
     }
 
@@ -105,8 +108,10 @@ public final class KinematicTransform extends TransformAccumulator<KinematicTran
         Quaternion rotation = target.spatial.rotation;
         velocity.set(velocity.x - target.velocity.x, velocity.y - target.velocity.y, velocity.z - target.velocity.z);
         rotation.inverseRotate(velocity, velocity);
-        Vec3 targetOmega = rotation.inverseRotate(target.omega);
-        Vec3 targetAlpha = rotation.inverseRotate(target.alpha);
+        Vec3 targetOmega = p;
+        Vec3 targetAlpha = a;
+        rotation.inverseRotate(target.omega, targetOmega);
+        rotation.inverseRotate(target.alpha, targetAlpha);
         Vec3.cross(targetOmega, position, cross);
         velocity.set(velocity.x - cross.x, velocity.y - cross.y, velocity.z - cross.z);
         acceleration.set(acceleration.x - target.acceleration.x, acceleration.y - target.acceleration.y, acceleration.z - target.acceleration.z);

@@ -17,7 +17,7 @@ public final class CameraControls implements InteractiveUIComponent {
 
     public CameraControls(Camera camera) { this.camera = camera; }
     public void preparePointerRouting(boolean control, boolean shift) { modifier = control; }
-    @Override public boolean hitFallback(double x, double y) { return modifier; }
+    @Override public boolean hitScreen(double x, double y) { return modifier; }
     @Override public boolean acceptsButton(MouseButton button) { return modifier && button == MouseButton.PRIMARY; }
     @Override public void mousePressed(MouseButton button, MousePosition position) {
         anchor = position;

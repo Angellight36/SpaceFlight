@@ -68,10 +68,10 @@ public record ForceBreakdownSnapshot(SnapshotContext context, EntityIdentity obs
     }
 
     /**
-     * Signed outward radial, counterclockwise tangent and velocity-aligned acceleration; undefined axes stay absent.
+     * Outward radial, tangential and velocity-aligned acceleration; undefined axes stay absent.
      *
      * @param radial relative acceleration along the outward radial axis, if the axis is defined
-     * @param tangential relative acceleration along the radial axis rotated counterclockwise, if defined
+     * @param tangential relative acceleration projected along the transverse velocity direction, if defined
      * @param alongVelocity relative acceleration projected along relative velocity, if speed is nonzero
      */
     public record Projections(OptionalDouble radial, OptionalDouble tangential, OptionalDouble alongVelocity) {

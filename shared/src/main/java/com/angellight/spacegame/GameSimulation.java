@@ -60,6 +60,7 @@ public final class GameSimulation implements AutoCloseable {
                 }
             }
             gravity.updateForces();
+            gravity.captureCelestialAccelerations(state.universe.bodies);
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }
@@ -67,6 +68,7 @@ public final class GameSimulation implements AutoCloseable {
             physics.prepareStep(dt);
             celestialMotion.integrateMotion(dt);
             physics.step(dt);
+            gravity.correctCelestialVelocities(state.universe.bodies, dt);
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
     }

@@ -14,6 +14,7 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.GameInitializer;
+import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.client.ClientLoop;
 import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.client.render.RenderableRegistry;
@@ -44,41 +45,34 @@ class TcpComponentControlTest {
                 pump(server, firstLoop, secondLoop, firstKeys, secondKeys);
             }
             assertTrue(firstLoop.isReady() && secondLoop.isReady());
-            ForceComponent[] forces = new ForceComponent[4];
-            int count = 0;
-            for (var component : state.construction.getComponents()) {
-                if (component instanceof ForceComponent force) forces[count++] = force;
-            }
-            assertEquals(4, count);
+            long firstShip = firstLoop.getInspection().getObservedId();
+            long secondShip = secondLoop.getInspection().getObservedId();
+            assertTrue(firstShip != secondShip);
+            ForceComponent firstThruster = forwardThruster(state, firstShip);
+            ForceComponent secondThruster = forwardThruster(state, secondShip);
             firstKeys.setDown(KeyboardKey.W, true);
             deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (active(forces) != 2 && System.nanoTime() < deadline) {
+            while (firstThruster.getThrottle() != 1 && System.nanoTime() < deadline) {
                 pump(server, firstLoop, secondLoop, firstKeys, secondKeys);
             }
-            assertEquals(2, active(forces));
-            boolean[] firstAssignment = new boolean[4];
-            for (int index = 0; index < forces.length; index++) firstAssignment[index] = forces[index].getThrottle() > 0;
+            assertEquals(1, firstThruster.getThrottle());
+            assertEquals(0, secondThruster.getThrottle());
             firstKeys.setDown(KeyboardKey.W, false);
             secondKeys.setDown(KeyboardKey.W, true);
             deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (!reversed(forces, firstAssignment) && System.nanoTime() < deadline) {
+            while ((firstThruster.getThrottle() != 0 || secondThruster.getThrottle() != 1) && System.nanoTime() < deadline) {
                 pump(server, firstLoop, secondLoop, firstKeys, secondKeys);
             }
-            assertTrue(reversed(forces, firstAssignment));
+            assertEquals(0, firstThruster.getThrottle());
+            assertEquals(1, secondThruster.getThrottle());
         }
     }
 
-    private static boolean reversed(ForceComponent[] forces, boolean[] first) {
-        for (int index = 0; index < forces.length; index++) {
-            if ((forces[index].getThrottle() > 0) == first[index]) return false;
+    private static ForceComponent forwardThruster(GameState state, long ship) {
+        for (var component : state.construction.getComponents()) {
+            if (component instanceof ForceComponent force && force.getParentID().getValue() == ship && force.getDirection().y == 1) return force;
         }
-        return true;
-    }
-
-    private static int active(ForceComponent[] forces) {
-        int count = 0;
-        for (ForceComponent force : forces) if (force.getThrottle() > 0) count++;
-        return count;
+        throw new AssertionError("No forward thruster for ship " + ship);
     }
 
     private static ClientLoop client(Transport transport) {

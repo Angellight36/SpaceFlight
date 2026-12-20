@@ -217,12 +217,13 @@ public final class ClientLoop implements SimulationLoop {
                 setInitialScale(newest.context().environment());
             }
             presentation.apply(newest.entities());
+            latest = newest;
             if (followAssignment && assignment != null && presentation.find(assignment.structure()) != null) {
                 camera.follow(presentation.find(assignment.structure()));
                 camera.setWorldScale(new WorldScale(12));
                 followAssignment = false;
+                inspection.resetSelection(new EntityIdentity(assignment.structure(), "Local spacecraft"));
             }
-            latest = newest;
             inspection.refresh();
             status.published();
             networkDiagnostics.appliedSnapshot(newest.producedNanos(), newestMessage.receivedNanos(), start, System.nanoTime());

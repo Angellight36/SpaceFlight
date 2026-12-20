@@ -31,6 +31,7 @@ public interface PhysicalBody extends ReferenceFrame, MassProperties {
     /** Accumulators use parent axes. */
     Vec3 getAccumulatedForce();
     Vec3 getAccumulatedTorque();
+    default void getAccumulatedTorque(Vec3 output) { output.set(getAccumulatedTorque()); }
     default void getAccumulatedForce(Vec3 output) { output.set(getAccumulatedForce()); }
     void clearForces();
 
@@ -39,6 +40,7 @@ public interface PhysicalBody extends ReferenceFrame, MassProperties {
     void applyAngularImpulse(Vec3 impulse);
     Vec3 getAccumulatedImpulse();
     Vec3 getAccumulatedAngularImpulse();
+    default void getAccumulatedAngularImpulse(Vec3 output) { output.set(getAccumulatedAngularImpulse()); }
     default void getAccumulatedImpulse(Vec3 output) { output.set(getAccumulatedImpulse()); }
     void clearImpulses();
 

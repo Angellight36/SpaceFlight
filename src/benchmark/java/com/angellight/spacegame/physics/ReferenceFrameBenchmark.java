@@ -5,8 +5,8 @@ import java.util.Arrays;
 import java.util.Locale;
 
 import com.angellight.spacegame.GameState;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.world.BodyFactory;
 import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
@@ -66,13 +66,13 @@ public final class ReferenceFrameBenchmark {
         double total = 0;
         for (int index = 0; index < iterations; index++) {
             fixture.point.x = 3 + (index & 127) * 0.01;
-            Vec2 position = ReferenceFrameTransform.transformPosition(fixture.source, fixture.target, fixture.point, fixture.state.identities);
+            Vec3 position = ReferenceFrameTransform.transformPosition(fixture.source, fixture.target, fixture.point, fixture.state.identities);
             if (workload == Workload.SPATIAL) {
-                Angle2D orientation = ReferenceFrameTransform.transformOrientation(fixture.source, fixture.target, fixture.orientation, fixture.state.identities);
-                total += position.x + position.y + orientation.getCos();
+                Quaternion orientation = ReferenceFrameTransform.transformOrientation(fixture.source, fixture.target, fixture.orientation, fixture.state.identities);
+                total += position.x + position.y + orientation.w();
             } else {
-                Vec2 velocity = ReferenceFrameTransform.transformVelocity(fixture.source, fixture.target, fixture.point, fixture.velocity, fixture.state.identities);
-                Vec2 acceleration = ReferenceFrameTransform.transformAcceleration(fixture.source, fixture.target, fixture.point, fixture.velocity, fixture.acceleration, fixture.state.identities);
+                Vec3 velocity = ReferenceFrameTransform.transformVelocity(fixture.source, fixture.target, fixture.point, fixture.velocity, fixture.state.identities);
+                Vec3 acceleration = ReferenceFrameTransform.transformAcceleration(fixture.source, fixture.target, fixture.point, fixture.velocity, fixture.acceleration, fixture.state.identities);
                 total += position.x + velocity.y + acceleration.x;
             }
         }
@@ -87,7 +87,7 @@ public final class ReferenceFrameBenchmark {
                 ReferenceFrameTransform.resolveSpatial(fixture.source, fixture.target, fixture.state.identities, fixture.spatial);
                 fixture.spatial.transformPosition(fixture.point, fixture.positionOutput);
                 fixture.spatial.transformOrientation(fixture.orientation, fixture.orientationOutput);
-                total += fixture.positionOutput.x + fixture.positionOutput.y + fixture.orientationOutput.getCos();
+                total += fixture.positionOutput.x + fixture.positionOutput.y + fixture.orientationOutput.w();
             } else {
                 ReferenceFrameTransform.resolveKinematic(fixture.source, fixture.target, fixture.state.identities, fixture.kinematic);
                 fixture.kinematic.transformPosition(fixture.point, fixture.positionOutput);
@@ -124,23 +124,29 @@ public final class ReferenceFrameBenchmark {
         private final GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         private final ImmutableReferenceFrame source;
         private final ImmutableReferenceFrame target;
-        private final Vec2 point = new Vec2(3, 4);
-        private final Vec2 velocity = new Vec2(5, 6);
-        private final Vec2 acceleration = new Vec2(0.7, 0.8);
-        private final Angle2D orientation = new Angle2D(0.3);
+        private final Vec3 point = new Vec3(3, 4, 2);
+        private final Vec3 velocity = new Vec3(5, 6, -1);
+        private final Vec3 acceleration = new Vec3(0.7, 0.8, 0.4);
+        private final Quaternion orientation = rotation(0.1, 0.2, 0.3);
         private final SpatialTransform spatial = new SpatialTransform();
         private final KinematicTransform kinematic = new KinematicTransform();
-        private final Vec2 positionOutput = new Vec2(0, 0);
-        private final Vec2 velocityOutput = new Vec2(0, 0);
-        private final Vec2 accelerationOutput = new Vec2(0, 0);
-        private final Angle2D orientationOutput = new Angle2D();
+        private final Vec3 positionOutput = new Vec3(0, 0);
+        private final Vec3 velocityOutput = new Vec3(0, 0);
+        private final Vec3 accelerationOutput = new Vec3(0, 0);
+        private final Quaternion orientationOutput = new Quaternion();
+
+        private static Quaternion rotation(double x, double y, double z) {
+            Quaternion result = new Quaternion();
+            Quaternion.fromRotationVector(new Vec3(x, y, z), result);
+            return result;
+        }
 
         private Fixture(int sourceDepth, int targetDepth) {
             CelestialBody root = BodyFactory.star(state.identification).spawn(state.universe);
-            root.setPosition(new Vec2(1e12, -1e12));
-            root.setVelocity(new Vec2(10, -20));
-            root.setAcceleration(new Vec2(0.1, -0.2));
-            root.setAngularVelocity(0.01);
+            root.setPosition(new Vec3(1e12, -1e12));
+            root.setVelocity(new Vec3(10, -20));
+            root.setAcceleration(new Vec3(0.1, -0.2));
+            root.setAngularVelocity(new Vec3(0.002, 0.003, 0.01));
             source = branch(root, sourceDepth, -1);
             target = branch(root, targetDepth, 1);
         }
@@ -149,12 +155,12 @@ public final class ReferenceFrameBenchmark {
             for (int index = 0; index < depth; index++) {
                 CelestialBody level = BodyFactory.planet(state.identification).spawn(state.universe);
                 level.changeParentID(parent.getID(), state.identities);
-                level.setPosition(new Vec2(sign * (100 + index), -50 + index));
-                level.setVelocity(new Vec2(2, 3));
-                level.setAcceleration(new Vec2(0.2, 0.3));
-                level.setOrientation(new Angle2D(sign * 0.1));
-                level.setAngularVelocity(sign * 0.005);
-                level.setAngularAcceleration(sign * 0.003);
+                level.setPosition(new Vec3(sign * (100 + index), -50 + index));
+                level.setVelocity(new Vec3(2, 3));
+                level.setAcceleration(new Vec3(0.2, 0.3));
+                level.setOrientation(rotation(sign * 0.04, 0.02, sign * 0.1));
+                level.setAngularVelocity(new Vec3(0.002, sign * 0.003, sign * 0.005));
+                level.setAngularAcceleration(new Vec3(0.001, 0, sign * 0.003));
                 parent = level;
             }
             return parent;

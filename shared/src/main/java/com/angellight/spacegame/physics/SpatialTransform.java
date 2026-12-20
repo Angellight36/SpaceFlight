@@ -7,6 +7,7 @@ import com.angellight.spacegame.math.Vec3;
 public final class SpatialTransform extends TransformAccumulator<SpatialTransform> {
     final Vec3 translation = new Vec3(0, 0, 0);
     final Quaternion rotation = new Quaternion();
+    private final Quaternion inverse = new Quaternion();
 
     public void getTranslation(Vec3 output) { output.set(translation); }
     public void getRotation(Quaternion output) { output.set(rotation); }
@@ -44,7 +45,6 @@ public final class SpatialTransform extends TransformAccumulator<SpatialTransfor
     @Override void expressIn(SpatialTransform target) {
         translation.set(translation.x - target.translation.x, translation.y - target.translation.y, translation.z - target.translation.z);
         target.rotation.inverseRotate(translation, translation);
-        Quaternion inverse = new Quaternion();
         target.rotation.inverse(inverse);
         Quaternion.multiply(inverse, rotation, rotation);
     }

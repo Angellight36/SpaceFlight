@@ -136,7 +136,7 @@ public final class PhysicsHud implements UIComponent {
             hud.drawString("Surface separation m: " + number(separation), 14, 200);
             hud.drawString(String.format(Locale.ROOT, "p m: (%+.9g, %+.9g)", body.position().x(), body.position().y()), 14, 217);
             hud.drawString("p rel m: " + (inspection == null ? "N/A" : vector(inspection.position())), 14, 234);
-            hud.drawString(String.format(Locale.ROOT, "Angular velocity: %+.4g rad/s", body.angularVelocity()), 14, 251);
+            hud.drawString("Angular velocity rad/s: " + vector(body.angularVelocity()), 14, 251);
             hud.drawString("Periapsis altitude m: " + (elements == null ? "N/A" : number(OptionalDouble.of(elements.periapsisAltitude()))), 14, 268);
             hud.drawString("Apoapsis altitude m: " + (elements == null ? "N/A" : number(elements.apoapsisAltitude())), 14, 285);
             hud.drawString("Eccentricity: " + (elements == null ? "N/A" : String.format(Locale.ROOT, "%.7g", elements.eccentricity())), 14, 302);
@@ -152,7 +152,7 @@ public final class PhysicsHud implements UIComponent {
     }
 
     private static String vector(SnapshotVector vector) {
-        return String.format(Locale.ROOT, "(%+.4g, %+.4g)", vector.x(), vector.y());
+        return String.format(Locale.ROOT, "(%+.4g, %+.4g, %+.4g)", vector.x(), vector.y(), vector.z());
     }
 
     private static String number(OptionalDouble value) {

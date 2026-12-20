@@ -14,8 +14,7 @@ import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.client.camera.Camera;
-import com.angellight.spacegame.client.render.BodyRenderable;
-import com.angellight.spacegame.client.render.GeometryRenderable;
+import com.angellight.spacegame.client.render.SceneObject;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.network.transport.InProcessTransport;
@@ -47,8 +46,8 @@ class ClientLoopTest {
             server.update(0.01);
             loop.step(0.01, new KeyboardState(), IDLE);
             assertTrue(loop.isReady());
-            assertEquals(celestialBodyCount + 3, loop.getLatestSnapshot().orElseThrow().entities().size());
-            assertEquals(celestialBodyCount + 3, state.physics.size());
+            assertEquals(celestialBodyCount + 10, loop.getLatestSnapshot().orElseThrow().entities().size());
+            assertEquals(celestialBodyCount + 10, state.physics.size());
             for (var entity : loop.getEntitySnapshots()) {
                 assertTrue(entity.component(CelestialSnapshot.class).isPresent() || entity.component(VisualSnapshot.class).isPresent());
             }
@@ -56,11 +55,11 @@ class ClientLoopTest {
             int visualCount = 0;
             while (visual.hasNext()) {
                 var next = visual.next();
-                assertTrue(next instanceof BodyRenderable || next instanceof GeometryRenderable);
+                assertTrue(next instanceof SceneObject);
                 visualCount++;
             }
-            assertEquals(celestialBodyCount + 3, visualCount);
-            assertTrue(camera.getFollowTarget() instanceof GeometryRenderable);
+            assertEquals(celestialBodyCount + 10, visualCount);
+            assertTrue(camera.getFollowTarget() instanceof SceneObject);
 
             double initialX = camera.getX();
             double initialY = camera.getY();

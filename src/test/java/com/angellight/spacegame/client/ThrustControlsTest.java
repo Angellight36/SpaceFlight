@@ -1,6 +1,6 @@
 package com.angellight.spacegame.client;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -10,18 +10,17 @@ import com.angellight.spacegame.client.input.ThrustControls;
 
 class ThrustControlsTest {
     @Test
-    void keysCombineWithoutReverseThrust() {
+    void keysCombineTranslationAndBalancedRotationPairs() {
         ThrustControls controls = new ThrustControls();
         KeyboardState keys = new KeyboardState();
-        assertEquals(new ThrustControls.Settings(0, 0), controls.read(keys));
-        keys.setDown(KeyboardKey.A, true);
-        assertEquals(new ThrustControls.Settings(0, 1), controls.read(keys));
-        keys.setDown(KeyboardKey.A, false);
         keys.setDown(KeyboardKey.D, true);
-        assertEquals(new ThrustControls.Settings(1, 0), controls.read(keys));
-        keys.setDown(KeyboardKey.W, true);
-        assertEquals(new ThrustControls.Settings(1, 1), controls.read(keys));
-        keys.setDown(KeyboardKey.SHIFT, true);
-        assertEquals(new ThrustControls.Settings(0, 0), controls.read(keys));
+        keys.setDown(KeyboardKey.S, true);
+        keys.setDown(KeyboardKey.E, true);
+        keys.setDown(KeyboardKey.I, true);
+        keys.setDown(KeyboardKey.L, true);
+        keys.setDown(KeyboardKey.U, true);
+        assertArrayEquals(new double[] {1,-1,1,1,-1,-1,1,1,-1}, controls.read(keys));
+        keys.setDown(KeyboardKey.CONTROL, true);
+        assertArrayEquals(new double[9], controls.read(keys));
     }
 }

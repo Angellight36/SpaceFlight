@@ -6,9 +6,10 @@ import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.Test;
 
 import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.geometry.OrientedBox;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.geometry.CompoundGeometry;
+import com.angellight.spacegame.geometry.Sphere;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.math.VectorMath;
 
 /** Protects barycentric state and recursive velocity changes without changing internal motion. */
@@ -26,16 +27,16 @@ class OrbitalSystemTest {
         assertEquals(8, system.getMass());
         assertVector(system.getOrbitalPosition(), 7, -2);
         assertVector(system.getOrbitalVelocity(), -1, -1);
-        Vec2 position = system.getOrbitalPosition();
-        Vec2 velocity = system.getOrbitalVelocity();
+        Vec3 position = system.getOrbitalPosition();
+        Vec3 velocity = system.getOrbitalVelocity();
         position.x = 999;
         velocity.y = 999;
         assertVector(system.getOrbitalPosition(), 7, -2);
         assertVector(system.getOrbitalVelocity(), -1, -1);
 
         first.setMass(2);
-        second.setPosition(new Vec2(-6, 9));
-        second.setOrbitalVelocity(new Vec2(-5, 7));
+        second.setPosition(new Vec3(-6, 9));
+        second.setOrbitalVelocity(new Vec3(-5, 7));
         assertEquals(4, system.getMass());
         assertVector(system.getOrbitalPosition(), 2, 2);
         assertVector(system.getOrbitalVelocity(), -2, 2);
@@ -52,7 +53,7 @@ class OrbitalSystemTest {
         assertVector(system.getOrbitalPosition(), -22d / 3, 0.375);
         assertVector(system.getOrbitalVelocity(), 4, -1d / 6);
 
-        system.setOrbitalVelocity(new Vec2(-2, 3));
+        system.setOrbitalVelocity(new Vec3(-2, 3));
         assertVector(system.getOrbitalVelocity(), -2, 3);
         assertVector(star.getOrbitalVelocity(), -1, 13d / 6);
         assertVector(planet.getOrbitalVelocity(), -10, 61d / 6);
@@ -69,13 +70,11 @@ class OrbitalSystemTest {
     @Test
     void physicalBodyOrbitalStateUsesItsCenterOfMass() {
         TestPhysicalBody body = createBody(2, 5, 6, 0, 0);
-        body.setMassGeometry(new OrientedBox(1, 1, 2, 0, 0));
-        body.setOrientation(new Angle2D(Math.PI / 2));
-        body.setAngularVelocity(2);
-
+        body.setMassGeometry(new CompoundGeometry(java.util.List.of(new CompoundGeometry.Part(new Sphere(1), new Vec3(2,0,0), new Quaternion()))));
+        body.setOrientation(SpatialTestSupport.rotation(0, 0, Math.PI / 2));
+        body.setAngularVelocity(new Vec3(0, 0, 2));
         assertVector(body.getOrbitalPosition(), 5, 8);
-        body.setOrbitalVelocity(new Vec2(3, 4));
-
+        body.setOrbitalVelocity(new Vec3(3, 4, 0));
         assertVector(body.getOrbitalVelocity(), 3, 4);
         assertVector(body.getVelocity(), 7, 4);
     }
@@ -104,12 +103,12 @@ class OrbitalSystemTest {
 
     private static TestPhysicalBody createBody(double mass, double x, double y, double vx, double vy) {
         TestPhysicalBody body = new TestPhysicalBody(TEST_IDS, mass);
-        body.setPosition(new Vec2(x, y));
-        body.setVelocity(new Vec2(vx, vy));
+        body.setPosition(new Vec3(x, y));
+        body.setVelocity(new Vec3(vx, vy));
         return body;
     }
 
-    private static void assertVector(Vec2 actual, double x, double y) {
+    private static void assertVector(Vec3 actual, double x, double y) {
         assertEquals(x, actual.x, 1e-12);
         assertEquals(y, actual.y, 1e-12);
     }

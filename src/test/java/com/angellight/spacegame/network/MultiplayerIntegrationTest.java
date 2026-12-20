@@ -48,19 +48,19 @@ class MultiplayerIntegrationTest {
 
             assertTrue(first.loop.isReady());
             assertTrue(second.loop.isReady());
-            assertEquals(worldBodyCount + 6, first.loop.getEntitySnapshots().size());
+            assertEquals(worldBodyCount + 20, first.loop.getEntitySnapshots().size());
             assertEquals(first.loop.getLatestSnapshot().orElseThrow().context(), second.loop.getLatestSnapshot().orElseThrow().context());
             for (var entity : first.loop.getEntitySnapshots()) {
                 assertTrue(entity.component(CelestialSnapshot.class).isPresent() || entity.component(VisualSnapshot.class).isPresent());
             }
             assertFalse(first.loop.getEntitySnapshots().get(0).identity().name().startsWith("SHIP"));
 
-            ForceComponent[] thrusters = new ForceComponent[4];
+            ForceComponent[] thrusters = new ForceComponent[18];
             int count = 0;
             for (var component : state.construction.getComponents()) {
                 if (component instanceof ForceComponent force) thrusters[count++] = force;
             }
-            assertEquals(4, count);
+            assertEquals(18, count);
             KeyboardState firstThrust = new KeyboardState();
             firstThrust.setDown(KeyboardKey.W, true);
             KeyboardState secondThrust = new KeyboardState();
@@ -68,10 +68,9 @@ class MultiplayerIntegrationTest {
             first.loop.step(0.01, firstThrust, IDLE);
             second.loop.step(0.01, secondThrust, IDLE);
             server.update(0.01);
-            assertEquals(1, thrusters[0].getThrottle());
             assertEquals(1, thrusters[1].getThrottle());
-            assertEquals(0, thrusters[2].getThrottle());
-            assertEquals(1, thrusters[3].getThrottle());
+            assertEquals(0, thrusters[10].getThrottle());
+            assertEquals(-1, thrusters[9].getThrottle());
 
             double secondX = second.camera.getX();
             double secondY = second.camera.getY();
@@ -86,10 +85,9 @@ class MultiplayerIntegrationTest {
 
             firstSocket.close();
             server.update(0.01);
-            assertEquals(0, thrusters[0].getThrottle());
             assertEquals(0, thrusters[1].getThrottle());
-            assertEquals(1, thrusters[3].getThrottle());
-            assertEquals(6, state.construction.componentCount());
+            assertEquals(-1, thrusters[9].getThrottle());
+            assertEquals(20, state.construction.componentCount());
         }
     }
 

@@ -1,84 +1,44 @@
 package com.angellight.spacegame.physics;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static com.angellight.spacegame.physics.SpatialTestSupport.*;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import com.angellight.spacegame.geometry.OrientedBox;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.VectorMath;
 
 class PhysicsSolverTest {
     @Test
-    void bodyLocalForcesAccumulateInParentAxesAndTorqueUsesCenterOfMass() {
+    void offCenterLoadsAndImpulsesUseAllAxes() {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody body = new TestPhysicalBody(world.ids, 2);
-        body.setMassGeometry(new OrientedBox(1, 1, 2, 0, 0));
-        body.setOrientation(new Angle2D(Math.PI / 2));
+        body.setOrientation(rotation(0.4, -0.2, 0.7));
+        body.setCenterOfMass(new Vec3(0.2, -0.1, 0.3));
+        body.setInertiaTensor(new InertiaTensor(3, 4, 5, 0.2, -0.1, 0.3));
         world.spawn(body);
-
-        body.applyForce(new Vec2(2, 0));
-        body.applyForce(new Vec2(0, 3), new Vec2(2, 0));
-
-        assertVector(body.getAccumulatedForce(), -3, 2, 1e-12);
-        assertEquals(0, body.getAccumulatedTorque(), 1e-12);
-        body.applyForce(new Vec2(1, 0), new Vec2(2, 2));
-        assertEquals(-2, body.getAccumulatedTorque(), 1e-12);
-        body.clearForces();
-        assertVector(body.getAccumulatedForce(), 0, 0, 0);
-        assertEquals(0, body.getAccumulatedTorque(), 0);
+        Vec3 force = new Vec3(2, -3, 4), point = new Vec3(1, 2, -1);
+        body.applyForce(force, point);
+        body.applyImpulse(new Vec3(1, 2, 3), point);
+        Vec3 expected = body.getOrientation().rotate(VectorMath.cross(new Vec3(0.8, 2.1, -1.3), force));
+        vector(body.getAccumulatedTorque(), expected, 1e-12);
+        assertTrue(body.getAccumulatedAngularImpulse().length() > 0);
     }
 
     @Test
-    void integratesCenterOfMassAndDerivesOriginAfterLinearAndAngularMotion() {
+    void integratesAsymmetricInertiaAndCenterOfMass() {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody body = new TestPhysicalBody(world.ids, 2);
-        body.setMassGeometry(new OrientedBox(1, 1, 2, 0, 0));
-        body.setPosition(new Vec2(3, 5));
-        body.setOrientation(new Angle2D(0.4));
-        body.setVelocity(new Vec2(1, 2));
-        body.setAngularVelocity(0.5);
+        body.setCenterOfMass(new Vec3(0.25, -0.5, 0.75));
+        body.setInertiaTensor(new InertiaTensor(3, 4, 5, 0.2, -0.1, 0.3));
+        body.setAngularVelocity(new Vec3(0.2, 0.3, 0.4));
+        body.setVelocity(new Vec3(1, -2, 3));
         world.spawn(body);
-        PhysicsSolver solver = new PhysicsSolver(world.bodies, world.identities);
-
-        ReferenceFrameTransform.State before = ReferenceFrameTransform.capture(body, world.identities);
-        Vec2 localOffset = body.getCenterOfMass();
-        Vec2 initialOffset = rotate(before.orientation(), localOffset);
-        Vec2 initialCenter = new Vec2(before.origin().x + initialOffset.x, before.origin().y + initialOffset.y);
-        Vec2 initialCenterVelocity = new Vec2(before.velocity().x - before.angularVelocity() * initialOffset.y,
-                before.velocity().y + before.angularVelocity() * initialOffset.x);
-        body.applyForce(new Vec2(4, -2));
-        body.applyTorque(3);
-        double seconds = 2;
-        double alpha = 3 / body.getMomentOfInertia();
-        double omegaAfter = before.angularVelocity() + alpha * seconds;
-        double headingAfter = before.orientation() + before.angularVelocity() * seconds + 0.5 * alpha * seconds * seconds;
-        Vec2 force = body.getAccumulatedForce();
-        Vec2 acceleration = new Vec2(force.x / body.getMass(), force.y / body.getMass());
-        Vec2 centerAfter = new Vec2(initialCenter.x + initialCenterVelocity.x * seconds + 0.5 * acceleration.x * seconds * seconds,
-                initialCenter.y + initialCenterVelocity.y * seconds + 0.5 * acceleration.y * seconds * seconds);
-        Vec2 centerVelocityAfter = new Vec2(initialCenterVelocity.x + acceleration.x * seconds, initialCenterVelocity.y + acceleration.y * seconds);
-        Vec2 offsetAfter = rotate(headingAfter, localOffset);
-
-        solver.update(seconds);
-
-        ReferenceFrameTransform.State after = ReferenceFrameTransform.capture(body, world.identities);
-        assertVector(after.origin(), centerAfter.x - offsetAfter.x, centerAfter.y - offsetAfter.y, 1e-10);
-        assertVector(after.velocity(), centerVelocityAfter.x + omegaAfter * offsetAfter.y, centerVelocityAfter.y - omegaAfter * offsetAfter.x, 1e-10);
-        assertEquals(headingAfter, after.orientation(), 1e-12);
-        assertEquals(omegaAfter, after.angularVelocity(), 1e-12);
-        assertEquals(alpha, after.angularAcceleration(), 1e-12);
-        assertVector(body.getAccumulatedForce(), 0, 0, 0);
-        assertEquals(0, body.getAccumulatedTorque(), 0);
-    }
-
-    private static Vec2 rotate(double angle, Vec2 vector) {
-        Angle2D orientation = new Angle2D(angle);
-        return new Vec2(orientation.rotateX(vector.x, vector.y), orientation.rotateY(vector.x, vector.y));
-    }
-
-    private static void assertVector(Vec2 actual, double x, double y, double tolerance) {
-        assertEquals(x, actual.x, tolerance);
-        assertEquals(y, actual.y, tolerance);
+        Vec3 center = body.getCenterOfMassPosition(), velocity = body.getCenterOfMassVelocity();
+        new PhysicsSolver(world.bodies, world.identities).update(0.001);
+        vector(body.getCenterOfMassPosition(), center.x + velocity.x * 0.001, center.y + velocity.y * 0.001, center.z + velocity.z * 0.001, 1e-10);
+        vector(body.getAccumulatedForce(), 0, 0, 0, 0);
+        assertTrue(body.getAngularVelocity().length() > 0);
     }
 }

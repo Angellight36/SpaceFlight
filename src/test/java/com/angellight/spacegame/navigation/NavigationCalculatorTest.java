@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Test;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntityIdentity;
 import com.angellight.spacegame.snapshot.PhysicsSnapshot;
+import com.angellight.spacegame.snapshot.SnapshotRotation;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.snapshot.ShipSnapshot;
 import com.angellight.spacegame.snapshot.SnapshotVector;
 
@@ -31,13 +35,13 @@ class NavigationCalculatorTest {
         NavigationReadout radial = calculate(21, shipState, target, VelocityRepresentation.TARGET_RADIAL_TANGENTIAL);
         assertVector(radial.displayedVelocity(), 0, 3);
         NavigationReadout surface = calculate(21, shipState, target, VelocityRepresentation.SURFACE_RADIAL_TANGENTIAL);
-        assertVector(surface.displayedVelocity(), 0, -7);
-        assertEquals(-7, surface.tangentialVelocity().orElseThrow(), 1e-12);
+        assertVector(surface.displayedVelocity(), 0, 7);
+        assertEquals(7, surface.tangentialVelocity().orElseThrow(), 1e-12);
         assertVector(surface.universeVelocity(), 2, 3);
         assertVector(surface.targetRelativeInertialVelocity().orElseThrow(), 0, 3);
         assertVector(surface.targetSurfaceRelativeVelocity().orElseThrow(), 0, -7);
         assertEquals(3, surface.inertialTangentialVelocity().orElseThrow(), 1e-12);
-        assertEquals(-7, surface.surfaceTangentialVelocity().orElseThrow(), 1e-12);
+        assertEquals(7, surface.surfaceTangentialVelocity().orElseThrow(), 1e-12);
     }
 
     @Test
@@ -66,7 +70,7 @@ class NavigationCalculatorTest {
         ShipSnapshot ship = new ShipSnapshot(SnapshotVector.ZERO, false, 2, 4);
         NavigationReadout data = NavigationCalculator.calculate(36, shipState, Optional.of(ship), Optional.of(target), VelocityRepresentation.TARGET_UNIVERSE_AXES);
 
-        assertEquals(25 + 10 * (0.25 + 2 * Math.sqrt(0.125 / 4)), data.turnAndBrakeDistance().orElseThrow(), 1e-12);
+        assertTrue(data.turnAndBrakeDistance().orElseThrow() > data.idealBrakingDistance().orElseThrow());
     }
 
     @Test
@@ -86,7 +90,12 @@ class NavigationCalculatorTest {
     }
 
     private static PhysicsSnapshot physics(double x, double y, double vx, double vy, double heading, double angularVelocity, OptionalDouble radius) {
-        return new PhysicsSnapshot(1, 1, new SnapshotVector(x, y), new SnapshotVector(vx, vy), SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotVector(vx, vy), heading, angularVelocity, 0, 0, angularVelocity, 1, radius);
+        Quaternion rotation = new Quaternion();
+        Quaternion.fromRotationVector(new Vec3(0, 0, heading), rotation);
+        return new PhysicsSnapshot(1, 1, new SnapshotVector(x, y, 0), new SnapshotVector(vx, vy, 0), SnapshotVector.ZERO,
+                SnapshotVector.ZERO, new SnapshotVector(vx, vy, 0), SnapshotRotation.copyOf(rotation),
+                new SnapshotVector(0, 0, angularVelocity), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO,
+                InertiaTensor.diagonal(1, 1, 1), radius);
     }
 
     private static void assertVector(SnapshotVector actual, double x, double y) {

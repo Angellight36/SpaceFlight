@@ -116,15 +116,13 @@ public final class NavigationCalculator {
         return new NavigationReadout(shownPosition, displayVelocity, observed.velocity(), inertialVelocityMeasurement, surfaceVelocityMeasurement, inertialRadial, inertialTangential, surfaceRadial, surfaceTangential, range, clearance, speed, radial, closing, tangential, timeToClosest, closestDistance, surfaceTime, idealDistance, idealTime, turnDistance, warning);
     }
 
-    /** Estimates a rest-to-rest turn using the available angular acceleration and signed heading error. */
-    private static double estimateTurnTime(double signedRequestedAngle, double angularVelocity, double angularAcceleration) {
-        if (!(angularAcceleration > 0) || !Double.isFinite(angularAcceleration)) {
-            return Double.POSITIVE_INFINITY;
-        }
-        double stoppingTime = Math.abs(angularVelocity) / angularAcceleration;
-        double stoppingDrift = angularVelocity * Math.abs(angularVelocity) / (2 * angularAcceleration);
-        double residualAngle = Math.abs(Math.atan2(Math.sin(signedRequestedAngle - stoppingDrift), Math.cos(signedRequestedAngle - stoppingDrift)));
-        return stoppingTime + 2 * Math.sqrt(residualAngle / angularAcceleration);
+    /** Estimates a conservative turn time by stopping the current rotation first. */
+    private static double estimateTurnTime(double angle, double angularSpeed, double angularAcceleration) {
+        if (!(angularAcceleration > 0) || !Double.isFinite(angularAcceleration)) return Double.POSITIVE_INFINITY;
+        double stoppingTime = angularSpeed / angularAcceleration;
+        double stoppingDrift = 0.5 * angularSpeed * stoppingTime;
+        double remainingAngle = Math.min(Math.PI, angle + stoppingDrift);
+        return stoppingTime + 2 * Math.sqrt(remainingAngle / angularAcceleration);
     }
 
     /** Solves the linear radial crossing estimate for a requested circular-distance threshold. */

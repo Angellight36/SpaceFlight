@@ -2,7 +2,7 @@ package com.angellight.spacegame.serialization;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,13 +16,13 @@ import javax.tools.ToolProvider;
 class SerializationRegistryTest {
     @Test
     void vectorCodecRoundTripsThroughExplicitRegistry() {
-        Vec2 original = new Vec2(1.2345678901234567e120, -4.5e-200);
+        Vec3 original = new Vec3(1.2345678901234567e120, -4.5e-200);
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("Position", original);
         DataNode root = SerializationParser.parse(buffer.toString());
         SerializationRegistry registry = new SerializationRegistry();
-        registry.register(Vec2.class, original.getCodec());
-        Vec2 copy = registry.deserialize(Vec2.class, root.get("Position"));
+        registry.register(Vec3.class, original.getCodec());
+        Vec3 copy = registry.deserialize(Vec3.class, root.get("Position"));
         assertEquals(original.x, copy.x);
         assertEquals(original.y, copy.y);
         assertNotSame(original, copy);
@@ -34,25 +34,25 @@ class SerializationRegistryTest {
         SerializationRegistry registry = new SerializationRegistry();
         DataNode node = SerializationParser.parse("X:1\nY:2\n");
         assertThrows(IllegalArgumentException.class, new Missing(registry, node));
-        registry.register(Vec2.class, new Vec2.Codec());
-        assertTrue(registry.getCodec(Vec2.class) instanceof Vec2.Codec);
+        registry.register(Vec3.class, new Vec3.Codec());
+        assertTrue(registry.getCodec(Vec3.class) instanceof Vec3.Codec);
         assertThrows(IllegalArgumentException.class, new Duplicate(registry));
         assertThrows(IllegalArgumentException.class, new Unbound(node));
     }
 
     @Test
     void typedCollectionsRoundTripWithoutReflectionOrObjectFallback() {
-        java.util.List<Vec2> vectors = java.util.List.of(new Vec2(1, -2), new Vec2(3, 4));
+        java.util.List<Vec3> vectors = java.util.List.of(new Vec3(1, -2), new Vec3(3, 4));
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("Vectors", vectors);
-        buffer.put("Empty", java.util.List.<Vec2>of());
+        buffer.put("Empty", java.util.List.<Vec3>of());
         SerializationRegistry registry = new SerializationRegistry();
-        registry.register(Vec2.class, new Vec2.Codec());
+        registry.register(Vec3.class, new Vec3.Codec());
         DataNode data = registry.bind(SerializationParser.parse(buffer.toString()));
         java.util.List<DataNode> entries = data.get("Vectors").entries();
         assertEquals(2, entries.size());
-        assertEquals(-2, entries.get(0).asObject(Vec2.class).y);
-        assertEquals(3, entries.get(1).asObject(Vec2.class).x);
+        assertEquals(-2, entries.get(0).asObject(Vec3.class).y);
+        assertEquals(3, entries.get(1).asObject(Vec3.class).x);
         assertTrue(data.get("Empty").entries().isEmpty());
     }
 
@@ -98,8 +98,8 @@ class SerializationRegistryTest {
         Path output = Path.of("build", "tmp", "serialization-type-check");
         Files.createDirectories(output);
         List<String> options = List.of("-proc:none", "-classpath", classes.toString(), "-d", output.toString());
-        String imports = "import com.angellight.spacegame.serialization.*; import com.angellight.spacegame.math.Vec2; ";
-        Source valid = new Source("Valid", imports + "class Valid { void write(SerializationBuffer b, Vec2 v) { b.put(\"v\", v); b.put(\"values\", java.util.List.of(v)); } }");
+        String imports = "import com.angellight.spacegame.serialization.*; import com.angellight.spacegame.math.Vec3; ";
+        Source valid = new Source("Valid", imports + "class Valid { void write(SerializationBuffer b, Vec3 v) { b.put(\"v\", v); b.put(\"values\", java.util.List.of(v)); } }");
         Source invalid = new Source("Invalid", imports + "class Invalid { void write(SerializationBuffer b) { b.put(\"v\", new Object()); } }");
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         assertTrue(compiler.getTask(null, null, diagnostics, options, null, List.of(valid)).call(), diagnostics.getDiagnostics().toString());
@@ -116,12 +116,12 @@ class SerializationRegistryTest {
     }
 
     private record Missing(SerializationRegistry registry, DataNode node) implements org.junit.jupiter.api.function.Executable {
-        @Override public void execute() { registry.deserialize(Vec2.class, node); }
+        @Override public void execute() { registry.deserialize(Vec3.class, node); }
     }
     private record Duplicate(SerializationRegistry registry) implements org.junit.jupiter.api.function.Executable {
-        @Override public void execute() { registry.register(Vec2.class, new Vec2.Codec()); }
+        @Override public void execute() { registry.register(Vec3.class, new Vec3.Codec()); }
     }
     private record Unbound(DataNode node) implements org.junit.jupiter.api.function.Executable {
-        @Override public void execute() { node.asObject(Vec2.class); }
+        @Override public void execute() { node.asObject(Vec3.class); }
     }
 }

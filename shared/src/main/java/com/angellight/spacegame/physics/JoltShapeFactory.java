@@ -9,13 +9,13 @@ import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.geometry.Sphere;
 import com.angellight.spacegame.math.Quaternion;
 import com.angellight.spacegame.math.Vec3;
-import com.github.stephengold.joltjni.BoxShape;
+import com.github.stephengold.joltjni.BoxShapeSettings;
 import com.github.stephengold.joltjni.ConvexHullShapeSettings;
 import com.github.stephengold.joltjni.OffsetCenterOfMassShapeSettings;
 import com.github.stephengold.joltjni.Quat;
 import com.github.stephengold.joltjni.ShapeRefC;
 import com.github.stephengold.joltjni.ShapeResult;
-import com.github.stephengold.joltjni.SphereShape;
+import com.github.stephengold.joltjni.SphereShapeSettings;
 import com.github.stephengold.joltjni.StaticCompoundShapeSettings;
 
 /** Converts component-local volumes to owned Jolt shapes with the requested center of mass. */
@@ -38,10 +38,16 @@ final class JoltShapeFactory {
 
     private static ShapeRefC createShape(Geometry geometry) {
         if (geometry instanceof Sphere sphere) {
-            try (SphereShape shape = new SphereShape(checked(sphere.radius()))) { return shape.toRefC(); }
+            try (SphereShapeSettings settings = new SphereShapeSettings(checked(sphere.radius())); ShapeResult result = settings.create()) {
+                if (!result.isValid()) throw new IllegalArgumentException("Jolt sphere: " + result.getError());
+                return result.get();
+            }
         }
         if (geometry instanceof Box box) {
-            try (BoxShape shape = new BoxShape(new com.github.stephengold.joltjni.Vec3(checked(box.halfX()), checked(box.halfY()), checked(box.halfZ())), 0)) { return shape.toRefC(); }
+            try (BoxShapeSettings settings = new BoxShapeSettings(new com.github.stephengold.joltjni.Vec3(checked(box.halfX()), checked(box.halfY()), checked(box.halfZ())), 0); ShapeResult result = settings.create()) {
+                if (!result.isValid()) throw new IllegalArgumentException("Jolt box: " + result.getError());
+                return result.get();
+            }
         }
         if (geometry instanceof ConvexHull hull) {
             com.github.stephengold.joltjni.Vec3[] vertices = new com.github.stephengold.joltjni.Vec3[hull.vertices().size()];

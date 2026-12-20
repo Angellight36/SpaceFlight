@@ -38,8 +38,8 @@ class HandshakeIntegrationTest {
             assertInstanceOf(TransportEvent.Message.class, event);
             Packet<?> packet = PacketSerializer.deserialize(((TransportEvent.Message) event).payload());
             WorldSnapshotPacket snapshot = assertInstanceOf(WorldSnapshotPacket.class, packet);
-            assertEquals(celestialBodies + 3, snapshot.entities().size());
-            assertEquals(celestialBodies + 3, state.physics.size());
+            assertEquals(celestialBodies + 10, snapshot.entities().size());
+            assertEquals(celestialBodies + 10, state.physics.size());
             boolean found = false;
             for (var entity : snapshot.entities()) {
                 if (entity.identity().id() == assignment.structure()) found = true;

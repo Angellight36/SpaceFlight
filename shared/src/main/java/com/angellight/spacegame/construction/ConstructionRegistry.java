@@ -208,6 +208,11 @@ public final class ConstructionRegistry {
         return connections.size();
     }
 
+    /** {@return the revision of the immutable point-connection membership} */
+    public long getConnectionRevision() {
+        return connections.getRevision();
+    }
+
     private <T extends Component> T registerComponent(T component, ID parentID) {
         identification.requireIssued(component.getID().getValue());
         components.requireCompatible(component);

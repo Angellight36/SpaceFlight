@@ -64,6 +64,7 @@ public final class GameSimulation implements AutoCloseable {
                 finalPreparedObserver.accept(start + step * dt);
             }
             celestialMotion.integrateForces(dt);
+            physics.prepareStep(dt);
             celestialMotion.integrateMotion(dt);
             physics.step(dt);
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);

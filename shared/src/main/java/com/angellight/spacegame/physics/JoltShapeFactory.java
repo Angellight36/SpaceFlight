@@ -12,6 +12,7 @@ import com.angellight.spacegame.geometry.Point;
 import com.angellight.spacegame.math.Vec2;
 import com.github.stephengold.joltjni.ConvexHullShapeSettings;
 import com.github.stephengold.joltjni.JoltPhysicsObject;
+import com.github.stephengold.joltjni.OffsetCenterOfMassShapeSettings;
 import com.github.stephengold.joltjni.ShapeRefC;
 import com.github.stephengold.joltjni.ShapeResult;
 import com.github.stephengold.joltjni.SphereShape;
@@ -28,12 +29,24 @@ final class JoltShapeFactory {
         StaticCompoundShapeSettings compound = new StaticCompoundShapeSettings();
         List<JoltPhysicsObject> children = new ArrayList<>();
         try {
-            append(geometry, 0, 0, 0, centerOfMass, compound, children);
+            append(geometry, 0, 0, 0, compound, children);
             try (ShapeResult result = compound.create()) {
                 if (!result.isValid()) {
                     throw new IllegalArgumentException("Jolt could not create collision geometry: " + result.getError());
                 }
-                return result.get();
+                try (ShapeRefC base = result.get()) {
+                    Vec3 nativeCenter = base.getCenterOfMass();
+                    if (centerOfMass.x == nativeCenter.getX() && centerOfMass.y == nativeCenter.getY() && nativeCenter.getZ() == 0) {
+                        return base.toRefC();
+                    }
+                    Vec3 offset = new Vec3(toFloat(centerOfMass.x - nativeCenter.getX(), "center of mass x"), toFloat(centerOfMass.y - nativeCenter.getY(), "center of mass y"), -nativeCenter.getZ());
+                    try (OffsetCenterOfMassShapeSettings settings = new OffsetCenterOfMassShapeSettings(offset, base); ShapeResult centered = settings.create()) {
+                        if (!centered.isValid()) {
+                            throw new IllegalArgumentException("Jolt could not set the center of mass: " + centered.getError());
+                        }
+                        return centered.get();
+                    }
+                }
             }
         } finally {
             for (JoltPhysicsObject child : children) {
@@ -43,21 +56,21 @@ final class JoltShapeFactory {
         }
     }
 
-    private static void append(Geometry geometry, double tx, double ty, double angle, Vec2 centerOfMass, StaticCompoundShapeSettings compound, List<JoltPhysicsObject> children) {
+    private static void append(Geometry geometry, double tx, double ty, double angle, StaticCompoundShapeSettings compound, List<JoltPhysicsObject> children) {
         if (geometry instanceof CompoundGeometry nested) {
             for (CompoundGeometry.Part part : nested.parts()) {
                 double cos = Math.cos(angle);
                 double sin = Math.sin(angle);
                 double childX = tx + cos * part.x() - sin * part.y();
                 double childY = ty + sin * part.x() + cos * part.y();
-                append(part.geometry(), childX, childY, angle + part.angle(), centerOfMass, compound, children);
+                append(part.geometry(), childX, childY, angle + part.angle(), compound, children);
             }
             return;
         }
         if (geometry instanceof Circle circle) {
             SphereShape shape = new SphereShape(toFloat(circle.radius(), "circle radius"));
             children.add(shape);
-            compound.addShape(toFloat(tx - centerOfMass.x, "circle center x"), toFloat(ty - centerOfMass.y, "circle center y"), 0, shape);
+            compound.addShape(toFloat(tx, "circle center x"), toFloat(ty, "circle center y"), 0, shape);
             return;
         }
         List<Point> vertices;
@@ -73,8 +86,8 @@ final class JoltShapeFactory {
         double sin = Math.sin(angle);
         int index = 0;
         for (Point vertex : vertices) {
-            double x = tx + cos * vertex.x() - sin * vertex.y() - centerOfMass.x;
-            double y = ty + sin * vertex.x() + cos * vertex.y() - centerOfMass.y;
+            double x = tx + cos * vertex.x() - sin * vertex.y();
+            double y = ty + sin * vertex.x() + cos * vertex.y();
             points[index++] = new Vec3(toFloat(x, "shape vertex x"), toFloat(y, "shape vertex y"), toFloat(-HALF_DEPTH, "shape depth"));
             points[index++] = new Vec3(toFloat(x, "shape vertex x"), toFloat(y, "shape vertex y"), toFloat(HALF_DEPTH, "shape depth"));
         }

@@ -1,0 +1,19 @@
+Process private bytes, measured in separate JVMs
+baseline1 sparse 100 private_before=677273600 java_fixture_delta=0 native_and_jvm_delta=12054528
+private_after_close=677974016
+baseline1 sparse 1000 private_before=675880960 java_fixture_delta=1179648 native_and_jvm_delta=13434880
+private_after_close=679456768
+baseline1 sparse 5000 private_before=675823616 java_fixture_delta=1052672 native_and_jvm_delta=16568320
+private_after_close=682205184
+baseline1 chain 100 private_before=675287040 java_fixture_delta=0 native_and_jvm_delta=15249408
+private_after_close=679350272
+baseline1 touching 100 private_before=676761600 java_fixture_delta=0 native_and_jvm_delta=13553664
+private_after_close=678744064
+baseline1 sustained_thrust 100 private_before=675303424 java_fixture_delta=0 native_and_jvm_delta=13144064
+private_after_close=676741120
+baseline1 sustained_thrust 1000 private_before=676720640 java_fixture_delta=4096 native_and_jvm_delta=13352960
+private_after_close=678187008
+baseline1 sustained_thrust 5000 private_before=675954688 java_fixture_delta=2625536 native_and_jvm_delta=16912384
+private_after_close=683053056
+baseline1 connected_thrust_touching 100 private_before=676700160 java_fixture_delta=0 native_and_jvm_delta=13602816
+private_after_close=678862848

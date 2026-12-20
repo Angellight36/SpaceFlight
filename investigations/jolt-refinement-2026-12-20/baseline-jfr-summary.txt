@@ -1,0 +1,77 @@
+ Duration: 14 s
+ jdk.ObjectAllocationSample               4020         61565
+ jdk.NativeMethodSample                    228          2550
+ jdk.ExecutionSample                       127          1458
+ jdk.GarbageCollection                      32           747
+ jdk.YoungGarbageCollection                 32           427
+ jdk.G1GarbageCollection                    32           427
+ jdk.ParallelOldGarbageCollection            0             0
+ jdk.OldGarbageCollection                    0             0
+ jdk.ZYoungGarbageCollection                 0             0
+ jdk.ZOldGarbageCollection                   0             0
+
+                                                   Allocation by Site
+
+Method                                                                                              Allocation Pressure
+--------------------------------------------------------------------------------------------------- -------------------
+java.util.HashMap.putVal(int, Object, Object, boolean, boolean)                                                  15.74%
+com.angellight.spacegame.physics.JoltPhysicsSpace.exportState(...)                                               10.77%
+com.angellight.spacegame.physics.KinematicTransform.<init>()                                                      9.41%
+java.lang.String.getBytes(byte[], int, byte)                                                                      7.75%
+com.angellight.spacegame.IdentityRegistry.get(ID)                                                                 5.98%
+com.angellight.spacegame.physics.AbstractPhysicalBody.copyFinite(Vec2, Vec2, String)                              5.92%
+com.angellight.spacegame.physics.AbstractPhysicalBody.getCenterOfMass()                                           5.60%
+java.util.HashMap.get(Object)                                                                                     4.05%
+com.angellight.spacegame.math.Angle2D.getTheta()                                                                  3.35%
+com.angellight.spacegame.physics.SpatialTransform.write(Vec2, double, double)                                     3.17%
+java.lang.Long.valueOf(long)                                                                                      2.77%
+com.angellight.spacegame.physics.JoltPhysicsSpace.inversePosition(Vec2, Angle2D, Vec2)                            2.26%
+java.util.HashMap.put(Object, Object)                                                                             2.24%
+com.angellight.spacegame.physics.AbstractPhysicalBody.setVelocity(Vec2)                                           1.82%
+com.angellight.spacegame.physics.JoltPhysicsSpace.definition(Component, boolean, PhysicalBody)                    1.67%
+com.angellight.spacegame.physics.AbstractPhysicalBody.getAccumulatedImpulse()                                     1.12%
+com.github.stephengold.joltjni.Shape.setVirtualAddressAsCoOwner(long)                                             1.04%
+
+                                          Java Methods that Executes the Most
+
+Method                                                                                                  Samples Percent
+------------------------------------------------------------------------------------------------------- ------- -------
+com.angellight.spacegame.Registry.contains(Object)                                                           22  17.32%
+java.util.ArrayList.indexOfRange(Object, int, int)                                                           19  14.96%
+com.angellight.spacegame.physics.JoltPhysicsSpace.synchronizeBodies(Map, float)                              12   9.45%
+com.angellight.spacegame.Registry.add(Object)                                                                11   8.66%
+com.angellight.spacegame.physics.JoltPhysicsSpace.step(double)                                                8   6.30%
+com.angellight.spacegame.physics.JoltPhysicsSpace.desiredBodies()                                             7   5.51%
+java.util.HashMap.putVal(int, Object, Object, boolean, boolean)                                               5   3.94%
+com.angellight.spacegame.physics.AbstractPhysicalBody.clearImpulses()                                         4   3.15%
+com.angellight.spacegame.physics.JoltPhysicsBenchmark.advance(...)                                            4   3.15%
+com.angellight.spacegame.physics.JoltPhysicsSpace.definition(Component, boolean, PhysicalBody)                4   3.15%
+java.util.HashMap.resize()                                                                                    2   1.57%
+java.util.HashMap$TreeNode.balanceInsertion(HashMap$TreeNode, HashMap$TreeNode)                               2   1.57%
+com.angellight.spacegame.physics.JoltPhysicsSpace.exportState(...)                                            2   1.57%
+com.angellight.spacegame.Identification.spawn(Registry[])                                                     2   1.57%
+com.angellight.spacegame.construction.ConstructionRegistry.validateConnectionsActivatedBy(PhysicalBody)       2   1.57%
+java.util.HashMap.hash(Object)                                                                                2   1.57%
+java.util.HashMap$TreeNode.rotateLeft(HashMap$TreeNode, HashMap$TreeNode)                                     1   0.79%
+
+                                          Waiting or Executing Native Methods
+
+Method                                                                                                  Samples Percent
+------------------------------------------------------------------------------------------------------- ------- -------
+com.github.stephengold.joltjni.PhysicsSystem.update(long, float, int, long, long)                           104  45.61%
+jdk.jfr.internal.JVM.emitEvent(long, long, long)                                                             40  17.54%
+com.github.stephengold.joltjni.BodyInterface.getPosition(long, int, DoubleBuffer)                            32  14.04%
+jdk.internal.loader.NativeLibraries.load(NativeLibraries$NativeLibraryImpl, String, boolean, boolean)         9   3.95%
+com.github.stephengold.joltjni.BodyInterface.getAngularVelocity(long, int, FloatBuffer)                       9   3.95%
+com.github.stephengold.joltjni.BodyInterface.getRotation(long, int, FloatBuffer)                              8   3.51%
+com.github.stephengold.joltjni.BodyInterface.getLinearVelocity(long, int, FloatBuffer)                        7   3.07%
+com.github.stephengold.joltjni.BodyInterface.addForce(long, int, float, float, float)                         5   2.19%
+java.io.WinNTFileSystem.getBooleanAttributes0(File)                                                           3   1.32%
+com.github.stephengold.joltjni.ShapeSettings.create(long)                                                     2   0.88%
+com.github.stephengold.joltjni.BodyInterface.addBody(long, int, int)                                          2   0.88%
+com.github.stephengold.joltjni.BodyInterface.createConstraint(long, long, int, int)                           1   0.44%
+com.github.stephengold.joltjni.BodyCreationSettings.createFromShape(...)                                      1   0.44%
+java.io.WinNTFileSystem.canonicalize0(String)                                                                 1   0.44%
+java.util.zip.Inflater.inflateBytesBytes(long, byte[], int, int, byte[], int, int)                            1   0.44%
+com.github.stephengold.joltjni.JobSystemThreadPool.createJobSystem(int, int, int)                             1   0.44%
+com.github.stephengold.joltjni.Mat44.createUninitialized()                                                    1   0.44%

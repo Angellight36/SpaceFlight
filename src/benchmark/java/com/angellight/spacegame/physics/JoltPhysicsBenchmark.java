@@ -76,7 +76,7 @@ public final class JoltPhysicsBenchmark {
         }
     }
 
-    private static Fixture createFixture(Workload workload, int componentCount) {
+    static Fixture createFixture(Workload workload, int componentCount) {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         List<ForceComponent> forces = new ArrayList<>();
         if (workload == Workload.SPARSE) {
@@ -184,7 +184,7 @@ public final class JoltPhysicsBenchmark {
         return new Vec2(index % columns * spacing, index / columns * spacing);
     }
 
-    private static double maximumConnectionError(GameState state) {
+    static double maximumConnectionError(GameState state) {
         double maximum = 0;
         for (com.angellight.spacegame.construction.Connection storedConnection : state.construction.getConnections()) {
             PointConnection connection = (PointConnection) storedConnection;
@@ -197,7 +197,7 @@ public final class JoltPhysicsBenchmark {
         return maximum;
     }
 
-    private enum Workload {
+    enum Workload {
         SPARSE("sparse", 5000),
         CHAIN("chain", 1000),
         BRANCH("branch", 500),
@@ -205,8 +205,8 @@ public final class JoltPhysicsBenchmark {
         SUSTAINED_THRUST("sustained_thrust", 5000),
         CONNECTED_THRUST_TOUCHING("connected_thrust_touching", 500);
 
-        private final String label;
-        private final int maximumCount;
+        final String label;
+        final int maximumCount;
 
         Workload(String label, int maximumCount) {
             this.label = label;
@@ -214,6 +214,6 @@ public final class JoltPhysicsBenchmark {
         }
     }
 
-    private record Fixture(GameState state, List<ForceComponent> forces) { }
+    record Fixture(GameState state, List<ForceComponent> forces) { }
     private record Result(double medianMillisecondsPerStep, double maximumConnectionError, double maximumContactPenetration, int lastStepContacts) { }
 }

@@ -49,6 +49,13 @@ public interface PhysicalBody extends ReferenceFrame, MassProperties {
     /** Accumulated force in parent-relative axes and newtons. */
     Vec2 getAccumulatedForce();
 
+    /** Writes the accumulated parent-relative force into caller-owned storage. */
+    default void getAccumulatedForce(Vec2 output) {
+        Vec2 force = getAccumulatedForce();
+        output.x = force.x;
+        output.y = force.y;
+    }
+
     /** Accumulated signed torque about the center of mass and in newton meters. */
     double getAccumulatedTorque();
 
@@ -66,6 +73,13 @@ public interface PhysicalBody extends ReferenceFrame, MassProperties {
 
     /** Accumulated requested impulse in parent-relative axes and newton seconds. */
     Vec2 getAccumulatedImpulse();
+
+    /** Writes the accumulated parent-relative impulse into caller-owned storage. */
+    default void getAccumulatedImpulse(Vec2 output) {
+        Vec2 impulse = getAccumulatedImpulse();
+        output.x = impulse.x;
+        output.y = impulse.y;
+    }
 
     /** Accumulated requested angular impulse about the center of mass. */
     double getAccumulatedAngularImpulse();

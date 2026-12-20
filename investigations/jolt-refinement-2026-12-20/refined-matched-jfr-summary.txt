@@ -1,0 +1,77 @@
+ Duration: 11 s
+ jdk.ObjectAllocationSample               1344         20084
+ jdk.NativeMethodSample                    242          2663
+ jdk.ExecutionSample                        66           732
+ jdk.GarbageCollection                      24           560
+ jdk.YoungGarbageCollection                 24           320
+ jdk.G1GarbageCollection                    24           320
+ jdk.ParallelOldGarbageCollection            0             0
+ jdk.OldGarbageCollection                    0             0
+ jdk.ZYoungGarbageCollection                 0             0
+ jdk.ZOldGarbageCollection                   0             0
+
+                                                   Allocation by Site
+
+Method                                                                                              Allocation Pressure
+--------------------------------------------------------------------------------------------------- -------------------
+com.angellight.spacegame.physics.AbstractPhysicalBody.<init>(IDGenerator, double)                                15.39%
+java.util.concurrent.atomic.AtomicReference.set(Object)                                                           6.50%
+java.util.Arrays.copyOf(byte[], int)                                                                              5.72%
+com.angellight.spacegame.physics.JoltLocalSpace.createBody(JoltLocalSpace$Binding)                                4.40%
+com.angellight.spacegame.physics.JoltPhysicsBenchmark.createFreeThrust(GameState, int, List)                      4.23%
+jdk.internal.ref.PhantomCleanable.insert()                                                                        3.58%
+java.util.ArrayList.grow(int)                                                                                     3.46%
+com.github.stephengold.joltjni.JoltPhysicsObject.<init>()                                                         3.22%
+java.util.HashMap.putVal(int, Object, Object, boolean, boolean)                                                   2.59%
+com.angellight.spacegame.construction.ConstructionRegistry.createPhysicalComponent(...)                           2.48%
+java.util.IdentityHashMap.put(Object, Object)                                                                     2.36%
+com.github.stephengold.joltjni.Shape.newShape(long)                                                               2.22%
+com.github.stephengold.joltjni.ShapeSettings.create()                                                             2.06%
+java.util.ArrayList.iterator()                                                                                    2.01%
+com.angellight.spacegame.construction.ConstructionRegistry.createForceComponent(...)                              1.95%
+com.angellight.spacegame.physics.JoltPhysicsSpace.rebuild(double, double)                                         1.94%
+com.github.stephengold.joltjni.Shape.setVirtualAddressAsCoOwner(long)                                             1.90%
+
+                                          Java Methods that Executes the Most
+
+Method                                                                                                  Samples Percent
+------------------------------------------------------------------------------------------------------- ------- -------
+java.util.IdentityHashMap.containsKey(Object)                                                                12  18.18%
+java.util.IdentityHashMap.get(Object)                                                                        11  16.67%
+com.angellight.spacegame.physics.JoltLocalSpace.advance(double)                                               8  12.12%
+java.util.HashMap.get(Object)                                                                                 6   9.09%
+java.lang.FdLibm$Hypot.compute(double, double)                                                                4   6.06%
+com.angellight.spacegame.physics.JoltPhysicsBenchmark.advance(...)                                            4   6.06%
+java.util.ArrayList.indexOfRange(Object, int, int)                                                            4   6.06%
+com.angellight.spacegame.physics.JoltLocalSpace.prepare(double)                                               3   4.55%
+java.util.HashMap.getNode(Object)                                                                             2   3.03%
+com.angellight.spacegame.physics.ReferenceFrameTransform.requireRegistered(...)                               2   3.03%
+java.lang.StrictMath.atan2(double, double)                                                                    1   1.52%
+com.angellight.spacegame.math.Angle2D.setHeading(double, double)                                              1   1.52%
+com.angellight.spacegame.physics.JoltPhysicsSpace.measure(List, ImmutableReferenceFrame, Vec2, double)        1   1.52%
+com.angellight.spacegame.physics.JoltShapeFactory.append(...)                                                 1   1.52%
+com.angellight.spacegame.physics.JoltPhysicsBenchmark.maximumConnectionError(GameState)                       1   1.52%
+com.angellight.spacegame.physics.ReferenceFrameTransform.parentOf(...)                                        1   1.52%
+com.angellight.spacegame.physics.ImmutableReferenceFrame.getDepth()                                           1   1.52%
+
+                                          Waiting or Executing Native Methods
+
+Method                                                                                                  Samples Percent
+------------------------------------------------------------------------------------------------------- ------- -------
+com.github.stephengold.joltjni.PhysicsSystem.update(long, float, int, long, long)                           150  61.98%
+jdk.jfr.internal.JVM.emitEvent(long, long, long)                                                             32  13.22%
+jdk.internal.loader.NativeLibraries.load(NativeLibraries$NativeLibraryImpl, String, boolean, boolean)        13   5.37%
+com.github.stephengold.joltjni.BodyInterface.getPositionAndRotation(...)                                     13   5.37%
+com.github.stephengold.joltjni.BodyInterface.getLinearAndAngularVelocity(long, int, FloatBuffer)              6   2.48%
+com.github.stephengold.joltjni.BodyInterface.addForce(long, int, float, float, float)                         5   2.07%
+com.github.stephengold.joltjni.ShapeSettings.create(long)                                                     4   1.65%
+java.io.WinNTFileSystem.getBooleanAttributes0(File)                                                           4   1.65%
+com.github.stephengold.joltjni.BodyInterface.createBody(long, long)                                           3   1.24%
+com.github.stephengold.joltjni.BodyInterface.addBody(long, int, int)                                          3   1.24%
+jdk.jfr.internal.JVM.counterTime()                                                                            1   0.41%
+com.github.stephengold.joltjni.BodyInterface.addTorque(long, int, float, float, float)                        1   0.41%
+java.io.WinNTFileSystem.canonicalize0(String)                                                                 1   0.41%
+com.github.stephengold.joltjni.ShapeRef.free(long)                                                            1   0.41%
+com.github.stephengold.joltjni.JobSystemThreadPool.free(long)                                                 1   0.41%
+java.util.zip.Inflater.inflateBytesBytes(long, byte[], int, int, byte[], int, int)                            1   0.41%
+com.github.stephengold.joltjni.JobSystemThreadPool.createJobSystem(int, int, int)                             1   0.41%

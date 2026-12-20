@@ -1,5 +1,10 @@
 # Jolt construction physics measurements
 
+The initial custom-solver comparison below remains available for historical
+reference. The immediate Jolt baseline comparison, allocation and phase
+measurements, frequency results and limitations are in
+[Jolt 2D refinement](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\docs\JOLT_2D_REFINEMENT.md).
+
 ## Comparison method
 
 The same Java benchmark fixtures were run against baseline commit `8e4aa84` and

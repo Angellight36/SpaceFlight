@@ -8,6 +8,7 @@ import com.angellight.spacegame.math.Vec2;
 public final class ForceComponent extends PhysicalComponent {
     private Vec2 applicationPoint;
     private Vec2 direction;
+    private final Vec2 force = new Vec2(0, 0);
     private double maximumForce;
     private double throttle;
 
@@ -58,7 +59,9 @@ public final class ForceComponent extends PhysicalComponent {
         if (throttle == 0) return;
         double magnitude = maximumForce * throttle;
         // applyForce accepts both the direction and application point in body-local coordinates.
-        applyForce(new Vec2(direction.x * magnitude, direction.y * magnitude), applicationPoint);
+        force.x = direction.x * magnitude;
+        force.y = direction.y * magnitude;
+        applyForce(force, applicationPoint);
     }
 
     private static void requireFinite(Vec2 value) {

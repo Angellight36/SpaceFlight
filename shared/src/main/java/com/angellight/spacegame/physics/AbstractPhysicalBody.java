@@ -38,6 +38,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     private double restitutionCoefficient;
     private double frictionCoefficient;
     private long stateRevision;
+    private long definitionRevision;
     private final PositionView positionView = new RenderPosition(this);
 
     protected AbstractPhysicalBody(IDGenerator identification, double mass) {
@@ -186,11 +187,18 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         }
         this.mass = mass;
         stateRevision++;
+        definitionRevision++;
     }
 
     @Override
     public final Vec2 getCenterOfMass() {
         return new Vec2(centerOfMass.x, centerOfMass.y);
+    }
+
+    @Override
+    public final void getCenterOfMass(Vec2 output) {
+        output.x = centerOfMass.x;
+        output.y = centerOfMass.y;
     }
 
     @Override
@@ -202,6 +210,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         requirePositiveFinite(momentOfInertia, "moment of inertia");
         this.momentOfInertia = momentOfInertia;
         stateRevision++;
+        definitionRevision++;
     }
 
     public final void setMassGeometry(Geometry geometry) {
@@ -210,11 +219,17 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         centerOfMass = new Vec2(properties.centerOfMass().x(), properties.centerOfMass().y());
         momentOfInertia = properties.momentOfInertia();
         stateRevision++;
+        definitionRevision++;
     }
 
     /** {@return the revision used to detect external state changes at the native-physics boundary} */
     public final long getStateRevision() {
         return stateRevision;
+    }
+
+    /** {@return the revision of mass, shape-center and material properties} */
+    public final long getDefinitionRevision() {
+        return definitionRevision;
     }
 
     /** Marks a reference-frame change that may have changed this body's root-space pose. */
@@ -228,6 +243,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         requireFinite(centerOfMass.y, "centerOfMass.y");
         this.centerOfMass = new Vec2(centerOfMass.x, centerOfMass.y);
         stateRevision++;
+        definitionRevision++;
     }
 
     public final Geometry getMassGeometry() {
@@ -236,7 +252,11 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
 
     @Override
     public final void applyForce(Vec2 force) {
-        applyForce(force, getCenterOfMass());
+        Objects.requireNonNull(force, "force");
+        requireFinite(force.x, "force.x");
+        requireFinite(force.y, "force.y");
+        accumulatedForce.x += orientation.rotateX(force.x, force.y);
+        accumulatedForce.y += orientation.rotateY(force.x, force.y);
     }
 
     @Override
@@ -247,11 +267,9 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         requireFinite(force.y, "force.y");
         requireFinite(applicationPosition.x, "position.x");
         requireFinite(applicationPosition.y, "position.y");
-        Vec2 parentForce = new Vec2(orientation.rotateX(force.x, force.y), orientation.rotateY(force.x, force.y));
-        accumulatedForce.x += parentForce.x;
-        accumulatedForce.y += parentForce.y;
-        Vec2 center = getCenterOfMass();
-        accumulatedTorque += (applicationPosition.x - center.x) * force.y - (applicationPosition.y - center.y) * force.x;
+        accumulatedForce.x += orientation.rotateX(force.x, force.y);
+        accumulatedForce.y += orientation.rotateY(force.x, force.y);
+        accumulatedTorque += (applicationPosition.x - centerOfMass.x) * force.y - (applicationPosition.y - centerOfMass.y) * force.x;
     }
 
     @Override
@@ -263,6 +281,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final Vec2 getAccumulatedForce() {
         return new Vec2(accumulatedForce.x, accumulatedForce.y);
+    }
+
+    @Override
+    public final void getAccumulatedForce(Vec2 output) {
+        output.x = accumulatedForce.x;
+        output.y = accumulatedForce.y;
     }
 
     @Override
@@ -279,7 +303,11 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
 
     @Override
     public final void applyImpulse(Vec2 impulse) {
-        applyImpulse(impulse, getCenterOfMass());
+        Objects.requireNonNull(impulse, "impulse");
+        requireFinite(impulse.x, "impulse.x");
+        requireFinite(impulse.y, "impulse.y");
+        accumulatedImpulse.x += orientation.rotateX(impulse.x, impulse.y);
+        accumulatedImpulse.y += orientation.rotateY(impulse.x, impulse.y);
     }
 
     @Override
@@ -290,11 +318,9 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         requireFinite(impulse.y, "impulse.y");
         requireFinite(applicationPosition.x, "position.x");
         requireFinite(applicationPosition.y, "position.y");
-        Vec2 parentImpulse = new Vec2(orientation.rotateX(impulse.x, impulse.y), orientation.rotateY(impulse.x, impulse.y));
-        accumulatedImpulse.x += parentImpulse.x;
-        accumulatedImpulse.y += parentImpulse.y;
-        Vec2 center = getCenterOfMass();
-        accumulatedAngularImpulse += (applicationPosition.x - center.x) * impulse.y - (applicationPosition.y - center.y) * impulse.x;
+        accumulatedImpulse.x += orientation.rotateX(impulse.x, impulse.y);
+        accumulatedImpulse.y += orientation.rotateY(impulse.x, impulse.y);
+        accumulatedAngularImpulse += (applicationPosition.x - centerOfMass.x) * impulse.y - (applicationPosition.y - centerOfMass.y) * impulse.x;
     }
 
     @Override
@@ -306,6 +332,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final Vec2 getAccumulatedImpulse() {
         return new Vec2(accumulatedImpulse.x, accumulatedImpulse.y);
+    }
+
+    @Override
+    public final void getAccumulatedImpulse(Vec2 output) {
+        output.x = accumulatedImpulse.x;
+        output.y = accumulatedImpulse.y;
     }
 
     @Override
@@ -360,7 +392,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             throw new IllegalArgumentException("Restitution coefficient must be between zero and one");
         }
         restitutionCoefficient = coefficient;
-        stateRevision++;
+        definitionRevision++;
     }
 
     @Override
@@ -375,7 +407,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             throw new IllegalArgumentException("Friction coefficient cannot be negative");
         }
         frictionCoefficient = coefficient;
-        stateRevision++;
+        definitionRevision++;
     }
 
     /** {@return the body origin in the root's coordinates} */
@@ -501,8 +533,12 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
 
     private static void copyFinite(Vec2 source, Vec2 destination, String property) {
         Objects.requireNonNull(source, property);
-        requireFinite(source.x, property + ".x");
-        requireFinite(source.y, property + ".y");
+        if (!Double.isFinite(source.x)) {
+            throw new IllegalArgumentException(property + ".x must be finite");
+        }
+        if (!Double.isFinite(source.y)) {
+            throw new IllegalArgumentException(property + ".y must be finite");
+        }
         destination.x = source.x;
         destination.y = source.y;
     }

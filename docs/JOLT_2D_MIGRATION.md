@@ -1,5 +1,11 @@
 # Experimental Jolt 2D migration
 
+This report records the initial migration. The current local-world ownership,
+frame synchronization, constraint lifecycle and updated measurements are in
+[Jolt 2D refinement](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\docs\JOLT_2D_REFINEMENT.md).
+The fixed-origin and single-world descriptions below refer to the initial
+implementation.
+
 ## Result and recommendation
 
 This branch replaces SpaceFlight's custom construction-body connection and

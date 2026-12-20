@@ -3,6 +3,7 @@ package com.angellight.spacegame;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 
@@ -10,6 +11,8 @@ import java.util.Objects;
 public class Registry<T> implements Iterable<T> {
     private final Class<T> type;
     private final List<T> members = new ArrayList<>();
+    private final IdentityHashMap<T, Boolean> membership = new IdentityHashMap<>();
+    private long revision;
 
     /** Creates an empty registry that checks every member against the declared type. */
     public Registry(Class<T> type) {
@@ -31,12 +34,11 @@ public class Registry<T> implements Iterable<T> {
     /** Adds one compatible object if that same object is not already registered. */
     public void add(T object) {
         requireCompatible(object);
-        for (T member : members) {
-            if (member == object) {
-                return;
-            }
+        if (membership.put(object, Boolean.TRUE) != null) {
+            return;
         }
         members.add(object);
+        revision++;
     }
 
     /** Checks runtime compatibility and registers the object without an unchecked cast. */
@@ -50,6 +52,8 @@ public class Registry<T> implements Iterable<T> {
         for (int index = 0; index < members.size(); index++) {
             if (members.get(index) == object) {
                 members.remove(index);
+                membership.remove(object);
+                revision++;
                 return;
             }
         }
@@ -57,12 +61,12 @@ public class Registry<T> implements Iterable<T> {
 
     /** Returns whether this exact object instance is registered. */
     public boolean contains(T object) {
-        for (T member : members) {
-            if (member == object) {
-                return true;
-            }
-        }
-        return false;
+        return membership.containsKey(object);
+    }
+
+    /** {@return the membership revision, changed only by an insertion or removal} */
+    public long getRevision() {
+        return revision;
     }
 
     /** {@return the number of registered object instances} */

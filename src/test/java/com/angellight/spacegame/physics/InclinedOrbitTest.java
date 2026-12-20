@@ -49,7 +49,6 @@ class InclinedOrbitTest {
     }
 
     private static Vec3 angularMomentum(PhysicalBody first, PhysicalBody second) {
-        return VectorMath.add(VectorMath.scale(VectorMath.cross(first.getPosition(), first.getVelocity()), first.getMass()),
-                VectorMath.scale(VectorMath.cross(second.getPosition(), second.getVelocity()), second.getMass()));
+        return VectorMath.add(VectorMath.scale(VectorMath.cross(first.getPosition(), first.getVelocity()), first.getMass()), VectorMath.scale(VectorMath.cross(second.getPosition(), second.getVelocity()), second.getMass()));
     }
 }

@@ -30,7 +30,7 @@ public final class SnapshotGenerator {
     private final IdentityHashMap<PhysicalBody, EntityIdentity> identities = new IdentityHashMap<>();
     private final IdentityHashMap<PhysicalBody, ForceSampleSnapshot> prepared = new IdentityHashMap<>();
     private final KinematicTransform bodyToRoot = new KinematicTransform();
-    private final Vec3 noLocalMotion = new Vec3(0, 0);
+    private final Vec3 noLocalMotion = new Vec3(0, 0, 0);
     private final Quaternion rotation = new Quaternion();
     private Publication latest = new Publication(Map.of(), List.of());
 
@@ -52,8 +52,8 @@ public final class SnapshotGenerator {
         for (PhysicalBody body : registry) {
             ReferenceFrameTransform.resolveKinematicToRoot(body, frameIdentities, bodyToRoot);
             Vec3 center = body.getCenterOfMass();
-            Vec3 position = new Vec3(0, 0);
-            Vec3 velocity = new Vec3(0, 0);
+            Vec3 position = new Vec3(0, 0, 0);
+            Vec3 velocity = new Vec3(0, 0, 0);
             bodyToRoot.transformPosition(center, position);
             bodyToRoot.transformVelocity(center, noLocalMotion, velocity);
             Vec3 force = forceInRootAxes(body);
@@ -156,9 +156,9 @@ public final class SnapshotGenerator {
         double mass = body.getMass();
         ReferenceFrameTransform.resolveKinematicToRoot(body, frameIdentities, bodyToRoot);
         Vec3 center = body.getCenterOfMass();
-        Vec3 position = new Vec3(0, 0);
-        Vec3 velocity = new Vec3(0, 0);
-        Vec3 acceleration = new Vec3(0, 0);
+        Vec3 position = new Vec3(0, 0, 0);
+        Vec3 velocity = new Vec3(0, 0, 0);
+        Vec3 acceleration = new Vec3(0, 0, 0);
         bodyToRoot.transformPosition(center, position);
         bodyToRoot.transformVelocity(center, noLocalMotion, velocity);
         bodyToRoot.transformAcceleration(center, noLocalMotion, noLocalMotion, acceleration);
@@ -173,10 +173,7 @@ public final class SnapshotGenerator {
         body.getInertiaTensor().multiply(localOmega, momentum);
         rotation.rotate(momentum, momentum);
         OptionalDouble surfaceRadius = owner == null ? OptionalDouble.empty() : OptionalDouble.of(owner.getRadius());
-        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity),
-                SnapshotVector.copyOf(acceleration), force, SnapshotVector.copyOf(new Vec3(mass * velocity.x, mass * velocity.y, mass * velocity.z)),
-                SnapshotRotation.copyOf(rotation), SnapshotVector.copyOf(omega), SnapshotVector.copyOf(alpha), torque, SnapshotVector.copyOf(momentum),
-                body.getInertiaTensor(), surfaceRadius);
+        return new PhysicsSnapshot(mass, body.getGravitationalMass(), SnapshotVector.copyOf(position), SnapshotVector.copyOf(velocity), SnapshotVector.copyOf(acceleration), force, SnapshotVector.copyOf(new Vec3(mass * velocity.x, mass * velocity.y, mass * velocity.z)), SnapshotRotation.copyOf(rotation), SnapshotVector.copyOf(omega), SnapshotVector.copyOf(alpha), torque, SnapshotVector.copyOf(momentum), body.getInertiaTensor(), surfaceRadius);
     }
 
     private Vec3 forceInRootAxes(PhysicalBody body) {

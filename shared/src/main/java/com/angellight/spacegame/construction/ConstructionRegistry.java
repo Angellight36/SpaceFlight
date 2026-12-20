@@ -279,8 +279,7 @@ public final class ConstructionRegistry {
         Vec3 secondInFirst = ReferenceFrameTransform.transformPosition(secondBody, firstBody, secondPoint, identities);
         double separation = com.angellight.spacegame.math.VectorMath.distance(firstPoint, secondInFirst);
         if (!Double.isFinite(separation) || separation > Connection.ACTIVATION_TOLERANCE_METERS) {
-            throw new IllegalArgumentException("Physically active connection endpoints must coincide within " + Connection.ACTIVATION_TOLERANCE_METERS
-                    + " meters; separation is " + separation + " meters");
+            throw new IllegalArgumentException("Physically active connection endpoints must coincide within " + Connection.ACTIVATION_TOLERANCE_METERS + " meters; separation is " + separation + " meters");
         }
     }
 

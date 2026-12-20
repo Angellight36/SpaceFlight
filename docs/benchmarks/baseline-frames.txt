@@ -1,0 +1,9 @@
+hierarchy workload mode iterations median_wall_ns_per_query median_cpu_ns_per_query median_bytes_per_query checksum
+same-parent SPATIAL direct 200000 113.49 156.25 389.80 -34096780.6
+same-parent SPATIAL reused 200000 52.25 78.13 0.01 -34096780.6
+same-parent KINEMATIC direct 200000 219.81 234.38 1104.01 -37555775.4
+same-parent KINEMATIC reused 200000 115.53 78.13 0.01 -37555775.4
+cross-hierarchy SPATIAL direct 200000 302.13 312.50 664.01 -115724524
+cross-hierarchy SPATIAL reused 200000 145.60 156.25 0.01 -115724524
+cross-hierarchy KINEMATIC direct 200000 826.01 781.25 1672.01 -158945372
+cross-hierarchy KINEMATIC reused 200000 285.96 312.50 0.01 -158945372

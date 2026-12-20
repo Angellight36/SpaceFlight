@@ -14,7 +14,7 @@ record HeadlessOptions(int updatesPerSecond, int substeps, double diagnosticsPer
 
         --updates-per-second=240     Simulation updates per simulated second
         --unrestricted               Execute as fast as possible without wall-clock scheduling
-        --substeps=100               Physics subdivisions per simulation update
+        --substeps=1               Physics subdivisions per simulation update
         --diagnostics-per-second=1   Scheduled: positive integer reports per wall-clock second
                                     Unrestricted: finite, nonnegative reports per simulated second
                                     Use 0 in unrestricted mode for only the final report
@@ -47,7 +47,7 @@ record HeadlessOptions(int updatesPerSecond, int substeps, double diagnosticsPer
             }
         }
         int updates = positiveInteger(values, "updates-per-second", 240, 1_000_000_000);
-        int substeps = positiveInteger(values, "substeps", 100, Integer.MAX_VALUE);
+        int substeps = positiveInteger(values, "substeps", ServerLoop.DEFAULT_PHYSICS_SUBSTEPS, Integer.MAX_VALUE);
         double diagnostics = unrestricted ? unrestrictedDiagnosticFrequency(values.remove("diagnostics-per-second")) : positiveInteger(values, "diagnostics-per-second", 1, 1_000_000_000);
         OptionalDouble duration = duration(values.remove("duration"));
         String environmentName = values.remove("environment");

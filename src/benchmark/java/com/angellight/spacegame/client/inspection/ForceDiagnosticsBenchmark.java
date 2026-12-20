@@ -103,7 +103,7 @@ public final class ForceDiagnosticsBenchmark {
     private static void isolated(int count) {
         GameState state = GameInitializer.createWorld(SimulationEnvironment.EMPTY_SPACE);
         for (int index = 0; index < count; index++) {
-            BodyFactory.asteroid(state.identification).mass(1e12 + index * 1e10).radius(1).position(index * 1e5, (index % 7) * 1e5).velocity(0, index + 1).spawn(state.universe);
+            BodyFactory.asteroid(state.identification).mass(1e12 + index * 1e10).radius(1).position(index * 1e5, (index % 7) * 1e5, 0).velocity(0, index + 1, 0).spawn(state.universe);
         }
         new GravitySolver(state.physics, state.identities).updateForces(); // untimed setup, not a diagnostic system-wide solve
         SnapshotGenerator snapshots = new SnapshotGenerator();

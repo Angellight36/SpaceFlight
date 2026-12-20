@@ -35,8 +35,8 @@ class OrbitalSystemTest {
         assertVector(system.getOrbitalVelocity(), -1, -1);
 
         first.setMass(2);
-        second.setPosition(new Vec3(-6, 9));
-        second.setOrbitalVelocity(new Vec3(-5, 7));
+        second.setPosition(new Vec3(-6, 9, 0));
+        second.setOrbitalVelocity(new Vec3(-5, 7, 0));
         assertEquals(4, system.getMass());
         assertVector(system.getOrbitalPosition(), 2, 2);
         assertVector(system.getOrbitalVelocity(), -2, 2);
@@ -53,7 +53,7 @@ class OrbitalSystemTest {
         assertVector(system.getOrbitalPosition(), -22d / 3, 0.375);
         assertVector(system.getOrbitalVelocity(), 4, -1d / 6);
 
-        system.setOrbitalVelocity(new Vec3(-2, 3));
+        system.setOrbitalVelocity(new Vec3(-2, 3, 0));
         assertVector(system.getOrbitalVelocity(), -2, 3);
         assertVector(star.getOrbitalVelocity(), -1, 13d / 6);
         assertVector(planet.getOrbitalVelocity(), -10, 61d / 6);
@@ -103,8 +103,8 @@ class OrbitalSystemTest {
 
     private static TestPhysicalBody createBody(double mass, double x, double y, double vx, double vy) {
         TestPhysicalBody body = new TestPhysicalBody(TEST_IDS, mass);
-        body.setPosition(new Vec3(x, y));
-        body.setVelocity(new Vec3(vx, vy));
+        body.setPosition(new Vec3(x, y, 0));
+        body.setVelocity(new Vec3(vx, vy, 0));
         return body;
     }
 

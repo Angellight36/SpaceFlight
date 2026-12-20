@@ -26,7 +26,7 @@ public final class SimulationScaleBenchmark {
     private static void measure(int count, int substeps, int updates) {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         for (int index = 0; index < count; index++) {
-            BodyFactory.asteroid(state.identification).mass(1e8).radius(1).position(index * 1e7, (index % 2) * 1e7).spawn(state.universe);
+            BodyFactory.asteroid(state.identification).mass(1e8).radius(1).position(index * 1e7, (index % 2) * 1e7, 0).spawn(state.universe);
         }
         GameSimulation simulation = new GameSimulation(state);
         for (int index = 0; index < 2; index++) {

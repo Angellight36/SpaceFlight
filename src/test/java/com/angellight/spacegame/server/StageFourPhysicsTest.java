@@ -39,8 +39,7 @@ class StageFourPhysicsTest {
     void signedThrottleRejectsNonfiniteValues() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         var shape = new com.angellight.spacegame.geometry.Sphere(1);
-        ForceComponent force = state.construction.createForceComponent(state.universe.getID(), shape, 2, new Vec3(0,0,0),
-                shape.massProperties(2).inertia(), new Vec3(0,1,0), new Vec3(0,0,1), 10);
+        ForceComponent force = state.construction.createForceComponent(state.universe.getID(), shape, 2, new Vec3(0,0,0), shape.massProperties(2).inertia(), new Vec3(0,1,0), new Vec3(0,0,1), 10);
         force.setThrottle(-0.5);
         force.generateForce();
         assertEquals(-5, force.getAccumulatedForce().z, 1e-12);

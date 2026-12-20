@@ -80,7 +80,7 @@ public final class ForceDiagnostics {
         SnapshotVector centralReference = SnapshotVector.ZERO;
         SnapshotVector externalObserved = SnapshotVector.ZERO;
         SnapshotVector externalReference = SnapshotVector.ZERO;
-        Vec3 scratch = new Vec3(0, 0);
+        Vec3 scratch = new Vec3(0, 0, 0);
         int evaluations = 0;
         for (int index = 0; index < publication.size(); index++) {
             if (index == observedIndex && referenceIndex < 0) {

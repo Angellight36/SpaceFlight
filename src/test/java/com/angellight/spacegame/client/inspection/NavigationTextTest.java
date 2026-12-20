@@ -38,9 +38,6 @@ class NavigationTextTest {
     private static PhysicsSnapshot physics(double x, double y, double vx, double vy, double heading, double angularVelocity, OptionalDouble radius) {
         Quaternion rotation = new Quaternion();
         Quaternion.fromRotationVector(new Vec3(0, 0, heading), rotation);
-        return new PhysicsSnapshot(1, 1, new SnapshotVector(x, y, 0), new SnapshotVector(vx, vy, 0), SnapshotVector.ZERO,
-                SnapshotVector.ZERO, new SnapshotVector(vx, vy, 0), SnapshotRotation.copyOf(rotation),
-                new SnapshotVector(0, 0, angularVelocity), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO,
-                InertiaTensor.diagonal(1, 1, 1), radius);
+        return new PhysicsSnapshot(1, 1, new SnapshotVector(x, y, 0), new SnapshotVector(vx, vy, 0), SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotVector(vx, vy, 0), SnapshotRotation.copyOf(rotation), new SnapshotVector(0, 0, angularVelocity), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1, 1, 1), radius);
     }
 }

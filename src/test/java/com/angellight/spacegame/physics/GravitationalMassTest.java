@@ -15,8 +15,8 @@ class GravitationalMassTest {
         PhysicsTestWorld world = new PhysicsTestWorld();
         IndependentMassBody first = new IndependentMassBody(world.ids, 2, 3);
         IndependentMassBody second = new IndependentMassBody(world.ids, 5, 7);
-        first.setPosition(new Vec3(0, 0));
-        second.setPosition(new Vec3(3, 4));
+        first.setPosition(new Vec3(0, 0, 0));
+        second.setPosition(new Vec3(3, 4, 0));
         world.spawn(first);
         world.spawn(second);
         GravitySolver gravity = new GravitySolver(world.bodies, world.identities);
@@ -40,11 +40,11 @@ class GravitationalMassTest {
         TestPhysicalBody ordinary = new TestPhysicalBody(world.ids, 5);
         ordinary.setMass(7);
         TestPhysicalBody zeroGravity = new IndependentMassBody(world.ids, 2, 0);
-        zeroGravity.setPosition(new Vec3(3, 4));
+        zeroGravity.setPosition(new Vec3(3, 4, 0));
         world.spawn(ordinary);
         world.spawn(zeroGravity);
-        ordinary.applyForce(new Vec3(2, 3));
-        zeroGravity.applyForce(new Vec3(4, 5));
+        ordinary.applyForce(new Vec3(2, 3, 0));
+        zeroGravity.applyForce(new Vec3(4, 5, 0));
         new GravitySolver(world.bodies, world.identities).updateForces();
         assertEquals(7, ordinary.getGravitationalMass());
         assertVector(ordinary.getAccumulatedForce(), 2, 3, 1e-12);
@@ -55,14 +55,14 @@ class GravitationalMassTest {
     void gravityUsesLocalSeparationBeneathADistantRotatedParent() {
         PhysicsTestWorld world = new PhysicsTestWorld();
         TestPhysicalBody parent = new IndependentMassBody(world.ids, 1, 0);
-        parent.setPosition(new Vec3(1e18, -1e18));
+        parent.setPosition(new Vec3(1e18, -1e18, 0));
         parent.setOrientation(SpatialTestSupport.rotation(0, 0, 0.7));
         world.spawn(parent);
         TestPhysicalBody first = new TestPhysicalBody(world.ids, 2);
         first.setOrientation(SpatialTestSupport.rotation(0, 0, 0.4));
         world.spawn(first, parent.getID());
         TestPhysicalBody second = new TestPhysicalBody(world.ids, 3);
-        second.setPosition(new Vec3(1.5, 0));
+        second.setPosition(new Vec3(1.5, 0, 0));
         second.setOrientation(SpatialTestSupport.rotation(0, 0, -0.6));
         world.spawn(second, parent.getID());
 
@@ -78,7 +78,7 @@ class GravitationalMassTest {
         PhysicsTestWorld world = new PhysicsTestWorld();
         IndependentMassBody invalid = new IndependentMassBody(world.ids, 2, Double.NaN);
         TestPhysicalBody ordinary = new TestPhysicalBody(world.ids, 5);
-        ordinary.setPosition(new Vec3(3, 4));
+        ordinary.setPosition(new Vec3(3, 4, 0));
         world.spawn(invalid);
         world.spawn(ordinary);
         GravitySolver gravity = new GravitySolver(world.bodies, world.identities);
@@ -96,9 +96,9 @@ class GravitationalMassTest {
     @Test
     void circularSetupRejectsMismatchedReportedMassBeforeChangingVelocity() {
         TestPhysicalBody ordinary = new TestPhysicalBody(new com.angellight.spacegame.IDGenerator(), 6);
-        ordinary.setVelocity(new Vec3(3, 4));
+        ordinary.setVelocity(new Vec3(3, 4, 0));
         IndependentMassBody exotic = new IndependentMassBody(new com.angellight.spacegame.IDGenerator(), 2, 3);
-        exotic.setPosition(new Vec3(10, 0));
+        exotic.setPosition(new Vec3(10, 0, 0));
 
         assertThrows(IllegalArgumentException.class, new Executable() {
             @Override

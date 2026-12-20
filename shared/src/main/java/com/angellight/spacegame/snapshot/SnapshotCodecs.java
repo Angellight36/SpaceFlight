@@ -363,12 +363,7 @@ public final class SnapshotCodecs {
         public PhysicsSnapshot deserialize(DataNode data) {
             DataNode q = data.get("Orientation");
             SnapshotRotation rotation = new SnapshotRotation(q.get("X").asDouble(), q.get("Y").asDouble(), q.get("Z").asDouble(), q.get("W").asDouble());
-            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class),
-                    data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class),
-                    data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), rotation,
-                    data.get("AngularVelocity").asObject(SnapshotVector.class), data.get("AngularAcceleration").asObject(SnapshotVector.class),
-                    data.get("Torque").asObject(SnapshotVector.class), data.get("AngularMomentum").asObject(SnapshotVector.class),
-                    new InertiaTensor.Codec().deserialize(data.get("Inertia")), optionalDouble(data.get("SurfaceRadius")));
+            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class), data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), rotation, data.get("AngularVelocity").asObject(SnapshotVector.class), data.get("AngularAcceleration").asObject(SnapshotVector.class), data.get("Torque").asObject(SnapshotVector.class), data.get("AngularMomentum").asObject(SnapshotVector.class), new InertiaTensor.Codec().deserialize(data.get("Inertia")), optionalDouble(data.get("SurfaceRadius")));
         }
     }
 

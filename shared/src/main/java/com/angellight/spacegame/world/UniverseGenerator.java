@@ -40,7 +40,7 @@ public class UniverseGenerator {
                 }
                 CelestialBody star = BodyFactory.star(identification).mass(1e24).radius(1e7).spawn(universe);
                 CelestialBody planet = spawnStarterPlanet(identification, universe, 1e8);
-                CelestialBody moon = BodyFactory.moon(identification).mass(1e17).radius(1.5e5).position(1.02e8, 0).spawn(universe);
+                CelestialBody moon = BodyFactory.moon(identification).mass(1e17).radius(1.5e5).position(1.02e8, 0, 0).spawn(universe);
                 configureRotation(star);
                 configureRotation(moon);
                 initOrbit(planet, moon);
@@ -53,7 +53,7 @@ public class UniverseGenerator {
         }
 
         private static CelestialBody spawnStarterPlanet(IDGenerator identification, Universe universe, double x) {
-                CelestialBody planet = BodyFactory.planet(identification).mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0).spawn(universe);
+                CelestialBody planet = BodyFactory.planet(identification).mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0, 0).spawn(universe);
                 configureRotation(planet);
                 return planet;
         }
@@ -90,8 +90,7 @@ public class UniverseGenerator {
                 }
                 Vec3 direction = VectorMath.normalize(displacement);
 
-                double orbitalSpeed = Math.sqrt(Constants.GravitationalConstant
-                                * (parentGravitationalMass + childGravitationalMass) / distance);
+                double orbitalSpeed = Math.sqrt(Constants.GravitationalConstant * (parentGravitationalMass + childGravitationalMass) / distance);
 
                 // Choose a stable orbital plane for the initial circular orbit.
                 Vec3 normal = Math.abs(direction.z) < 0.9 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);

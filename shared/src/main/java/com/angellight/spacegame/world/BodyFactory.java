@@ -16,8 +16,8 @@ public final class BodyFactory {
     private final IDGenerator identification;
     private double mass;
     private double radius;
-    private Vec3 position = new Vec3(0, 0);
-    private Vec3 velocity = new Vec3(0, 0);
+    private Vec3 position = new Vec3(0, 0, 0);
+    private Vec3 velocity = new Vec3(0, 0, 0);
     private BodyFactory(IDGenerator identification, CelestialBody.Kind kind, double mass, double radius) {
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         this.kind = kind;
@@ -103,10 +103,11 @@ public final class BodyFactory {
      *
      * @param x initial x position in universe axes, in meters
      * @param y initial y position in universe axes, in meters
+     * @param z initial z position in universe axes, in meters
      * @return this builder, for further configuration
      */
-    public BodyFactory position(double x, double y) {
-        position = new Vec3(x, y);
+    public BodyFactory position(double x, double y, double z) {
+        position = new Vec3(x, y, 0);
         return this;
     }
 
@@ -126,10 +127,11 @@ public final class BodyFactory {
      *
      * @param x initial x velocity in universe axes, in m/s
      * @param y initial y velocity in universe axes, in m/s
+     * @param z initial z velocity in universe axes, in m/s
      * @return this builder, for further configuration
      */
-    public BodyFactory velocity(double x, double y) {
-        velocity = new Vec3(x, y);
+    public BodyFactory velocity(double x, double y, double z) {
+        velocity = new Vec3(x, y, 0);
         return this;
     }
 

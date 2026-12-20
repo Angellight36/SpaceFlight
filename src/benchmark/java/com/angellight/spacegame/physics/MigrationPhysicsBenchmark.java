@@ -69,10 +69,7 @@ public final class MigrationPhysicsBenchmark {
         }
         for (double[] sample : samples) Arrays.sort(sample);
         int middle = repeats / 2;
-        System.out.printf(Locale.ROOT, "%s %d %d %d %d %d %.6f %.1f %.3f %.3f %.3f %.3f %.9g %.9g %.2f%n",
-                workload.label, count, hz, repeats, warmup, measured, samples[0][middle], samples[1][middle],
-                samples[2][middle], samples[3][middle], samples[4][middle], samples[5][middle],
-                maxError, maxPenetration, 1000 / samples[0][middle]);
+        System.out.printf(Locale.ROOT, "%s %d %d %d %d %d %.6f %.1f %.3f %.3f %.3f %.3f %.9g %.9g %.2f%n", workload.label, count, hz, repeats, warmup, measured, samples[0][middle], samples[1][middle], samples[2][middle], samples[3][middle], samples[4][middle], samples[5][middle], maxError, maxPenetration, 1000 / samples[0][middle]);
     }
 
     private static void advance(Fixture fixture, JoltPhysicsSpace physics, GameSimulation simulation, int hz, int steps) {

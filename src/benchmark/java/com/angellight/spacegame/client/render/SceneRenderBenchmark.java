@@ -40,12 +40,9 @@ public final class SceneRenderBenchmark {
         List<EntitySnapshot> entities = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             Vec3 point = new Vec3((index % 10 - 5) * 2, (index / 10 - 2) * 2, (index % 3) * 2);
-            PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, SnapshotVector.copyOf(point), SnapshotVector.ZERO, SnapshotVector.ZERO,
-                    SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotRotation(0, 0, 0, 1), SnapshotVector.ZERO, SnapshotVector.ZERO,
-                    SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1, 1, 1), OptionalDouble.empty());
+            PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, SnapshotVector.copyOf(point), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotRotation(0, 0, 0, 1), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1, 1, 1), OptionalDouble.empty());
             VisualSnapshot visual = new VisualSnapshot(new Box(0.5, 0.5, 0.5), Point.ORIGIN, 0xffaabbcc, 0, true, List.of(), List.of());
-            entities.add(new EntitySnapshot(new EntityIdentity(index + 1, "body"), new SnapshotContext(1, 0, 1, "benchmark"),
-                    Map.of(PhysicsSnapshot.class, physics, VisualSnapshot.class, visual), List.of()));
+            entities.add(new EntitySnapshot(new EntityIdentity(index + 1, "body"), new SnapshotContext(1, 0, 1, "benchmark"), Map.of(PhysicsSnapshot.class, physics, VisualSnapshot.class, visual), List.of()));
         }
         presentation.apply(entities);
         Camera camera = new Camera(registry, new WorldScale(10));

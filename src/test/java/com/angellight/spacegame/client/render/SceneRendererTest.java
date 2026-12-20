@@ -58,11 +58,8 @@ class SceneRendererTest {
 
     private static EntitySnapshot entity(long id, Vec3 position, Geometry shape) {
         SnapshotVector p = SnapshotVector.copyOf(position);
-        PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, p, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO,
-                SnapshotVector.ZERO, new SnapshotRotation(0, 0, 0, 1), SnapshotVector.ZERO, SnapshotVector.ZERO,
-                SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1,1,1), OptionalDouble.empty());
+        PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, p, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotRotation(0, 0, 0, 1), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1,1,1), OptionalDouble.empty());
         VisualSnapshot visual = new VisualSnapshot(shape, Point.ORIGIN, 0xffaabbcc, 0, true, List.of(), List.of());
-        return new EntitySnapshot(new EntityIdentity(id, "body"), new SnapshotContext(1, 0, 1, "test"),
-                Map.of(PhysicsSnapshot.class, physics, VisualSnapshot.class, visual), List.of());
+        return new EntitySnapshot(new EntityIdentity(id, "body"), new SnapshotContext(1, 0, 1, "test"), Map.of(PhysicsSnapshot.class, physics, VisualSnapshot.class, visual), List.of());
     }
 }

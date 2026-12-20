@@ -17,11 +17,6 @@ public final class Vec3 implements Storable<Vec3> {
         set(x, y, z);
     }
 
-    /** Creates a vector in the XY plane. */
-    public Vec3(double x, double y) {
-        this(x, y, 0);
-    }
-
     public Vec3(Vec3 source) {
         this(source.x, source.y, source.z);
     }

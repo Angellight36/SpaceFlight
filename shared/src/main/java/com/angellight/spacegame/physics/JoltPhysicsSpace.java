@@ -35,12 +35,12 @@ public final class JoltPhysicsSpace implements AutoCloseable {
     private final ArrayList<CelestialBody> proxyScratch = new ArrayList<>();
     private final KinematicTransform motion = new KinematicTransform();
     private final SpatialTransform spatial = new SpatialTransform();
-    private final Vec3 point = new Vec3(0, 0);
-    private final Vec3 velocity = new Vec3(0, 0);
-    private final Vec3 acceleration = new Vec3(0, 0);
-    private final Vec3 force = new Vec3(0, 0);
-    private final Vec3 other = new Vec3(0, 0);
-    private final Vec3 zero = new Vec3(0, 0);
+    private final Vec3 point = new Vec3(0, 0, 0);
+    private final Vec3 velocity = new Vec3(0, 0, 0);
+    private final Vec3 acceleration = new Vec3(0, 0, 0);
+    private final Vec3 force = new Vec3(0, 0, 0);
+    private final Vec3 other = new Vec3(0, 0, 0);
+    private final Vec3 zero = new Vec3(0, 0, 0);
     private JobSystemThreadPool jobs;
     private TempAllocatorMalloc temporary;
     private long physicsRevision = Long.MIN_VALUE;

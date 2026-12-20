@@ -130,9 +130,9 @@ public final class ReferenceFrameBenchmark {
         private final Quaternion orientation = rotation(0.1, 0.2, 0.3);
         private final SpatialTransform spatial = new SpatialTransform();
         private final KinematicTransform kinematic = new KinematicTransform();
-        private final Vec3 positionOutput = new Vec3(0, 0);
-        private final Vec3 velocityOutput = new Vec3(0, 0);
-        private final Vec3 accelerationOutput = new Vec3(0, 0);
+        private final Vec3 positionOutput = new Vec3(0, 0, 0);
+        private final Vec3 velocityOutput = new Vec3(0, 0, 0);
+        private final Vec3 accelerationOutput = new Vec3(0, 0, 0);
         private final Quaternion orientationOutput = new Quaternion();
 
         private static Quaternion rotation(double x, double y, double z) {
@@ -143,9 +143,9 @@ public final class ReferenceFrameBenchmark {
 
         private Fixture(int sourceDepth, int targetDepth) {
             CelestialBody root = BodyFactory.star(state.identification).spawn(state.universe);
-            root.setPosition(new Vec3(1e12, -1e12));
-            root.setVelocity(new Vec3(10, -20));
-            root.setAcceleration(new Vec3(0.1, -0.2));
+            root.setPosition(new Vec3(1e12, -1e12, 0));
+            root.setVelocity(new Vec3(10, -20, 0));
+            root.setAcceleration(new Vec3(0.1, -0.2, 0));
             root.setAngularVelocity(new Vec3(0.002, 0.003, 0.01));
             source = branch(root, sourceDepth, -1);
             target = branch(root, targetDepth, 1);
@@ -155,9 +155,9 @@ public final class ReferenceFrameBenchmark {
             for (int index = 0; index < depth; index++) {
                 CelestialBody level = BodyFactory.planet(state.identification).spawn(state.universe);
                 level.changeParentID(parent.getID(), state.identities);
-                level.setPosition(new Vec3(sign * (100 + index), -50 + index));
-                level.setVelocity(new Vec3(2, 3));
-                level.setAcceleration(new Vec3(0.2, 0.3));
+                level.setPosition(new Vec3(sign * (100 + index), -50 + index, 0));
+                level.setVelocity(new Vec3(2, 3, 0));
+                level.setAcceleration(new Vec3(0.2, 0.3, 0));
                 level.setOrientation(rotation(sign * 0.04, 0.02, sign * 0.1));
                 level.setAngularVelocity(new Vec3(0.002, sign * 0.003, sign * 0.005));
                 level.setAngularAcceleration(new Vec3(0.001, 0, sign * 0.003));

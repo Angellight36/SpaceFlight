@@ -1,44 +1,16 @@
-# Starter construction controls
+# Starter flight controls
 
-Each authenticated connection receives one starter construction. The server
-returns the structural beam ID for camera tracking and the IDs of that
-construction's two `ForceComponent` thrusters. The client sends a small
-`ComponentControlPacket` for a component ID when its requested throttle changes.
+Each authenticated player receives a beam and nine independently simulated thrusters. The server validates signed throttle requests against the player's assigned component IDs.
 
-## Keyboard controls
+| Motion | Positive | Negative |
+| --- | --- | --- |
+| Local X translation | D | A |
+| Local Y translation | W | S |
+| Local Z translation | E | Q |
+| Local X rotation | I | K |
+| Local Y rotation | J | L |
+| Local Z rotation | U | O |
 
-- **W** requests 100% throttle for both thrusters.
-- **A** requests 100% throttle for the right thruster.
-- **D** requests 100% throttle for the left thruster.
-- Combined key inputs activate the union of their thrusters.
-- With no thrust key held, both thrusters are set to 0%.
+Rotation uses opposing thruster commands. Releasing a key sets its requested throttle to zero. Shift and Control suppress flight input. Disconnecting disables the assigned thrusters and leaves the construction in the world.
 
-Starter thrusters accept only nonnegative throttle from 0 through 1. The generic
-`ForceComponent` supports signed throttle from -1 through 1 for other uses.
-Shift or Control suppresses the keyboard thrust request during camera
-interactions. Existing camera controls remain local to the client.
-
-## Force and rotation
-
-Both thrusters generate force in the same body-local forward direction. Their
-application points are offset from the structural beam centerline. Each thruster
-is attached to the beam at two distinct connection points, so it cannot rotate
-independently. Equal thrust produces translation. Unequal thrust creates rotation
-through the off-center force and connection response. There is no direct torque
-input, artificial rotation, automatic stabilization, automatic braking or thrust
-allocation.
-
-## Authority and disconnects
-
-The server creates components, assigns authorized IDs and applies requested
-throttle. It validates authentication, assigned component ID, component type and
-the starter operating range. Invalid and unauthorized requests are ignored. On
-disconnect, the server sets the assigned manual thrusters to zero and revokes the
-connection's assignment. The construction and its components remain in the
-world and continue their physical motion.
-
-`ComponentControlIntegrationTest` checks authorization, negative throttle
-rejection and disconnect behavior. `TcpComponentControlTest` connects two TCP
-clients and verifies that separate keyboard input controls separate
-constructions. Those tests cover the network and simulation path without
-validating human usability or a live desktop session.
+Use the arrow keys and Page Up/Page Down to move the camera. Control + left drag rotates the view, and the wheel changes distance. Space toggles following, Tab and Backspace cycle targets, and left click selects a visible component. F4 toggles scene diagnostics. F3 toggles network diagnostics.

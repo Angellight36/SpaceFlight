@@ -121,7 +121,7 @@ public final class OrbitalTimestepBenchmark {
     }
 
     private static Vec3 momentum(List<InertialState> states) {
-        Vec3 total = new Vec3(0, 0);
+        Vec3 total = new Vec3(0, 0, 0);
         for (InertialState state : states) {
             Vec3 velocity = state.velocity();
             total.x += state.body().getMass() * velocity.x;
@@ -151,8 +151,8 @@ public final class OrbitalTimestepBenchmark {
         KinematicTransform transform = new KinematicTransform();
         ReferenceFrameTransform.resolveKinematicToRoot(body, identities, transform);
         Vec3 center = body.getCenterOfMass();
-        Vec3 worldPosition = new Vec3(0, 0);
-        Vec3 worldVelocity = new Vec3(0, 0);
+        Vec3 worldPosition = new Vec3(0, 0, 0);
+        Vec3 worldVelocity = new Vec3(0, 0, 0);
         transform.transformPosition(center, worldPosition);
         transform.transformVelocity(center, worldVelocity, worldVelocity);
         return new InertialState(body, worldPosition, worldVelocity);

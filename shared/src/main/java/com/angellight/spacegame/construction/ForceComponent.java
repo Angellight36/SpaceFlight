@@ -9,7 +9,7 @@ import com.angellight.spacegame.math.InertiaTensor;
 public final class ForceComponent extends PhysicalComponent {
     private Vec3 applicationPoint;
     private Vec3 direction;
-    private final Vec3 force = new Vec3(0, 0);
+    private final Vec3 force = new Vec3(0, 0, 0);
     private double maximumForce;
     private double throttle;
 

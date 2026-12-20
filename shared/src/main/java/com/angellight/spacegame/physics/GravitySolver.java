@@ -14,7 +14,7 @@ public final class GravitySolver {
     private final Registry<PhysicalBody> bodies;
     private final IdentityRegistry identities;
     private final SpatialTransform pairTransform = new SpatialTransform();
-    private final Vec3 pairForce = new Vec3(0, 0);
+    private final Vec3 pairForce = new Vec3(0, 0, 0);
     private final Vec3 pointA = new Vec3(0, 0, 0), pointB = new Vec3(0, 0, 0), acceleration = new Vec3(0, 0, 0);
     private final Quaternion rotation = new Quaternion();
     private final Vec3 previous = new Vec3(0, 0, 0), current = new Vec3(0, 0, 0), velocity = new Vec3(0, 0, 0);

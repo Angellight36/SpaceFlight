@@ -25,10 +25,8 @@ class JoltPhysicsSpaceTest {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
         Geometry[] shapes = {
             new Sphere(1), new Box(0.5, 0.7, 0.9),
-            new ConvexHull(List.of(new Point(0,0,0), new Point(1,0,0), new Point(0,1,0), new Point(0,0,1)),
-                List.of(new ConvexHull.Face(0,1,2), new ConvexHull.Face(0,3,1), new ConvexHull.Face(0,2,3), new ConvexHull.Face(1,3,2))),
-            new CompoundGeometry(List.of(new CompoundGeometry.Part(new Sphere(0.25), new Vec3(-0.5,0,0), new Quaternion()),
-                new CompoundGeometry.Part(new Box(0.2,0.3,0.4), new Vec3(0.5,0,0), rotation(0.2,0.3,0.4))))
+            new ConvexHull(List.of(new Point(0,0,0), new Point(1,0,0), new Point(0,1,0), new Point(0,0,1)), List.of(new ConvexHull.Face(0,1,2), new ConvexHull.Face(0,3,1), new ConvexHull.Face(0,2,3), new ConvexHull.Face(1,3,2))),
+            new CompoundGeometry(List.of(new CompoundGeometry.Part(new Sphere(0.25), new Vec3(-0.5,0,0), new Quaternion()), new CompoundGeometry.Part(new Box(0.2,0.3,0.4), new Vec3(0.5,0,0), rotation(0.2,0.3,0.4))))
         };
         for (int i = 0; i < shapes.length; i++) body(state, shapes[i], 2, new Vec3(i * 10, 0, 0));
         PhysicalComponent first = (PhysicalComponent) state.construction.getComponents().iterator().next();

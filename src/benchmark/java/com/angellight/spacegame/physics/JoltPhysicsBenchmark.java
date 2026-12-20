@@ -37,9 +37,7 @@ public final class JoltPhysicsBenchmark {
                 }
                 for (int workers : WORKER_COUNTS) {
                     Result result = measure(workload, componentCount, workers, repeats, warmupSteps, measuredSteps);
-                    System.out.printf(Locale.ROOT, "%s %d %d %d %d %d %.6f %.2f %.9g %.9g %d%n", workload.label, componentCount, workers, repeats,
-                            warmupSteps, measuredSteps, result.medianMillisecondsPerStep, componentCount / (result.medianMillisecondsPerStep / 1000d),
-                            result.maximumConnectionError, result.maximumContactPenetration, result.lastStepContacts);
+                    System.out.printf(Locale.ROOT, "%s %d %d %d %d %d %.6f %.2f %.9g %.9g %d%n", workload.label, componentCount, workers, repeats, warmupSteps, measuredSteps, result.medianMillisecondsPerStep, componentCount / (result.medianMillisecondsPerStep / 1000d), result.maximumConnectionError, result.maximumContactPenetration, result.lastStepContacts);
                 }
             }
         }
@@ -98,41 +96,40 @@ public final class JoltPhysicsBenchmark {
     private static void createSparse(GameState state, int count) {
         for (int index = 0; index < count; index++) {
             Vec3 position = gridPosition(index, 20);
-            body(state, new Sphere(0.5), 2, 1, position);
+            body(state, new Sphere(0.5), 2, position);
         }
     }
 
     private static void createChain(GameState state, int count) {
         PhysicalComponent previous = null;
         for (int index = 0; index < count; index++) {
-            PhysicalComponent current = body(state, new Sphere(0.25), 1, 0.125, new Vec3(index * 2, 0));
+            PhysicalComponent current = body(state, new Sphere(0.25), 1, new Vec3(index * 2, 0, 0));
             if (previous != null) {
-                connect(state, previous, new Vec3(1, 0), current, new Vec3(-1, 0));
+                connect(state, previous, new Vec3(1, 0, 0), current, new Vec3(-1, 0, 0));
             }
             previous = current;
         }
     }
 
     private static void createBranch(GameState state, int count) {
-        PhysicalComponent hub = body(state, new Sphere(0.25), 1, 0.125, new Vec3(0, 0));
+        PhysicalComponent hub = body(state, new Sphere(0.25), 1, new Vec3(0, 0, 0));
         for (int index = 1; index < count; index++) {
             Vec3 position = gridPosition(index - 1, 2);
-            PhysicalComponent leaf = body(state, new Sphere(0.25), 1, 0.125, position);
-            connect(state, hub, new Vec3(position.x * 0.5, position.y * 0.5), leaf, new Vec3(-position.x * 0.5, -position.y * 0.5));
+            PhysicalComponent leaf = body(state, new Sphere(0.25), 1, position);
+            connect(state, hub, new Vec3(position.x * 0.5, position.y * 0.5, 0), leaf, new Vec3(-position.x * 0.5, -position.y * 0.5, 0));
         }
     }
 
     private static void createTouching(GameState state, int count) {
         for (int index = 0; index < count; index++) {
-            PhysicalComponent body = body(state, new Box(0.5, 0.5, 0.5), 1, 1, new Vec3(index, 0));
+            PhysicalComponent body = body(state, new Box(0.5, 0.5, 0.5), 1, new Vec3(index, 0, 0));
             state.construction.registerForCollision(body);
         }
     }
 
     private static void createFreeThrust(GameState state, int count, List<ForceComponent> forces) {
         for (int index = 0; index < count; index++) {
-            ForceComponent thruster = state.construction.createForceComponent(state.universe.getID(), new Sphere(0.25), 2, new Vec3(0, 0), new Sphere(0.25).massProperties(2).inertia(),
-                    new Vec3(0.1, 0), new Vec3(0, 1), 10);
+            ForceComponent thruster = state.construction.createForceComponent(state.universe.getID(), new Sphere(0.25), 2, new Vec3(0, 0, 0), new Sphere(0.25).massProperties(2).inertia(), new Vec3(0.1, 0, 0), new Vec3(0, 1, 0), 10);
             thruster.setPosition(gridPosition(index, 20));
             thruster.setThrottle(1);
             state.construction.registerForPhysics(thruster);
@@ -147,20 +144,19 @@ public final class JoltPhysicsBenchmark {
         int craft = 0;
         while (remaining > 0) {
             double x = craft * 20d;
-            PhysicalComponent beam = body(state, beamShape, 800, 1080, new Vec3(x, 0));
+            PhysicalComponent beam = body(state, beamShape, 800, new Vec3(x, 0, 0));
             state.construction.registerForCollision(beam);
             remaining--;
             int thrusters = Math.min(2, remaining);
             for (int side = 0; side < thrusters; side++) {
                 double offset = side == 0 ? -3 : 3;
-                ForceComponent thruster = state.construction.createForceComponent(beam.getID(), thrusterShape, 100, new Vec3(0, 0), thrusterShape.massProperties(100).inertia(),
-                        new Vec3(0, 0), new Vec3(0, 1), 4000);
-                thruster.setPosition(new Vec3(offset, -1.125));
+                ForceComponent thruster = state.construction.createForceComponent(beam.getID(), thrusterShape, 100, new Vec3(0, 0, 0), thrusterShape.massProperties(100).inertia(), new Vec3(0, 0, 0), new Vec3(0, 1, 0), 4000);
+                thruster.setPosition(new Vec3(offset, -1.125, 0));
                 thruster.setThrottle(1);
                 state.construction.registerForPhysics(thruster);
                 state.construction.registerForCollision(thruster);
-                connect(state, beam, new Vec3(offset - 0.25, -0.5), thruster, new Vec3(-0.25, 0.625));
-                connect(state, beam, new Vec3(offset + 0.25, -0.5), thruster, new Vec3(0.25, 0.625));
+                connect(state, beam, new Vec3(offset - 0.25, -0.5, 0), thruster, new Vec3(-0.25, 0.625, 0));
+                connect(state, beam, new Vec3(offset + 0.25, -0.5, 0), thruster, new Vec3(0.25, 0.625, 0));
                 connect(state, beam, new Vec3(offset, -0.5, 0.25), thruster, new Vec3(0, 0.625, 0.25));
                 forces.add(thruster);
                 remaining--;
@@ -169,8 +165,8 @@ public final class JoltPhysicsBenchmark {
         }
     }
 
-    private static PhysicalComponent body(GameState state, com.angellight.spacegame.geometry.Geometry geometry, double mass, double moment, Vec3 position) {
-        PhysicalComponent body = state.construction.createPhysicalComponent(geometry, mass, new Vec3(0, 0), geometry.massProperties(mass).inertia());
+    private static PhysicalComponent body(GameState state, com.angellight.spacegame.geometry.Geometry geometry, double mass, Vec3 position) {
+        PhysicalComponent body = state.construction.createPhysicalComponent(geometry, mass, new Vec3(0, 0, 0), geometry.massProperties(mass).inertia());
         body.setPosition(position);
         state.construction.registerForPhysics(body);
         return body;
@@ -182,7 +178,7 @@ public final class JoltPhysicsBenchmark {
 
     private static Vec3 gridPosition(int index, double spacing) {
         int columns = 100;
-        return new Vec3(index % columns * spacing, index / columns * spacing);
+        return new Vec3(index % columns * spacing, index / columns * spacing, 0);
     }
 
     static double maximumConnectionError(GameState state) {

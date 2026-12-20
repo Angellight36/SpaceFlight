@@ -45,7 +45,7 @@ class InspectionPanelTest {
         inspection.relativeToUniverse();
         assertTrue(inspection.get().component(InspectionSnapshot.class).orElseThrow().reference().isEmpty());
 
-        CelestialBody asteroid = BodyFactory.asteroid(state.identification).mass(1e10).radius(5).position(1e8, 0).spawn(state.universe);
+        CelestialBody asteroid = BodyFactory.asteroid(state.identification).mass(1e10).radius(5).position(1e8, 0, 0).spawn(state.universe);
         generator.publish(state, context(2));
         source.replace(generator.snapshots());
         inspection.refresh();

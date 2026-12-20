@@ -68,8 +68,7 @@ final class JoltShapeFactory {
                     children.add(child);
                     Vec3 position = part.position();
                     Quaternion rotation = part.rotation();
-                    settings.addShape(new com.github.stephengold.joltjni.Vec3(checked(position.x), checked(position.y), checked(position.z)),
-                            new Quat(checked(rotation.x()), checked(rotation.y()), checked(rotation.z()), checked(rotation.w())), child);
+                    settings.addShape(new com.github.stephengold.joltjni.Vec3(checked(position.x), checked(position.y), checked(position.z)), new Quat(checked(rotation.x()), checked(rotation.y()), checked(rotation.z()), checked(rotation.w())), child);
                 }
                 try (ShapeResult result = settings.create()) {
                     if (!result.isValid()) throw new IllegalArgumentException("Jolt compound: " + result.getError());

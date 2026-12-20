@@ -31,7 +31,7 @@ class HeadlessRunnerTest {
     void defaultsAndOverridesAreParsed() {
         HeadlessOptions defaults = HeadlessOptions.parse(new String[0]);
         assertEquals(240, defaults.updatesPerSecond());
-        assertEquals(100, defaults.substeps());
+        assertEquals(ServerLoop.DEFAULT_PHYSICS_SUBSTEPS, defaults.substeps());
         assertEquals(1, defaults.diagnosticsPerSecond());
         assertTrue(defaults.duration().isEmpty());
         assertEquals(SimulationEnvironment.SOLAR_SYSTEM, defaults.environment());

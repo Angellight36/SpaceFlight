@@ -35,7 +35,7 @@ class GameSerializationTest {
         body.setOrientation(rotation);
         body.setRestitutionCoefficient(0.35);
         body.setFrictionCoefficient(0.7);
-        body.applyForce(new Vec3(7, -2), new Vec3(5, 2));
+        body.applyForce(new Vec3(7, -2, 0), new Vec3(5, 2, 0));
         body.applyTorque(new Vec3(-4, 2, 1));
 
         GameState restored = restore(serialize(original));
@@ -56,8 +56,8 @@ class GameSerializationTest {
     void saveRestoresParentFramesWhenTheParentWasAddedLater() {
         GameState original = new GameState(SimulationEnvironment.EMPTY_SPACE);
         CelestialBody grandchild = BodyFactory.moon(original.identification).spawn(original.universe);
-        CelestialBody child = BodyFactory.planet(original.identification).position(20, 5).spawn(original.universe);
-        CelestialBody parent = BodyFactory.star(original.identification).position(-10, 3).spawn(original.universe);
+        CelestialBody child = BodyFactory.planet(original.identification).position(20, 5, 0).spawn(original.universe);
+        CelestialBody parent = BodyFactory.star(original.identification).position(-10, 3, 0).spawn(original.universe);
         grandchild.changeParentID(child.getID(), original.identities);
         child.changeParentID(parent.getID(), original.identities);
 

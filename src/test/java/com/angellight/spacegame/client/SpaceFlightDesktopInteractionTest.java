@@ -34,6 +34,7 @@ import com.angellight.spacegame.network.transport.InProcessTransport;
 import com.angellight.spacegame.network.transport.Transport;
 import com.angellight.spacegame.network.transport.TransportOptions;
 import com.angellight.spacegame.server.ServerLoop;
+import com.angellight.spacegame.snapshot.SnapshotVector;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 /** Exercises the actual desktop renderer and input path when a display is available. */
@@ -48,14 +49,15 @@ class SpaceFlightDesktopInteractionTest {
             SwingUtilities.invokeAndWait(session::sample);
             assertTrue(session.visiblePixel, "The scene must contain a rendered component");
             long initialSelection = session.selected;
+            session.ship = initialSelection;
             Vec3 initialFocus = new Vec3(session.focus);
             Quaternion initialRotation = new Quaternion(session.rotation);
             key(session, KeyEvent.VK_RIGHT, true);
             Thread.sleep(300);
             key(session, KeyEvent.VK_RIGHT, false);
             SwingUtilities.invokeAndWait(session::sample);
-            assertTrue(Math.abs(session.focus.x - initialFocus.x) + Math.abs(session.focus.y - initialFocus.y)
-                    + Math.abs(session.focus.z - initialFocus.z) > 0, "Free camera must move");
+            assertTrue(!session.following, "Moving the camera must release tracking");
+            assertTrue(Math.abs(session.focus.x - initialFocus.x) + Math.abs(session.focus.y - initialFocus.y) + Math.abs(session.focus.z - initialFocus.z) > 0, "Free camera must move");
             key(session, KeyEvent.VK_CONTROL, true);
             Thread.sleep(100);
             mouse(session, MouseEvent.MOUSE_PRESSED, session.width / 2, session.height / 2);
@@ -66,8 +68,7 @@ class SpaceFlightDesktopInteractionTest {
             key(session, KeyEvent.VK_CONTROL, false);
             Thread.sleep(150);
             SwingUtilities.invokeAndWait(session::sample);
-            assertTrue(Math.abs(session.rotation.x() - initialRotation.x()) + Math.abs(session.rotation.y() - initialRotation.y())
-                    + Math.abs(session.rotation.z() - initialRotation.z()) > 0.001, "Camera drag must rotate the view");
+            assertTrue(Math.abs(session.rotation.x() - initialRotation.x()) + Math.abs(session.rotation.y() - initialRotation.y()) + Math.abs(session.rotation.z() - initialRotation.z()) > 0.001, "Camera drag must rotate the view");
             // Restore the follow target so the ship remains in view for picking.
             key(session, KeyEvent.VK_SPACE, true);
             Thread.sleep(80);
@@ -82,14 +83,24 @@ class SpaceFlightDesktopInteractionTest {
             SwingUtilities.invokeAndWait(session::sample);
             assertNotEquals(initialSelection, session.selected, "Clicking a component must change inspection");
             for (int key : new int[] {KeyEvent.VK_D, KeyEvent.VK_W, KeyEvent.VK_E, KeyEvent.VK_I, KeyEvent.VK_J, KeyEvent.VK_U}) {
+                SwingUtilities.invokeAndWait(session::sample);
+                SnapshotVector initialVelocity = session.shipVelocity;
+                SnapshotVector initialOmega = session.shipOmega;
                 key(session, key, true);
                 try {
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
                     do {
                         Thread.sleep(80);
                         SwingUtilities.invokeAndWait(session::sample);
-                    } while (!session.forceVisible && System.nanoTime() < deadline);
+                    } while ((!session.forceVisible || (key == KeyEvent.VK_D || key == KeyEvent.VK_W || key == KeyEvent.VK_E
+                            ? session.shipVelocity.subtract(initialVelocity).length() < 1e-4
+                            : session.shipOmega.subtract(initialOmega).length() < 1e-5)) && System.nanoTime() < deadline);
                     assertTrue(session.forceVisible, "Server must publish thrust for key " + KeyEvent.getKeyText(key));
+                    if (key == KeyEvent.VK_D || key == KeyEvent.VK_W || key == KeyEvent.VK_E) {
+                        assertTrue(session.shipVelocity.subtract(initialVelocity).length() >= 1e-4, "Translation must reach the ship");
+                    } else {
+                        assertTrue(session.shipOmega.subtract(initialOmega).length() >= 1e-5, "Rotation must reach the ship");
+                    }
                 } finally {
                     key(session, key, false);
                 }
@@ -118,8 +129,7 @@ class SpaceFlightDesktopInteractionTest {
             @Override public void run() {
                 var view = session.window.getContentPane();
                 boolean dragging = type == MouseEvent.MOUSE_DRAGGED;
-                MouseEvent event = new MouseEvent(view, type, System.currentTimeMillis(), type == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK,
-                        x, y, 1, false, dragging ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1);
+                MouseEvent event = new MouseEvent(view, type, System.currentTimeMillis(), type == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK, x, y, 1, false, dragging ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1);
                 if (dragging) {
                     for (MouseMotionListener listener : view.getMouseMotionListeners()) listener.mouseDragged(event);
                 } else {
@@ -156,8 +166,9 @@ class SpaceFlightDesktopInteractionTest {
         private JFrame window;
         private Point screen;
         private int width, height, pickX = -1, pickY;
-        private long selected;
-        private boolean ready, visiblePixel, forceVisible;
+        private long selected, ship;
+        private SnapshotVector shipVelocity = SnapshotVector.ZERO, shipOmega = SnapshotVector.ZERO;
+        private boolean ready, visiblePixel, forceVisible, following;
 
         private void open() {
             listener = InProcessTransport.listen(TransportOptions.DEFAULT);
@@ -182,6 +193,7 @@ class SpaceFlightDesktopInteractionTest {
         private void sample() {
             ready = client.isReady();
             selected = client.getInspection().getObservedId();
+            following = camera.isFollowing();
             camera.getFocus(focus);
             camera.getOrientation(rotation);
             screen = window.getContentPane().getLocationOnScreen();
@@ -201,6 +213,10 @@ class SpaceFlightDesktopInteractionTest {
             forceVisible = false;
             for (var entity : client.getEntitySnapshots()) {
                 if (entity.physics().appliedForce().length() > 0) forceVisible = true;
+                if (entity.identity().id() == ship) {
+                    shipVelocity = entity.physics().velocity();
+                    shipOmega = entity.physics().angularVelocity();
+                }
             }
         }
 

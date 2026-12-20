@@ -91,9 +91,7 @@ public final class ConvexHull implements Geometry {
         if (!(volume > 0)) throw new IllegalArgumentException("Hull must enclose positive volume");
         mx /= volume; my /= volume; mz /= volume;
         double density = mass / volume;
-        InertiaTensor inertia = new InertiaTensor(density * (yy + zz) - mass * (my * my + mz * mz),
-                density * (xx + zz) - mass * (mx * mx + mz * mz), density * (xx + yy) - mass * (mx * mx + my * my),
-                -density * xy + mass * mx * my, -density * xz + mass * mx * mz, -density * yz + mass * my * mz);
+        InertiaTensor inertia = new InertiaTensor(density * (yy + zz) - mass * (my * my + mz * mz), density * (xx + zz) - mass * (mx * mx + mz * mz), density * (xx + yy) - mass * (mx * mx + my * my), -density * xy + mass * mx * my, -density * xz + mass * mx * mz, -density * yz + mass * my * mz);
         return new GeometryMassProperties(volume, new Point(reference.x + mx, reference.y + my, reference.z + mz), inertia);
     }
 

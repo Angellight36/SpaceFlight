@@ -16,7 +16,7 @@ import javax.tools.ToolProvider;
 class SerializationRegistryTest {
     @Test
     void vectorCodecRoundTripsThroughExplicitRegistry() {
-        Vec3 original = new Vec3(1.2345678901234567e120, -4.5e-200);
+        Vec3 original = new Vec3(1.2345678901234567e120, -4.5e-200, 0);
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("Position", original);
         DataNode root = SerializationParser.parse(buffer.toString());
@@ -42,7 +42,7 @@ class SerializationRegistryTest {
 
     @Test
     void typedCollectionsRoundTripWithoutReflectionOrObjectFallback() {
-        java.util.List<Vec3> vectors = java.util.List.of(new Vec3(1, -2), new Vec3(3, 4));
+        java.util.List<Vec3> vectors = java.util.List.of(new Vec3(1, -2, 0), new Vec3(3, 4, 0));
         SerializationBuffer buffer = new SerializationBuffer();
         buffer.put("Vectors", vectors);
         buffer.put("Empty", java.util.List.<Vec3>of());

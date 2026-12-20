@@ -88,7 +88,7 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
 
     @Override
     public Vec3 getPosition() {
-        return new Vec3(0, 0);
+        return new Vec3(0, 0, 0);
     }
 
     @Override

@@ -99,43 +99,44 @@ class HeadlessRunnerTest {
     void shortenedUpdateUsesConfiguredSubstepsAndLaterCallbacksAreIgnored() {
         GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
         GameState expected = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
-        GameSimulation reference = new GameSimulation(expected);
         Counter completion = new Counter();
-        HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 7, OptionalDouble.of(0.125), completion);
-        SimulationLoop desktopCallback = loop;
-        SimulationUpdate independentCallback = loop;
-        assertTrue(desktopCallback.getRunCondition().shouldRun());
-
-        desktopCallback.step(0.0625, null, null);
-        independentCallback.update(0.25);
-        independentCallback.update(0.25);
-        reference.advance(0.0625, 7);
-        reference.advance(0.0625, 7);
-
-        assertEquals(0.125, state.getSimulationSeconds());
-        assertEquals(serialized(expected), serialized(state));
-        assertEquals(2, loop.getUpdates());
-        assertEquals(1, completion.count);
-        assertFalse(desktopCallback.getRunCondition().shouldRun());
+        try (GameSimulation reference = new GameSimulation(expected); HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 7, OptionalDouble.of(0.125), completion)) {
+            SimulationLoop desktopCallback = loop;
+            SimulationUpdate independentCallback = loop;
+            assertTrue(desktopCallback.getRunCondition().shouldRun());
+            desktopCallback.step(0.0625, null, null);
+            independentCallback.update(0.25);
+            independentCallback.update(0.25);
+            reference.advance(0.0625, 7);
+            reference.advance(0.0625, 7);
+            assertEquals(0.125, state.getSimulationSeconds());
+            assertEquals(serialized(expected), serialized(state));
+            assertEquals(2, loop.getUpdates());
+            assertEquals(1, completion.count);
+            assertFalse(desktopCallback.getRunCondition().shouldRun());
+        }
     }
 
     @Test
     void omittedDurationLeavesTheLoopRunning() {
         GameState state = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.EMPTY_SPACE);
         Counter completion = new Counter();
-        HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 1, OptionalDouble.empty(), completion);
-        loop.update(0.25);
-        loop.update(0.25);
-        assertEquals(0.5, state.getSimulationSeconds());
-        assertFalse(loop.isComplete());
-        assertEquals(0, completion.count);
+        try (HeadlessLoop loop = new HeadlessLoop(new GameStateProvider(state), 1, OptionalDouble.empty(), completion)) {
+            loop.update(0.25);
+            loop.update(0.25);
+            assertEquals(0.5, state.getSimulationSeconds());
+            assertFalse(loop.isComplete());
+            assertEquals(0, completion.count);
+        }
     }
 
     @Test
     void schedulerResumesAFixedDurationAndWritesFinalStateAndDiagnostics(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         GameState initial = com.angellight.spacegame.TestWorlds.create(SimulationEnvironment.SINGLE_PLANET);
-        new GameSimulation(initial).advance(0.25, 4);
+        try (GameSimulation simulation = new GameSimulation(initial)) {
+            simulation.advance(0.25, 4);
+        }
         storage.saveNew("start.save", initial);
         Path log = directory.resolve("reports").resolve("diagnostics.txt");
 
@@ -143,8 +144,9 @@ class HeadlessRunnerTest {
 
         assertEquals(0.25, storage.load("start.save").getSimulationSeconds());
         GameState result = storage.load("final.save");
-        GameSimulation reference = new GameSimulation(initial);
-        for (int i = 0; i < 3; i++) reference.advance(0.03125, 3);
+        try (GameSimulation reference = new GameSimulation(initial)) {
+            for (int i = 0; i < 3; i++) reference.advance(0.03125, 3);
+        }
         assertEquals(serialized(initial), serialized(result));
         assertEquals("Simulation seconds: 0.34375\nUpdates: 3\nEnvironment: single-planet\nPhysical bodies: 1\n\n", Files.readString(log));
     }
@@ -158,7 +160,9 @@ class HeadlessRunnerTest {
         try (PrintStream terminal = new PrintStream(bytes, true, StandardCharsets.UTF_8);
                 HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, updates::getCount, terminal, Optional.of(log))) {
             diagnostics.render();
-            new GameSimulation(state).step(0.125);
+            try (GameSimulation simulation = new GameSimulation(state)) {
+                simulation.step(0.125);
+            }
             updates.run();
             diagnostics.writeFinal();
             diagnostics.writeFinal();

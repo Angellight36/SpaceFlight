@@ -30,11 +30,11 @@ class TcpComponentControlTest {
 
     @Test
     void twoTcpClientsControlSeparateConstructions() throws Exception {
+        var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
         try (TcpTransport listener = TcpTransport.listen(new InetSocketAddress("127.0.0.1", 0), TransportOptions.DEFAULT);
                 Transport first = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT);
-                Transport second = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT)) {
-            var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
-            ServerLoop server = new ServerLoop(state, listener, 1, 100);
+                Transport second = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT);
+                ServerLoop server = new ServerLoop(state, listener, 1, 100)) {
             ClientLoop firstLoop = client(first);
             ClientLoop secondLoop = client(second);
             KeyboardState firstKeys = new KeyboardState();

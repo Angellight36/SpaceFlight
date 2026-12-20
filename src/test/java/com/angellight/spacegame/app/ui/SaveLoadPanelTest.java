@@ -67,7 +67,9 @@ class SaveLoadPanelTest {
             assertTrue(desktop.loop.getEntitySnapshots().isEmpty());
 
             GameState expected = storage.load(filename);
-            new GameSimulation(expected).advance(TICK_SECONDS, SUBSTEPS);
+            try (GameSimulation simulation = new GameSimulation(expected)) {
+                simulation.advance(TICK_SECONDS, SUBSTEPS);
+            }
             desktop.advanceServer();
             assertEquals(serialized(expected), serialized(desktop.server.getState()));
         }

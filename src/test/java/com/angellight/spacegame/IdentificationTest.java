@@ -29,7 +29,9 @@ class IdentificationTest {
         }
         long issuedBefore = state.identification.getCurrentCount();
 
-        new GameSimulation(state).advance(0.5, 8);
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            simulation.advance(0.5, 8);
+        }
         new SnapshotGenerator().publish(state, new SnapshotContext(1, state.getSimulationSeconds(), 1, state.getEnvironment().getArgument()));
 
         assertEquals(issuedBefore, state.identification.getCurrentCount());

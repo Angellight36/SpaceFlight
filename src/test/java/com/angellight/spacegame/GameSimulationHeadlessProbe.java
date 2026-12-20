@@ -14,9 +14,10 @@ public final class GameSimulationHeadlessProbe {
         }
         for (SimulationEnvironment environment : SimulationEnvironment.values()) {
             GameState state = GameInitializer.createWorld(environment);
-            GameSimulation simulation = new GameSimulation(state);
-            for (int step = 0; step < 50; step++) {
-                simulation.step(0.001);
+            try (GameSimulation simulation = new GameSimulation(state)) {
+                for (int step = 0; step < 50; step++) {
+                    simulation.step(0.001);
+                }
             }
             if (Math.abs(state.getSimulationSeconds() - 0.05) > 1e-14) {
                 throw new IllegalStateException("Clock did not advance");

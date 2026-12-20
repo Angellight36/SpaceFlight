@@ -21,10 +21,10 @@ class ComponentControlIntegrationTest {
     @Test
     void rejectsOtherPlayersStructureAndNegativeThrottleWithoutChangingState() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport first = listener.connect(); Transport second = listener.connect()) {
+        try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport first = listener.connect(); Transport second = listener.connect();
+                ServerLoop server = new ServerLoop(state, listener, 2)) {
             long firstConnection = HandshakeTestSupport.connected(first);
             long secondConnection = HandshakeTestSupport.connected(second);
-            ServerLoop server = new ServerLoop(state, listener, 2);
             server.update(0.01);
             HandshakeTestSupport.respond(first, firstConnection, HandshakeTestSupport.challenge(first));
             HandshakeTestSupport.respond(second, secondConnection, HandshakeTestSupport.challenge(second));

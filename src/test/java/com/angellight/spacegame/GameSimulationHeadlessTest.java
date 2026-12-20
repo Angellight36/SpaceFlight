@@ -1,18 +1,17 @@
 package com.angellight.spacegame;
 
 import static org.junit.jupiter.api.Assertions.*;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import com.angellight.engine.Registry;
 
 class GameSimulationHeadlessTest {
     @Test
     void standaloneJvmAdvancesWithoutLoadingClientInputSnapshotsOrWindowHosts() throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        String classpath = String.join(File.pathSeparator, location(GameState.class), location(GameSimulationHeadlessProbe.class), location(Registry.class));
+        String classpath = System.getProperty("spaceflight.test.runtimeClasspath");
+        assertNotNull(classpath, "Gradle must provide the complete test runtime classpath to the isolated JVM");
         Path output = Path.of("build", "reports", "headless-simulation.log");
         Files.createDirectories(output.getParent());
         Process process = new ProcessBuilder(java, "-Djava.awt.headless=true", "-Xlog:class+load=info", "-cp", classpath, GameSimulationHeadlessProbe.class.getName()).redirectErrorStream(true).redirectOutput(output.toFile()).start();
@@ -30,9 +29,5 @@ class GameSimulationHeadlessTest {
                 process.destroyForcibly();
             }
         }
-    }
-
-    private static String location(Class<?> type) throws Exception {
-        return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
     }
 }

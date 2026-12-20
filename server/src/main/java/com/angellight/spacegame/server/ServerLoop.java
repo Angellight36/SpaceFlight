@@ -30,7 +30,7 @@ import com.angellight.spacegame.snapshot.SnapshotContext;
 import com.angellight.spacegame.snapshot.SnapshotGenerator;
 
 /** Owns the authoritative celestial simulation, authenticated observers, and world publications. */
-public final class ServerLoop implements Engine.SimulationUpdate {
+public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable {
     /** Shared default number of physics subdivisions in one scheduled update. */
     public static final int DEFAULT_PHYSICS_SUBSTEPS = 10;
     /** Default authoritative publication frequency in hertz. */
@@ -166,6 +166,13 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         return simulation.getState();
     }
 
+    /** Closes the authoritative native physics space and rejects queued local operations. */
+    @Override
+    public synchronized void close() {
+        closeLocalSaveRequests();
+        simulation.close();
+    }
+
     /** Queues a local save request for a server tick boundary. */
     public synchronized CompletableFuture<Void> requestLocalSave(SaveStorage storage, String filename, boolean overwrite) {
         return enqueueLocal(storage, filename, overwrite ? LocalOperation.OVERWRITE : LocalOperation.SAVE);
@@ -241,7 +248,10 @@ public final class ServerLoop implements Engine.SimulationUpdate {
         if (!(transport instanceof InProcessTransport)) {
             throw new IOException("Save loading requires an in-process server");
         }
-        simulation = new GameSimulation(state);
+        GameSimulation replacement = new GameSimulation(state);
+        GameSimulation previous = simulation;
+        simulation = replacement;
+        previous.close();
         assignments.clear();
         for (long connectionId : connections.authenticatedConnectionIds()) {
             if (!assignStarter(connectionId)) {

@@ -22,7 +22,9 @@ public final class SerializationReloadProbe {
         if (state.identification.getCurrentCount() != expected) {
             throw new AssertionError("Restoration issued replacement IDs or lost the watermark");
         }
-        new GameSimulation(state).advance(0.01, 4);
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            simulation.advance(0.01, 4);
+        }
         if (state.identification.getCurrentCount() != expected) {
             throw new AssertionError("Simulation issued IDs");
         }

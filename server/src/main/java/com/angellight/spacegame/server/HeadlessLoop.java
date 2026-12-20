@@ -13,7 +13,7 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 
 /** Advances one fixed headless state using the intervals supplied by Engine. */
-public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
+public final class HeadlessLoop implements SimulationLoop, SimulationUpdate, AutoCloseable {
     private final GameSimulation simulation;
     private final int substeps;
     private final double endTime;
@@ -82,6 +82,11 @@ public final class HeadlessLoop implements SimulationLoop, SimulationUpdate {
      */
     public long getUpdates() {
         return updates;
+    }
+
+    @Override
+    public void close() {
+        simulation.close();
     }
 
     private boolean shouldRun() {

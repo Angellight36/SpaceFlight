@@ -32,7 +32,9 @@ class SaveStorageTest {
         assertFalse(Files.exists(directory));
 
         GameState original = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        new GameSimulation(original).advance(0.125, 8);
+        try (GameSimulation simulation = new GameSimulation(original)) {
+            simulation.advance(0.125, 8);
+        }
         storage.save("first flight.save", original);
         assertTrue(Files.isRegularFile(directory.resolve("first flight.save")));
         GameState restored = storage.load("first flight.save");
@@ -41,7 +43,9 @@ class SaveStorageTest {
         assertEquals(serialized(restored), serialized(secondLoad));
         assertNotSame(original.physics, restored.physics);
         assertNotSame(restored.identification, secondLoad.identification);
-        new GameSimulation(restored).advance(0.125, 8);
+        try (GameSimulation simulation = new GameSimulation(restored)) {
+            simulation.advance(0.125, 8);
+        }
         assertEquals(0.25, restored.getSimulationSeconds());
         assertEquals(0.125, secondLoad.getSimulationSeconds());
     }

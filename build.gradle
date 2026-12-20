@@ -54,6 +54,7 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'java.awt.headless', providers.gradleProperty('headless').getOrElse('true')
+    systemProperty 'spaceflight.test.runtimeClasspath', sourceSets.test.runtimeClasspath.asPath
     testLogging { events 'failed', 'skipped' }
 }
 eclipse.classpath {
@@ -189,6 +190,18 @@ tasks.register('benchmarkSimulationScale', JavaExec) {
     classpath = sourceSets.benchmark.runtimeClasspath
     mainClass = 'com.angellight.spacegame.physics.SimulationScaleBenchmark'
     args providers.gradleProperty('benchmarkUpdates').getOrElse('8')
+}
+
+tasks.register('benchmarkJoltPhysics', JavaExec) {
+    group = 'verification'
+    description = 'Measures native Jolt construction physics across body counts, constraints, contacts, thrust and worker counts.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.JoltPhysicsBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+    args providers.gradleProperty('benchmarkRepeats').getOrElse('5'),
+            providers.gradleProperty('benchmarkWarmupSteps').getOrElse('30'),
+            providers.gradleProperty('benchmarkMeasuredSteps').getOrElse('120')
 }
 
 tasks.register('benchmarkOrbitalTimesteps', JavaExec) {

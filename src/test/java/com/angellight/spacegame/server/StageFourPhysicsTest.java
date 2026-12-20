@@ -11,7 +11,6 @@ import com.angellight.spacegame.GameInitializer;
 import com.angellight.spacegame.GameSimulation;
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.ID;
-import com.angellight.spacegame.collision.CollisionDetector;
 import com.angellight.spacegame.construction.Connection;
 import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.construction.PhysicalComponent;
@@ -25,6 +24,9 @@ import com.angellight.spacegame.world.CelestialBody;
 import com.angellight.spacegame.world.SimulationEnvironment;
 
 class StageFourPhysicsTest {
+    private static final double JOLT_GEOMETRY_TOLERANCE_METERS = 5e-6;
+    private static final double JOLT_LONG_FLIGHT_TOLERANCE_METERS = 5e-3;
+
     @Test
     void forceUsesLocalPointAndDirectionAndSupportsSignedThrottle() {
         GameState state = new GameState(SimulationEnvironment.EMPTY_SPACE);
@@ -64,14 +66,20 @@ class StageFourPhysicsTest {
         checkConnections(state);
         left.setThrottle(1);
         right.setThrottle(1);
-        new GameSimulation(state).advance(0.2, 20);
-        assertTrue(ReferenceFrameTransform.capture(beam, state.identities).velocity().y > velocity.y + 1);
-        assertEquals(0, ReferenceFrameTransform.capture(beam, state.identities).angularVelocity(), 1e-7);
-        checkConnections(state);
-        left.setThrottle(0);
-        new GameSimulation(state).advance(0.2, 20);
-        assertTrue(Math.abs(beam.getAngularVelocity()) > 1e-3);
-        checkConnections(state);
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            simulation.advance(0.2, 48);
+            assertTrue(simulation.getPhysicsSpace().maximumNativeConstraintError() < JOLT_GEOMETRY_TOLERANCE_METERS,
+                    "Native constraint error was " + simulation.getPhysicsSpace().maximumNativeConstraintError() + " m");
+            assertTrue(ReferenceFrameTransform.capture(beam, state.identities).velocity().y > velocity.y + 1);
+            assertEquals(0, ReferenceFrameTransform.capture(beam, state.identities).angularVelocity(), 1e-6);
+            checkConnections(state);
+            left.setThrottle(0);
+            simulation.advance(0.2, 48);
+            assertTrue(Math.abs(beam.getAngularVelocity()) > 1e-3);
+            assertTrue(simulation.getPhysicsSpace().maximumNativeConstraintError() < JOLT_GEOMETRY_TOLERANCE_METERS,
+                    "Asymmetric native constraint error was " + simulation.getPhysicsSpace().maximumNativeConstraintError() + " m");
+            checkConnections(state);
+        }
     }
 
     @Test
@@ -81,16 +89,21 @@ class StageFourPhysicsTest {
         ControlAssignment second = StarterSpawner.spawn(state);
         ((ForceComponent) state.construction.getComponent(new ID(first.right()))).setThrottle(1);
         ((ForceComponent) state.construction.getComponent(new ID(second.left()))).setThrottle(1);
-        GameSimulation simulation = new GameSimulation(state);
-        for (int tick = 0; tick < 2400; tick++) {
-            try {
-                simulation.advance(1d / 240, 2);
-            } catch (IllegalStateException failure) {
-                throw new IllegalStateException("Flight failed at tick " + tick, failure);
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            for (int tick = 0; tick < 2400; tick++) {
+                try {
+                    simulation.advance(1d / 240, 2);
+                } catch (IllegalStateException failure) {
+                    throw new IllegalStateException("Flight failed at tick " + tick, failure);
+                }
             }
+            assertEquals(8, state.construction.connectionCount());
+            assertTrue(simulation.getPhysicsSpace().maximumConnectionError() < JOLT_LONG_FLIGHT_TOLERANCE_METERS,
+                    "Long-flight connection error was " + simulation.getPhysicsSpace().maximumConnectionError() + " m");
+            assertTrue(simulation.getPhysicsSpace().lastStepMaximumPenetration() < JOLT_LONG_FLIGHT_TOLERANCE_METERS,
+                    "Long-flight penetration was " + simulation.getPhysicsSpace().lastStepMaximumPenetration() + " m");
+            checkConnectionGaps(state, JOLT_LONG_FLIGHT_TOLERANCE_METERS);
         }
-        assertEquals(8, state.construction.connectionCount());
-        checkConnectionGaps(state);
     }
 
     @Test
@@ -103,13 +116,14 @@ class StageFourPhysicsTest {
         assertEquals(0, surfaceGap(state, beam, left), 0);
         assertEquals(0, surfaceGap(state, beam, right), 0);
 
-        GameSimulation simulation = new GameSimulation(state);
-        left.setThrottle(1);
-        right.setThrottle(1);
-        checkTouchingFlight(state, simulation, beam, left, right);
-        left.setThrottle(0);
-        checkTouchingFlight(state, simulation, beam, left, right);
-        assertTrue(Math.abs(ReferenceFrameTransform.capture(beam, state.identities).angularVelocity()) > 1e-3);
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            left.setThrottle(1);
+            right.setThrottle(1);
+            checkTouchingFlight(state, simulation, beam, left, right);
+            left.setThrottle(0);
+            checkTouchingFlight(state, simulation, beam, left, right);
+            assertTrue(Math.abs(ReferenceFrameTransform.capture(beam, state.identities).angularVelocity()) > 1e-3);
+        }
     }
 
     @Test
@@ -120,22 +134,18 @@ class StageFourPhysicsTest {
         ForceComponent thruster = (ForceComponent) state.construction.getComponent(new ID(ids.left()));
         thruster.addPosition(new Vec2(0, 0.05));
         assertEquals(-0.05, surfaceGap(state, beam, thruster), 1e-12);
-        CollisionDetector detector = new CollisionDetector(state.collidables, state.identities);
-        boolean detected = false;
-        for (var pair : detector.detect()) {
-            if ((pair.first() == beam && pair.second() == thruster) || (pair.first() == thruster && pair.second() == beam)) {
-                detected = true;
-                assertTrue(pair.contacts().get(0).penetrationDepth() > 0.049999);
-            }
+        try (GameSimulation simulation = new GameSimulation(state)) {
+            simulation.advance(1d / 240, 1);
+            assertTrue(simulation.getPhysicsSpace().lastStepContactCount() > 0, "Jolt should report connected-body contact");
+            assertTrue(simulation.getPhysicsSpace().lastStepMaximumPenetration() > 0, "Jolt should report positive contact penetration");
         }
-        assertTrue(detected, "Connected components must remain collidable");
     }
 
     private static void checkTouchingFlight(GameState state, GameSimulation simulation, PhysicalComponent beam, ForceComponent left, ForceComponent right) {
         for (int tick = 0; tick < 240; tick++) {
             simulation.advance(1d / 240, 10);
-            assertEquals(0, surfaceGap(state, beam, left), 1e-8);
-            assertEquals(0, surfaceGap(state, beam, right), 1e-8);
+            assertEquals(0, surfaceGap(state, beam, left), JOLT_GEOMETRY_TOLERANCE_METERS);
+            assertEquals(0, surfaceGap(state, beam, right), JOLT_GEOMETRY_TOLERANCE_METERS);
             checkConnectionGaps(state);
         }
     }
@@ -157,12 +167,17 @@ class StageFourPhysicsTest {
     }
 
     private static void checkConnectionGaps(GameState state) {
+        checkConnectionGaps(state, JOLT_GEOMETRY_TOLERANCE_METERS);
+    }
+
+    private static void checkConnectionGaps(GameState state, double tolerance) {
         for (Connection connection : state.construction.getConnections()) {
             var first = state.construction.getComponent(connection.getFirstComponentID());
             var second = state.construction.getComponent(connection.getSecondComponentID());
             Vec2 point = ReferenceFrameTransform.transformPosition(second, first, connection.getSecondAttachmentPoint(), state.identities);
             Vec2 expected = connection.getFirstAttachmentPoint();
-            assertTrue(Math.hypot(point.x - expected.x, point.y - expected.y) < 1e-7);
+            double gap = Math.hypot(point.x - expected.x, point.y - expected.y);
+            assertTrue(gap < tolerance, "Point connection gap was " + gap + " m");
         }
     }
 }

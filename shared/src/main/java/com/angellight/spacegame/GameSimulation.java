@@ -6,28 +6,33 @@ import java.util.function.DoubleConsumer;
 import com.angellight.spacegame.construction.Component;
 import com.angellight.spacegame.construction.ForceComponent;
 
-import com.angellight.spacegame.physics.ConnectionSolver;
 import com.angellight.spacegame.physics.GravitySolver;
+import com.angellight.spacegame.physics.JoltPhysicsSpace;
 import com.angellight.spacegame.physics.PhysicsSolver;
-import com.angellight.spacegame.physics.RigidBodyResponseSolver;
 
-/** Advances continuous loads, instantaneous responses, contact corrections and parent-relative motion. */
-public final class GameSimulation {
+/** Coordinates SpaceFlight's celestial forces and hierarchy with Jolt's construction-body simulation. */
+public final class GameSimulation implements AutoCloseable {
     private final GameState state;
     private final GravitySolver gravity;
-    private final ConnectionSolver connections;
-    private final PhysicsSolver physics;
-    private final RigidBodyResponseSolver response;
+    private final PhysicsSolver celestialMotion;
+    private final JoltPhysicsSpace physics;
 
     public GameSimulation(GameState state) {
+        this(state, Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)));
+    }
+
+    /** Creates the simulation with an explicit Jolt worker count for controlled execution and measurement. */
+    public GameSimulation(GameState state, int workerCount) {
         this.state = Objects.requireNonNull(state, "state");
         gravity = new GravitySolver(state.physics, state.identities);
-        connections = new ConnectionSolver(state.construction, state.physics, state.identities);
-        physics = new PhysicsSolver(state.physics, state.identities);
-        response = new RigidBodyResponseSolver(state.construction, state.physics, state.collidables, state.identities);
+        celestialMotion = new PhysicsSolver(state.universe.bodies, state.identities);
+        physics = new JoltPhysicsSpace(state, workerCount);
     }
 
     public GameState getState() { return state; }
+
+    /** {@return the Jolt system used for component motion, constraints and contacts} */
+    public JoltPhysicsSpace getPhysicsSpace() { return physics; }
 
     public void step(double seconds) {
         advance(seconds, 1, null);
@@ -55,17 +60,18 @@ public final class GameSimulation {
                 }
             }
             gravity.updateForces();
-            connections.updateForces();
             if (step == physicsSteps - 1 && finalPreparedObserver != null) {
                 finalPreparedObserver.accept(start + step * dt);
             }
-            physics.integrateForces(dt);
-            response.resolveRequestedImpulses();
-            physics.integrateMotion(dt);
-            response.resolveCollisionImpulses();
-            response.resolveDisplacements();
-            response.resolvePostDisplacementVelocities();
+            celestialMotion.integrateForces(dt);
+            celestialMotion.integrateMotion(dt);
+            physics.step(dt);
             state.completePhysicsStep(step == physicsSteps - 1 ? end : start + (step + 1) * dt);
         }
+    }
+
+    @Override
+    public void close() {
+        physics.close();
     }
 }

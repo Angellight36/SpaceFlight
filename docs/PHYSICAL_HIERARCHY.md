@@ -1,124 +1,43 @@
-# Physical hierarchy and constraint solving
+# Physical hierarchy with Jolt
 
-## Findings and implementation handoff
+## State ownership
 
-The Stage 4 frame reduced the magnitude of stored positions but could not protect
-component offsets when a construction moved far from the planet. A double near
-1e18 m has a spacing of 128 m. A component parented to the structural body can
-store a meter-scale offset without adding it to that astronomical coordinate.
-The old solver rejected this arrangement because it applied changes to each
-body's parent-relative state independently. Moving or rotating a physical
-parent also moves its descendants in root coordinates. Applying the full
-independent correction to both therefore counts the inherited motion twice.
-The same issue affects impulses and integration, even without connections.
+SpaceFlight continues to own component identities, parent links, geometry, mass properties, connections, celestial state and snapshots. Jolt owns the construction-body rigid step, contact response and constraint solve. Every registered physical construction component has its own Jolt body. The connection graph does not create an aggregate body, and it does not alter the reference-frame tree.
 
-The coordinate tree and the connection graph remain independent. Removing a
-connection does not change a frame's parent. A caller can use
-`changeParentID` between steps to preserve the current pose and motion while
-separating or reconnecting components. The starter now parents its thrusters
-to its structural component and its structural component to the planet.
-The translating frame and its special force correction have been removed.
+`GameSimulation` prepares universe and component forces, runs the existing celestial integrator over `state.universe.bodies`, then advances construction bodies in the shared Jolt world. Construction-body motion is not integrated a second time by `PhysicsSolver`. Force components generate force once per substep before the Jolt step.
 
-## Mathematics and execution order
+The synchronization boundary is implemented in [GameSimulation.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\GameSimulation.java) and [JoltPhysicsSpace.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\physics\JoltPhysicsSpace.java).
 
-Let a parent frame have inertial origin acceleration A, angular velocity w
-and angular acceleration a. For a child center of mass at parent-local r with
-relative velocity v, write J(x,y)=(-y,x). Its inertial acceleration is
+## Shared world and coordinate conversion
 
-    A + R (r'' + 2 w J v + a J r - w² r).
+Each `GameState` has one `JoltPhysicsSpace`. Components that are connected or can collide therefore share a solver even when their parent frames differ. Celestial bodies registered for collision enter this same system as kinematic proxies. A component missing from the existing collision registry uses a no-collision object layer. Connected components remain eligible for contact response.
 
-Consequently the parent-relative acceleration is
+Jolt coordinates use Universe-aligned axes plus a fixed translation. Initialization chooses the first planet's center when one exists, otherwise another celestial center, otherwise the root position of the first registered construction body. The origin is not rebased during simulation. A one-time local translation reduces the coordinate magnitude while preserving the inertial axes.
 
-    R^-1 (F/m - A) - 2 w J v - a J r + w² r.
+Before stepping, each component's center-of-mass position, orientation and inertial velocity are resolved through its reference-frame ancestors and translated into Jolt coordinates. Forces, impulses and torque are rotated into the same axes. After stepping, the result is converted back to the component's immediate parent frame. Dynamic components are exported parent-first, so a physical child is made relative to its parent's newly synchronized state. A component under a moving parent therefore retains the Jolt-computed inertial motion without implicit acceleration or angular compensation.
 
-The relative angular acceleration is the body's torque divided by its inertia
-minus the parent's inertial angular acceleration. A body's origin and center
-of mass may differ. The solver converts their velocities and accelerations
-using the rotated center offset, angular velocity and angular acceleration.
-These calculations live in the solvers and `FrameDynamics`, outside
-`PhysicalBody`.
+External edits to a physical body's pose, motion or mass properties increment its state revision. Reparenting also marks the state changed. The next synchronization resets that native body from SpaceFlight state while preserving the existing parent-relative semantics. Reparenting tests check world pose and motion before and after the hierarchy change.
 
-Each substep retains the following order.
+## Planar shapes, mass and constraints
 
-1. Clear/prepare universe forces, generate component forces and accumulate
-   pairwise gravity. Gravity and collision detection resolve nearby bodies
-   through their common hierarchy branches.
-2. `ConnectionSolver.updateForces` groups the connection graph into temporary
-   islands. `ConstraintGeometry` measures endpoint differences between the
-   two bodies directly, rotates them into common solver axes, and computes
-   point acceleration from physical force, torque and absolute angular
-   velocity. It avoids subtracting root-space endpoint positions.
-3. `PhysicsSolver.integrateForces` predicts parent-relative velocity using
-   the parent-motion terms above. It records the expected inertial velocity
-   and the prepared velocity for parented bodies.
-4. `RigidBodyResponseSolver.resolveRequestedImpulses` applies requested
-   impulses and projects connection velocities.
-5. `PhysicsSolver.integrateMotion` advances poses, including the impulse
-   changes. It reconciles relative positions and inertial velocities in
-   parent-first order. Relative positions are measured against the nearest
-   physical ancestor, retaining small offsets. Velocities account for the
-   actual impulses applied between the two integration phases.
-6. The response solver detects contacts and solves contact and connection
-   impulses together. It iterates pose corrections, checks connection gaps,
-   then projects velocities without restitution.
+Each native body uses `EAllowedDofs.Plane2D`, allowing translation in X/Y and rotation about Z. Circles map to spheres viewed in that plane. Boxes and convex polygons map to thin convex hulls. `CompoundGeometry` maps to a static compound of supported child shapes. Shape geometry is shifted by the SpaceFlight center of mass, and the SpaceFlight mass and planar moment of inertia override Jolt's calculated values. No three-dimensional gameplay or rendering state is introduced.
 
-Both solvers use the mobility matrix J M^-1 J^T and the existing symmetric
-eigensolve. Point connections constrain translation at a point and permit
-rotation. Multiple points and closed loops add redundant rows. The rank
-cutoff uses matrix scale and dimension-scaled floating-point roundoff.
-Consistency checks retain an absolute tolerance in the units of the
-quantity being solved and a roundoff allowance relative to the right-hand
-side. Incompatible acceleration systems are rejected. A bounded pose solve
-reports unresolved connection gaps rather than silently accepting them.
+One `PointConnection` maps to a Jolt point constraint and permits relative rotation. Two or more connections with distinct planar anchors on both endpoints map to one Jolt fixed constraint. This keeps the externally visible effect of the starter's two-point attachment without retaining a custom constraint matrix or adding duplicate native joints. The authoritative `PointConnection` objects remain in the construction registry. Chains, branches, loops, connection removal and contacts between connected bodies are covered by Jolt-facing tests.
 
-`BodyChanges` applies independent solver corrections in parent-first order.
-For a corrected ancestor, a descendant would inherit its translation and
-rotation about the ancestor's center of mass. The helper subtracts that
-inherited change before writing the descendant's local state. Velocity
-corrections similarly account for the ancestor's linear and angular velocity
-changes. Unconnected descendants are included so a coordinate relationship
-does not accidentally become a physical attachment.
+The mapping is implemented in [JoltShapeFactory.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\physics\JoltShapeFactory.java). The existing [ConstraintGeometry.java](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\shared\src\main\java\com\angellight\spacegame\physics\ConstraintGeometry.java) remains because the celestial parent-relative integrator uses its relative acceleration and difference calculations.
 
-## Files and lifecycle
+## Precision and limits
 
-- `PhysicsSolver` owns force and motion integration and its substep state.
-- `FrameDynamics` resolves orientation and force-derived inertial derivatives
-  along the parent chain without composing large translations.
-- `ConstraintGeometry` measures pair differences and point accelerations.
-- `ConnectionSolver` owns continuous reactions and standalone constraint
-  projection. `RigidBodyResponseSolver` owns impulses and contact/pose response.
-- `BodyChanges` commits corrections to local body states. Temporary islands
-  and snapshots are discarded after each solve.
-- `StarterSpawner` initializes the beam relative to the rotating planet and
-  places thrusters in beam coordinates. Server ownership and packets are
-  unchanged.
+The runtime selects Jolt JNI 8.0.0's Windows x64 `ReleaseDp` native variant. The double-precision `RVec3` boundary carries world positions and constraint pivots. Shape vertices, mass and inertia overrides, forces, impulses, velocities, angular values and the timestep use Jolt's float-based Java APIs. SpaceFlight stores its own parent-relative state in doubles. A regression with a `10^12` m parent translation confirms that local body motion and connection geometry survive synchronization.
 
-## Precision, cost and remaining limits
+The Jolt origin remains fixed after creation. The current implementation has no automatic physics-space partition, dynamic origin rebase, or body/island transfer between spaces. Components remain in the same world as they travel, including when their nearest celestial body changes. Extremely large coordinate ranges or very long-distance travel can eventually hit Jolt's supported bounds or expose precision limits in SpaceFlight's double-based root transforms. Those limits have not been measured beyond the large-parent regression.
 
-Stored coordinates still have finite precision. A distant top-level body's
-absolute position can lose sub-ULP movement, and root-space presentation
-can lose fine detail. Local attachment coordinates remain representable.
-An integer-plus-double format could improve large absolute positions, but
-does not remove redundant constraints or parent-motion accounting. It is
-unnecessary for the local attachment requirement.
+Construction serialization is still rejected by the existing serializer because component and connection persistence is undefined. Celestial-only save/load remains independent of Jolt native IDs and world state.
 
-The direct path remains for bodies parented to a stationary root. Parented
-bodies require hierarchy traversal, relative snapshots and parent-first
-reconciliation. Constraint matrices remain dense and cubic in the number of
-constraint axes. No persistent assembly or spatial partition was added.
+## Native ownership and platform scope
 
-Regression coverage includes nested translating and rotating bodies,
-center-of-mass offsets, rigid and articulated joints, redundant loops,
-collision impulses, separation/reconnection, distant coordinates and
-independent multiplayer controls. The 24-second closed-loop test samples
-attachment drift. The isolated rotating test compares momentum at two
-timesteps. Angular momentum has finite-step error and converges as the
-interval is reduced. The existing contact-model investigations remain
-deferred.
+`JoltPhysicsRuntime` loads and initializes the native factory once per process. The extracted DLL directory is process-specific so an isolated headless JVM or another application process does not try to overwrite a library already loaded by a different process. Each `JoltPhysicsSpace` owns its native world, worker pool, temporary allocator, body handles, shapes and constraints. `GameSimulation.close()` releases the world; the server and headless loops close simulations on shutdown and when replacing state.
 
-On the development machine, the nested 0.1-second test measured a linear
-momentum error of 1.14e-14 kg m/s and angular momentum errors of 1.73e-4 and
-8.67e-5 kg m²/s at 100 and 200 steps respectively. The 24-second loop
-sampled a maximum gap of 8.47e-9 m. The sustained thrust test compares
-2,400 and 240 steps over two seconds. These are regression measurements
-for the specified fixtures.
+The current dependency and loader target Windows x64 only. Linux, macOS and ARM native artifacts are not configured on this branch. A process restart releases the native library mapping. The per-process extracted DLL files remain in the build-native directory until the build directory is cleaned.
+
+For the migration architecture, measurements and remaining limitations, see [JOLT_2D_MIGRATION.md](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\docs\JOLT_2D_MIGRATION.md).

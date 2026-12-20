@@ -1,60 +1,52 @@
-# Rigid contact model
+# Jolt contact and connection model
 
-`RigidCollisionAdvancer` is the sole authoritative collision implementation used
-by `GameSimulation`. A collider owns its convex geometry proxy, static and kinetic
-friction coefficients, and restitution. Geometry is fixed during simulation;
-mass and structural strength are owned by their respective physics components.
+Jolt is the authoritative construction-body contact and connection solver in this
+experimental branch. SpaceFlight retains component identity, physical properties,
+collision registration and `PointConnection` records. `JoltPhysicsSpace` maps
+registered components into one native planar world and copies resolved state back
+to their existing parent frames.
 
-## Impact and sustained contact
+## Contacts
 
-`RigidCollisionDetector` performs read-only current-state and swept trajectory
-queries. `RigidCollisionAdvancer` splits a prepared interval at the earliest
-closing impact, resolves simultaneous impact constraints, and continues through
-the remaining interval. Restitution applies only to newly closing impacts.
-Impact friction uses the combined collider coefficients and contact-point angular
-velocity.
+Collision registration controls whether a dynamic component uses Jolt's dynamic
+collision layer or a no-collision layer. Registered celestial bodies are
+kinematic collision proxies. A registered collidable remains eligible for contact
+with another component even when the two components are connected. No
+connected-body collision suppression is applied.
 
-Pairs that remain touching use unilateral normal support and Coulomb friction.
-Static friction keeps a contact from slipping when its required tangential force
-fits the static limit. Kinetic friction opposes sliding and transitions back to
-static support at predicted zero-slip times. Contact response uses each body's
-translational and rotational effective mass in universe axes and preserves
-prepared external forces across event segments.
+Circle geometry maps to a sphere constrained to the XY plane. Boxes and convex
+polygons map to thin 3D convex hulls, and compound geometry maps to a static
+compound of supported child shapes. SpaceFlight supplies mass and planar moment
+of inertia. Jolt resolves overlap, contact velocity and restitution as part of
+its normal update. The current branch does not expose persistent contact forces
+or detailed contact events to damage and presentation systems.
 
-Initial overlaps receive rigid pose and velocity correction. The solver does not
-store compression, deform collider geometry, generate spring or dashpot forces,
-or disable a collider after failure. If a candidate cannot be resolved within
-the solver's numerical limits, it throws `CollisionResolutionException` instead
-of advancing beyond the unresolved contact. `ServerLoop` catches that failure,
-pauses authoritative simulation time, and publishes the pause state.
+## Connections
 
-## Structural damage and wrecks
+Each `PointConnection` is grouped by its pair of endpoint component IDs. A group
+with one point maps to one Jolt point constraint, which fixes the anchor positions
+and allows relative rotation. If two records have distinct planar anchors on
+both endpoints, the pair maps to one Jolt fixed constraint. Additional records in
+the same pair remain authoritative in the construction registry, while the native
+constraint uses a distinct pair of anchors to represent the rigid planar result.
+Removing or changing the connection set rebuilds the native constraint set.
 
-Structural properties are separate from collider response. `StructuralMaterial`
-and `StructuralIntegrity` provide strength, fatigue, and progressive weakening.
-The rigid solver reports resolved impact impulses and sustained contact loads to
-`MechanicalDamageSystem`, which estimates impact stress and applies continuous
-loads at solver-safe event boundaries. Structural failure can destroy projectiles
-or turn a spacecraft into a collidable wreck. Wreck conversion keeps the rigid
-collider active; authoritative respawning replaces the controllable spacecraft
-without removing the wreck from the world.
+The native mapping does not aggregate components into a rigid assembly. Every
+construction component remains a separate body and keeps its SpaceFlight ID.
+Elasticity, strength-limited failure and structural damage are outside this
+experimental migration.
 
-## Observations and work counters
+## Tests and limits
 
-`CollisionSnapshot` contains the collider's bounding radius, kinetic energy,
-current contact point offsets, normals, and solved support forces. It does not
-represent one-shot impact impulses as forces. The contact overlay and inspection
-readout use these immutable observations. `RigidCollisionAdvancer.Work` reports
-trajectory checks, sweep iterations, impacts, constraint and friction iterations,
-overlap corrections, convergence failures, search-limit hits, and integrated
-segments for the latest simulation update.
+`JoltPhysicsSpaceTest` covers shape conversion, planar movement, force and
+off-center torque, single-point and two-point constraints, connected topologies,
+connection removal, contact restitution, collision registration and reference
+frame synchronization. `StageFourPhysicsTest` retains starter construction,
+orbital, propulsion and contact regressions. Passing tests verify the tested
+fixtures and do not establish long-duration gameplay stability.
 
-## Regression coverage
-
-Rigid response and detection coverage lives in `RigidCollisionDetectorTest`,
-`RigidCollisionResponseTest`, `RigidCollisionAdvancerTest`,
-`RigidPersistentContactTest`, and `RestingSurfaceTest`. Structural damage,
-projectiles, persistence, respawning, networking, and rendering are exercised by
-their existing integration tests. The R8 migration note records removed legacy
-fixtures and the current known regression results. Rotating-surface face/vertex
-drift remains a separately documented deferred investigation in `TODO.md`.
+The measured connection error for the 500-component connected-thrust fixture was
+9.58e-6 m after its 30 measured steps. The Jolt contact listener reported zero
+penetration for that fixture. These are run-specific results, not a universal
+constraint tolerance. The benchmark details and timings are in
+[PHYSICS_PERFORMANCE.md](C:\Users\antho\Desktop\devenv\Angellight\SpaceFlight\docs\PHYSICS_PERFORMANCE.md).

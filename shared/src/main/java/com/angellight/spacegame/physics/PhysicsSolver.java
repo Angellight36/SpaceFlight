@@ -8,13 +8,12 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.math.Angle2D;
 import com.angellight.spacegame.math.Vec2;
 
 /** Integrates each body's center-of-mass motion directly in its immediate parent's coordinates. */
 public final class PhysicsSolver {
-    private final Registry<PhysicalBody> bodies;
+    private final Iterable<? extends PhysicalBody> bodies;
     private final IdentityRegistry identities;
     private final Map<ID, MotionStart> motionStarts = new HashMap<>();
     private final Map<ID, InertialVelocity> expectedVelocities = new HashMap<>();
@@ -23,7 +22,7 @@ public final class PhysicsSolver {
     private double preparedSeconds;
     private boolean forceStepPrepared;
 
-    public PhysicsSolver(Registry<PhysicalBody> bodies, IdentityRegistry identities) {
+    public PhysicsSolver(Iterable<? extends PhysicalBody> bodies, IdentityRegistry identities) {
         this.bodies = Objects.requireNonNull(bodies, "bodies");
         this.identities = Objects.requireNonNull(identities, "identities");
     }

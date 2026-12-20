@@ -46,7 +46,7 @@ public final class HeadlessMain {
         Engine engine = new Engine();
         HeadlessLoop loop = new HeadlessLoop(states, options.substeps(), options.duration(), engine::stop);
 
-        try (HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, loop::getUpdates, System.out, options.diagnosticsFile())) {
+        try (loop; HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, loop::getUpdates, System.out, options.diagnosticsFile())) {
             engine.setSimulationUpdatesPerSecond(options.updatesPerSecond());
             engine.setRenderFramesPerSecond((int) options.diagnosticsPerSecond());
             engine.setSimulationUpdate(loop);
@@ -72,7 +72,7 @@ public final class HeadlessMain {
         GameStateProvider states = new GameStateProvider(state);
         HeadlessLoop loop = new HeadlessLoop(states, options.substeps(), options.duration(), HeadlessMain::onUnrestrictedComplete);
 
-        try (HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, loop::getUpdates, System.out, options.diagnosticsFile())) {
+        try (loop; HeadlessDiagnostics diagnostics = new HeadlessDiagnostics(state, loop::getUpdates, System.out, options.diagnosticsFile())) {
 
             if (!loop.isComplete()) {
                 unrestrictedRunActual(loop, diagnostics, options);

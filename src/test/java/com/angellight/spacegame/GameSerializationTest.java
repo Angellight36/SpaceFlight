@@ -95,7 +95,9 @@ class GameSerializationTest {
     @Test
     void savedCelestialStateRoundTripsAndContinuesFromTheSameWorldState() {
         GameState original = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
-        new GameSimulation(original).advance(0.25, 8);
+        try (GameSimulation simulation = new GameSimulation(original)) {
+            simulation.advance(0.25, 8);
+        }
         String saved = serialize(original);
         GameState restored = restore(saved);
 
@@ -107,8 +109,10 @@ class GameSerializationTest {
         assertSame(restored.physics, restored.universe.getPhysicalBodyRegistry());
         assertBodiesEqual(original, restored);
 
-        new GameSimulation(original).advance(0.125, 4);
-        new GameSimulation(restored).advance(0.125, 4);
+        try (GameSimulation originalSimulation = new GameSimulation(original); GameSimulation restoredSimulation = new GameSimulation(restored)) {
+            originalSimulation.advance(0.125, 4);
+            restoredSimulation.advance(0.125, 4);
+        }
         assertEquals(serialize(original), serialize(restored));
     }
 

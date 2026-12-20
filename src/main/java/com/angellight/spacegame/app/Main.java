@@ -67,6 +67,7 @@ public final class Main {
             listener.close();
             saves.close();
             client.stop();
+            serverLoop.close();
         }
     }
 

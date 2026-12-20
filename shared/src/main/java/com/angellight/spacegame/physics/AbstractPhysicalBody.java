@@ -37,6 +37,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     private double accumulatedAngularDisplacement;
     private double restitutionCoefficient;
     private double frictionCoefficient;
+    private long stateRevision;
     private final PositionView positionView = new RenderPosition(this);
 
     protected AbstractPhysicalBody(IDGenerator identification, double mass) {
@@ -85,6 +86,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final void setPosition(Vec2 position) {
         copyFinite(position, this.position, "position");
+        stateRevision++;
     }
 
     @Override
@@ -104,6 +106,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             throw new IllegalArgumentException("Orientation must be finite");
         }
         this.orientation.setHeading(orientation.getCos(), orientation.getSin());
+        stateRevision++;
     }
 
     @Override
@@ -120,6 +123,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final void setVelocity(Vec2 velocity) {
         copyFinite(velocity, this.velocity, "velocity");
+        stateRevision++;
     }
 
     @Override
@@ -136,6 +140,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     @Override
     public final void setAcceleration(Vec2 acceleration) {
         copyFinite(acceleration, this.acceleration, "acceleration");
+        stateRevision++;
     }
 
     @Override
@@ -147,6 +152,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     public final void setAngularVelocity(double velocity) {
         requireFinite(velocity, "angular velocity");
         angularVelocity = velocity;
+        stateRevision++;
     }
 
     @Override
@@ -158,6 +164,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     public final void setAngularAcceleration(double acceleration) {
         requireFinite(acceleration, "angular acceleration");
         angularAcceleration = acceleration;
+        stateRevision++;
     }
 
     @Override
@@ -178,6 +185,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             momentOfInertia = properties.momentOfInertia();
         }
         this.mass = mass;
+        stateRevision++;
     }
 
     @Override
@@ -193,6 +201,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
     public final void setMomentOfInertia(double momentOfInertia) {
         requirePositiveFinite(momentOfInertia, "moment of inertia");
         this.momentOfInertia = momentOfInertia;
+        stateRevision++;
     }
 
     public final void setMassGeometry(Geometry geometry) {
@@ -200,6 +209,17 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         massGeometry = geometry;
         centerOfMass = new Vec2(properties.centerOfMass().x(), properties.centerOfMass().y());
         momentOfInertia = properties.momentOfInertia();
+        stateRevision++;
+    }
+
+    /** {@return the revision used to detect external state changes at the native-physics boundary} */
+    public final long getStateRevision() {
+        return stateRevision;
+    }
+
+    /** Marks a reference-frame change that may have changed this body's root-space pose. */
+    final void markStateChanged() {
+        stateRevision++;
     }
 
     protected final void setCenterOfMass(Vec2 centerOfMass) {
@@ -207,6 +227,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
         requireFinite(centerOfMass.x, "centerOfMass.x");
         requireFinite(centerOfMass.y, "centerOfMass.y");
         this.centerOfMass = new Vec2(centerOfMass.x, centerOfMass.y);
+        stateRevision++;
     }
 
     public final Geometry getMassGeometry() {
@@ -339,6 +360,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             throw new IllegalArgumentException("Restitution coefficient must be between zero and one");
         }
         restitutionCoefficient = coefficient;
+        stateRevision++;
     }
 
     @Override
@@ -353,6 +375,7 @@ public abstract class AbstractPhysicalBody implements PhysicalBody, OrbitalBody 
             throw new IllegalArgumentException("Friction coefficient cannot be negative");
         }
         frictionCoefficient = coefficient;
+        stateRevision++;
     }
 
     /** {@return the body origin in the root's coordinates} */

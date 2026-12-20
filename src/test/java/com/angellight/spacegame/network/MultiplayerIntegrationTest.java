@@ -31,10 +31,10 @@ class MultiplayerIntegrationTest {
 
     @Test
     void twoAuthenticatedPlayersShareWorldPublicationsAndControlIndependentCameras() throws Exception {
-        try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport firstSocket = listener.connect(); Transport secondSocket = listener.connect()) {
-            var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
+        try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport firstSocket = listener.connect(); Transport secondSocket = listener.connect();
+                ServerLoop server = new ServerLoop(state, listener, 2, 30)) {
             int worldBodyCount = state.physics.size();
-            ServerLoop server = new ServerLoop(state, listener, 2, 30);
             ClientScene first = new ClientScene(firstSocket);
             ClientScene second = new ClientScene(secondSocket);
             first.loop.step(0.01, new KeyboardState(), IDLE);

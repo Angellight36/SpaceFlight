@@ -1,6 +1,9 @@
 dependencies {
     // TODO [MODULARIZATION]: Add module-info.java after Angellight Engine publishes a valid stable module name.
     api "com.angellight:angellight-engine:${engineVersion}"
+    implementation 'com.github.stephengold:jolt-jni-Windows64:8.0.0'
+    implementation 'io.github.electrostat-lab:snaploader:1.2.0-stable'
+    runtimeOnly 'com.github.stephengold:jolt-jni-Windows64:8.0.0:ReleaseDp'
 }
 
 tasks.named('jar') {

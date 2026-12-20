@@ -149,6 +149,9 @@ public final class FrameHierarchy {
         }
         links.parentID = parentID;
         links.depth = newDepth;
+        if (frame instanceof AbstractPhysicalBody body) {
+            body.markStateChanged();
+        }
         links.shiftDescendantDepths(depthDifference, identities);
     }
 

@@ -16,7 +16,7 @@ import com.angellight.spacegame.geometry.Point;
  * @param foreground whether to draw the entity in the foreground pass
  * @param emitters copied list of active or idle propulsion emitters for visual effects
  */
-public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, double minimumPixels, boolean foreground, List<Emitter> emitters) implements SnapshotComponent {
+public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, double minimumPixels, boolean foreground, List<Emitter> emitters, List<Point> connections) implements SnapshotComponent {
     /**
      * Captures immutable shape and rendering parameters for one entity.
      *
@@ -35,6 +35,7 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
             throw new IllegalArgumentException("Minimum visual size must be finite and nonnegative");
         }
         emitters = List.copyOf(emitters);
+        connections = List.copyOf(connections);
     }
 
     /**
@@ -57,7 +58,7 @@ public record VisualSnapshot(Geometry geometry, Point centerOfMass, int argb, do
         public Emitter {
             Objects.requireNonNull(mount, "mount");
             Objects.requireNonNull(direction, "direction");
-            double length = Math.hypot(direction.x(), direction.y());
+            double length = Math.hypot(Math.hypot(direction.x(), direction.y()), direction.z());
             if (Math.abs(1 - length) > 1e-9) {
                 throw new IllegalArgumentException("Emitter direction must be a unit vector");
             }

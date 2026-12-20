@@ -19,7 +19,7 @@ final class ForceBreakdownText {
         text.append(data.preparedPhase() ? "Phase: final force preparation, before integration and rigid impulses.\n" : "Phase: published state; no aligned recorded force sample.\n");
         text.append("Gravity: instantaneous reconstruction, NOT source-force history.\n");
         text.append("Totals show prepared external forces; sustained contact forces and impact impulses are separate.\n");
-        text.append("Axes: +radial outward; +tangent CCW; +along-v increases speed.\n");
+        text.append("Axes: +radial outward; +tangent along relative motion; +along-v increases speed.\n");
         text.append("N/A = no valid direction (Universe/self/coincident/zero speed).\n\n");
         summary(text, data.centralGravity());
         summary(text, data.externalGravity());
@@ -58,7 +58,7 @@ final class ForceBreakdownText {
     }
 
     private static void vector(StringBuilder text, String label, SnapshotVector vector) {
-        text.append(String.format(Locale.ROOT, "  %-17s (%+.6e, %+.6e) |.|=%.6e\n", label, vector.x(), vector.y(), vector.length()));
+        text.append(String.format(Locale.ROOT, "  %-17s (%+.6e, %+.6e, %+.6e) |.|=%.6e\n", label, vector.x(), vector.y(), vector.z(), vector.length()));
     }
 
     private static void projections(StringBuilder text, Contribution contribution) {

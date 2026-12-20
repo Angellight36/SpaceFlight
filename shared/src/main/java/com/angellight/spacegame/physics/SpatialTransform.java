@@ -1,91 +1,51 @@
 package com.angellight.spacegame.physics;
 
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 
-/**
- * A rotation and translation from source coordinates to target coordinates at one instant.
- * The result can be applied repeatedly, then resolved again into the same caller-owned object.
- * Resolve again whenever either frame or its ancestors change state. Instances are mutable and thread-confined.
- */
+/** Instantaneous source-to-target pose. Resolve again after either frame changes. */
 public final class SpatialTransform extends TransformAccumulator<SpatialTransform> {
-    final Vec2 translation = new Vec2(0, 0);
-    final Angle2D rotation = new Angle2D();
+    final Vec3 translation = new Vec3(0, 0, 0);
+    final Quaternion rotation = new Quaternion();
 
-    /** Writes the source origin in target coordinates. */
-    public void getTranslation(Vec2 output) {
-        write(output, translation.x, translation.y);
+    public void getTranslation(Vec3 output) { output.set(translation); }
+    public void getRotation(Quaternion output) { output.set(rotation); }
+
+    /** Applies the pose; input and output may share storage. */
+    public void transformPosition(Vec3 point, Vec3 output) {
+        rotation.rotate(point, output);
+        output.set(output.x + translation.x, output.y + translation.y, output.z + translation.z);
     }
 
-    /** Writes the orientation of the source axes relative to the target axes. */
-    public void getRotation(Angle2D output) {
-        output.setHeading(rotation);
+    public void transformDirection(Vec3 direction, Vec3 output) { rotation.rotate(direction, output); }
+    public void inverseTransformDirection(Vec3 direction, Vec3 output) { rotation.inverseRotate(direction, output); }
+
+    public void transformOrientation(Quaternion orientation, Quaternion output) {
+        Quaternion.multiply(rotation, orientation, output);
     }
 
-    /** Applies rotation and translation. The input and output may be the same vector. */
-    public void transformPosition(Vec2 point, Vec2 output) {
-        double x = translation.x + rotation.rotateX(point.x, point.y);
-        double y = translation.y + rotation.rotateY(point.x, point.y);
-        write(output, x, y);
+    @Override SpatialTransform emptyTransform() { return new SpatialTransform(); }
+
+    @Override void setIdentity() {
+        translation.set(0, 0, 0);
+        rotation.set(0, 0, 0, 1);
     }
 
-    /** Applies rotation to a source direction. The input and output may be the same vector. */
-    public void transformDirection(Vec2 direction, Vec2 output) {
-        double x = rotation.rotateX(direction.x, direction.y);
-        double y = rotation.rotateY(direction.x, direction.y);
-        write(output, x, y);
-    }
-
-    /** Rotates a direction from target axes back into source axes. */
-    public void inverseTransformDirection(Vec2 direction, Vec2 output) {
-        double x = rotation.inverseRotateX(direction.x, direction.y);
-        double y = rotation.inverseRotateY(direction.x, direction.y);
-        write(output, x, y);
-    }
-
-    /** Writes the supplied orientation in target axes. The input and output may be the same angle. */
-    public void transformOrientation(Angle2D orientation, Angle2D output) {
-        output.setHeading(orientation);
-        output.addHeading(rotation);
-    }
-
-    @Override
-    SpatialTransform emptyTransform() {
-        return new SpatialTransform();
-    }
-
-    @Override
-    void setIdentity() {
-        write(translation, 0, 0);
-        rotation.setHeading(1, 0);
-    }
-
-    @Override
-    void readLink(ImmutableReferenceFrame frame) {
+    @Override void readLink(ImmutableReferenceFrame frame) {
         frame.getPosition(translation);
         frame.getOrientation(rotation);
     }
 
-    @Override
-    void prepend(SpatialTransform parent) {
+    @Override void prepend(SpatialTransform parent) {
         parent.transformPosition(translation, translation);
-        rotation.addHeading(parent.rotation);
+        Quaternion.multiply(parent.rotation, rotation, rotation);
     }
 
-    @Override
-    void expressIn(SpatialTransform target) {
-        // Subtract while both origins still use the common ancestor's axes.
-        double dx = translation.x - target.translation.x;
-        double dy = translation.y - target.translation.y;
-        write(translation, target.rotation.inverseRotateX(dx, dy), target.rotation.inverseRotateY(dx, dy));
-        rotation.addHeading(target.rotation.getCos(), -target.rotation.getSin());
-    }
-
-    static void write(Vec2 output, double x, double y) {
-        if (!Double.isFinite(x) || !Double.isFinite(y)) {
-            throw new IllegalArgumentException("Transformed coordinates must be finite");
-        }
-        output.x = x;
-        output.y = y;
+    @Override void expressIn(SpatialTransform target) {
+        translation.set(translation.x - target.translation.x, translation.y - target.translation.y, translation.z - target.translation.z);
+        target.rotation.inverseRotate(translation, translation);
+        Quaternion inverse = new Quaternion();
+        target.rotation.inverse(inverse);
+        Quaternion.multiply(inverse, rotation, rotation);
     }
 }

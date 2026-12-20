@@ -3,7 +3,7 @@ package com.angellight.spacegame.network;
 import java.util.Map;
 import java.util.Objects;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.serialization.DataNode;
 import com.angellight.spacegame.serialization.SerializationBuffer;
 import com.angellight.spacegame.serialization.SerializationCodec;
@@ -105,7 +105,7 @@ public final class PacketSerializer {
     /** Builds the closed codec set used by packet payloads and nested snapshot components. */
     private static SerializationRegistry createRegistry() {
         SerializationRegistry registry = new SerializationRegistry();
-        registry.register(Vec2.class, new Vec2.Codec());
+        registry.register(Vec3.class, new Vec3.Codec());
         SnapshotCodecs.register(registry);
         for (Binding<?> binding : TYPES.values()) binding.register(registry);
         return registry;

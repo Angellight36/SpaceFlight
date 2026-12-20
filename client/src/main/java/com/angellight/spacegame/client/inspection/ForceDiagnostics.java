@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.physics.GravitySolver;
 import com.angellight.spacegame.snapshot.BodyReference;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
@@ -80,7 +80,7 @@ public final class ForceDiagnostics {
         SnapshotVector centralReference = SnapshotVector.ZERO;
         SnapshotVector externalObserved = SnapshotVector.ZERO;
         SnapshotVector externalReference = SnapshotVector.ZERO;
-        Vec2 scratch = new Vec2(0, 0);
+        Vec3 scratch = new Vec3(0, 0);
         int evaluations = 0;
         for (int index = 0; index < publication.size(); index++) {
             if (index == observedIndex && referenceIndex < 0) {
@@ -138,7 +138,7 @@ public final class ForceDiagnostics {
     }
 
     /** Reconstructs one equal-and-opposite gravitational pair using registry-compatible pair order. */
-    private static SnapshotVector force(List<ForceSampleSnapshot> states, int targetIndex, int sourceIndex, Vec2 scratch) {
+    private static SnapshotVector force(List<ForceSampleSnapshot> states, int targetIndex, int sourceIndex, Vec3 scratch) {
         if (targetIndex == sourceIndex) {
             return SnapshotVector.ZERO;
         }
@@ -147,9 +147,9 @@ public final class ForceDiagnostics {
         int b = Math.max(targetIndex, sourceIndex);
         ForceSampleSnapshot first = states.get(a);
         ForceSampleSnapshot second = states.get(b);
-        GravitySolver.calculateForce(first.gravitationalMass(), second.gravitationalMass(), second.position().x() - first.position().x(), second.position().y() - first.position().y(), scratch);
+        GravitySolver.calculateForce(first.gravitationalMass(), second.gravitationalMass(), second.position().x() - first.position().x(), second.position().y() - first.position().y(), second.position().z() - first.position().z(), scratch);
         double sign = targetIndex == a ? 1 : -1;
-        return new SnapshotVector(sign * scratch.x, sign * scratch.y);
+        return new SnapshotVector(sign * scratch.x, sign * scratch.y, sign * scratch.z);
     }
 
     /** Converts force contributions to inertial acceleration and projects them into the selected axes. */
@@ -162,17 +162,17 @@ public final class ForceDiagnostics {
 
     /** Adds immutable diagnostic vectors without borrowing a live simulation vector. */
     private static SnapshotVector add(SnapshotVector a, SnapshotVector b) {
-        return new SnapshotVector(a.x() + b.x(), a.y() + b.y());
+        return new SnapshotVector(a.x() + b.x(), a.y() + b.y(), a.z() + b.z());
     }
 
     /** Subtracts immutable diagnostic vectors component by component. */
     private static SnapshotVector subtract(SnapshotVector a, SnapshotVector b) {
-        return new SnapshotVector(a.x() - b.x(), a.y() - b.y());
+        return new SnapshotVector(a.x() - b.x(), a.y() - b.y(), a.z() - b.z());
     }
 
     /** Converts force to acceleration using inertial mass. */
     private static SnapshotVector divide(SnapshotVector vector, double mass) {
-        return new SnapshotVector(vector.x() / mass, vector.y() / mass);
+        return new SnapshotVector(vector.x() / mass, vector.y() / mass, vector.z() / mass);
     }
 
     private static final class Basis {
@@ -188,10 +188,17 @@ public final class ForceDiagnostics {
 
         /** Projects acceleration onto radial, tangential, and along-velocity directions when defined. */
         private Projections project(SnapshotVector acceleration) {
-            OptionalDouble radialValue = radial == null ? OptionalDouble.empty() : finite(Math.fma(acceleration.x(), radial.x(), acceleration.y() * radial.y()));
-            OptionalDouble tangent = radial == null ? OptionalDouble.empty() : finite(Math.fma(-acceleration.x(), radial.y(), acceleration.y() * radial.x()));
-            OptionalDouble along = velocity == null ? OptionalDouble.empty() : finite(Math.fma(acceleration.x(), velocity.x(), acceleration.y() * velocity.y()));
+            OptionalDouble radialValue = radial == null ? OptionalDouble.empty() : finite(acceleration.dot(radial));
+            OptionalDouble tangent = radial == null || velocity == null ? OptionalDouble.empty() : tangential(acceleration, radial, velocity);
+            OptionalDouble along = velocity == null ? OptionalDouble.empty() : finite(acceleration.dot(velocity));
             return new Projections(radialValue, tangent, along);
+        }
+
+        private static OptionalDouble tangential(SnapshotVector acceleration, SnapshotVector radial, SnapshotVector velocity) {
+            double dot = velocity.dot(radial);
+            SnapshotVector tangent = subtract(velocity, new SnapshotVector(radial.x() * dot, radial.y() * dot, radial.z() * dot));
+            double length = tangent.length();
+            return length > 1e-12 ? finite(acceleration.dot(tangent) / length) : OptionalDouble.empty();
         }
 
         /** Returns a normalized finite direction or null for a degenerate vector. */

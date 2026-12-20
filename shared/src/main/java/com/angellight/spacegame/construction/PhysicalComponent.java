@@ -6,18 +6,19 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.geometry.Geometry;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.InertiaTensor;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
 
 /** Minimal construction component that reuses the existing physical-body state and force behavior. */
 public class PhysicalComponent extends AbstractPhysicalBody implements Component, Collidable, Collider {
     private final Geometry geometry;
 
-    PhysicalComponent(IDGenerator identification, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    PhysicalComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         super(identification, mass);
         this.geometry = Objects.requireNonNull(geometry, "geometry");
         setCenterOfMass(centerOfMass);
-        setMomentOfInertia(momentOfInertia);
+        setInertiaTensor(momentOfInertia);
     }
 
     @Override

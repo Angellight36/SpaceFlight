@@ -1,55 +1,44 @@
 package com.angellight.spacegame.physics;
 
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.VectorMath;
 
-/** Resolves instantaneous inertial derivatives without composing large translations. */
+/** Inertial derivatives of a frame, including loads prepared for physical ancestors. */
 final class FrameDynamics {
     private FrameDynamics() { }
 
-    static Angle2D rootOrientation(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        Angle2D result = new Angle2D(0);
-        while (frame != null && frame.getParentID() != null) {
-            result.addHeading(frame.getOrientation());
-            frame = ReferenceFrameTransform.parentOf(frame, identities);
-        }
-        return result;
-    }
-
-    static double rootAngularVelocity(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        double result = 0;
-        while (frame != null && frame.getParentID() != null) {
-            result += frame.getAngularVelocity();
-            frame = ReferenceFrameTransform.parentOf(frame, identities);
-        }
-        return result;
-    }
-
     static Motion motion(ImmutableReferenceFrame frame, IdentityRegistry identities) {
-        if (frame == null || frame.getParentID() == null) return new Motion(new Angle2D(0), new Vec2(0, 0), 0, 0);
+        if (frame == null || frame.getParentID() == null) return new Motion(new Quaternion(), new Vec3(0, 0, 0), new Vec3(0, 0, 0), new Vec3(0, 0, 0));
         Motion parent = motion(ReferenceFrameTransform.parentOf(frame, identities), identities);
-        Angle2D orientation = new Angle2D(parent.orientation.getCos(), parent.orientation.getSin());
-        orientation.addHeading(frame.getOrientation());
-        double omega = parent.omega + frame.getAngularVelocity();
-        double alpha;
-        Vec2 acceleration;
+        Quaternion orientation = new Quaternion();
+        Quaternion.multiply(parent.orientation, frame.getOrientation(), orientation);
+        Vec3 localOmega = parent.orientation.rotate(frame.getAngularVelocity());
+        Vec3 omega = VectorMath.add(parent.omega, localOmega);
+        Vec3 alpha;
+        Vec3 acceleration;
         if (frame instanceof PhysicalBody body) {
-            alpha = body.getAccumulatedTorque() / body.getMomentOfInertia();
-            Vec2 force = parent.orientation.rotate(body.getAccumulatedForce());
-            Vec2 offset = orientation.rotate(body.getCenterOfMass());
-            acceleration = new Vec2(force.x / body.getMass() + alpha * offset.y + omega * omega * offset.x,
-                    force.y / body.getMass() - alpha * offset.x + omega * omega * offset.y);
+            Vec3 bodyOmega = orientation.inverseRotate(omega);
+            Vec3 momentum = new Vec3(0, 0, 0);
+            body.getInertiaTensor().multiply(bodyOmega, momentum);
+            Vec3 localTorque = orientation.inverseRotate(parent.orientation.rotate(body.getAccumulatedTorque()));
+            Vec3 localAlpha = new Vec3(0, 0, 0);
+            body.getInertiaTensor().solve(VectorMath.subtract(localTorque, VectorMath.cross(bodyOmega, momentum)), localAlpha);
+            alpha = orientation.rotate(localAlpha);
+            Vec3 offset = orientation.rotate(body.getCenterOfMass());
+            Vec3 centerAcceleration = VectorMath.scale(parent.orientation.rotate(body.getAccumulatedForce()), 1 / body.getMass());
+            acceleration = VectorMath.subtract(centerAcceleration, VectorMath.add(VectorMath.cross(alpha, offset), VectorMath.cross(omega, VectorMath.cross(omega, offset))));
         } else {
-            alpha = parent.alpha + frame.getAngularAcceleration();
-            Vec2 position = parent.orientation.rotate(frame.getPosition());
-            Vec2 velocity = parent.orientation.rotate(frame.getVelocity());
-            Vec2 local = parent.orientation.rotate(frame.getAcceleration());
-            acceleration = new Vec2(parent.acceleration.x + local.x - 2 * parent.omega * velocity.y - parent.alpha * position.y - parent.omega * parent.omega * position.x,
-                    parent.acceleration.y + local.y + 2 * parent.omega * velocity.x + parent.alpha * position.x - parent.omega * parent.omega * position.y);
+            alpha = VectorMath.add(parent.alpha, VectorMath.add(parent.orientation.rotate(frame.getAngularAcceleration()), VectorMath.cross(parent.omega, localOmega)));
+            Vec3 p = parent.orientation.rotate(frame.getPosition());
+            Vec3 v = parent.orientation.rotate(frame.getVelocity());
+            acceleration = VectorMath.add(parent.acceleration, parent.orientation.rotate(frame.getAcceleration()));
+            acceleration = VectorMath.add(acceleration, VectorMath.scale(VectorMath.cross(parent.omega, v), 2));
+            acceleration = VectorMath.add(acceleration, VectorMath.add(VectorMath.cross(parent.alpha, p), VectorMath.cross(parent.omega, VectorMath.cross(parent.omega, p))));
         }
         return new Motion(orientation, acceleration, omega, alpha);
     }
 
-    record Motion(Angle2D orientation, Vec2 acceleration, double omega, double alpha) { }
+    record Motion(Quaternion orientation, Vec3 acceleration, Vec3 omega, Vec3 alpha) { }
 }

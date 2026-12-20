@@ -4,18 +4,18 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 
 /** Immutable description of one rigid point attachment and its unenforced failure-force metadata. */
 public final class PointConnection implements Connection {
     private final ID id;
     private final ID firstComponentID;
     private final ID secondComponentID;
-    private final Vec2 firstAttachmentPoint;
-    private final Vec2 secondAttachmentPoint;
+    private final Vec3 firstAttachmentPoint;
+    private final Vec3 secondAttachmentPoint;
     private final double maximumForce;
 
-    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
+    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec3 firstAttachmentPoint, Vec3 secondAttachmentPoint, double maximumForce) {
         Objects.requireNonNull(identification, "identification");
         requireEndpoints(firstComponentID, secondComponentID);
         this.firstAttachmentPoint = copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
@@ -43,12 +43,12 @@ public final class PointConnection implements Connection {
     }
 
     @Override
-    public Vec2 getFirstAttachmentPoint() {
+    public Vec3 getFirstAttachmentPoint() {
         return copy(firstAttachmentPoint);
     }
 
     @Override
-    public Vec2 getSecondAttachmentPoint() {
+    public Vec3 getSecondAttachmentPoint() {
         return copy(secondAttachmentPoint);
     }
 
@@ -65,9 +65,9 @@ public final class PointConnection implements Connection {
         }
     }
 
-    static Vec2 copyFinite(Vec2 value, String property) {
+    static Vec3 copyFinite(Vec3 value, String property) {
         Objects.requireNonNull(value, property);
-        if (!Double.isFinite(value.x) || !Double.isFinite(value.y)) {
+        if (!Double.isFinite(value.x) || !Double.isFinite(value.y) || !Double.isFinite(value.z)) {
             throw new IllegalArgumentException(property + " must contain finite coordinates");
         }
         return copy(value);
@@ -79,7 +79,7 @@ public final class PointConnection implements Connection {
         }
     }
 
-    private static Vec2 copy(Vec2 value) {
-        return new Vec2(value.x, value.y);
+    private static Vec3 copy(Vec3 value) {
+        return new Vec3(value);
     }
 }

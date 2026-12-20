@@ -11,8 +11,8 @@ import com.angellight.spacegame.Identification;
 import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.physics.FrameHierarchy;
 import com.angellight.spacegame.physics.ImmutableReferenceFrame;
 import com.angellight.spacegame.physics.PhysicalBody;
@@ -87,36 +87,39 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     }
 
     @Override
-    public Vec2 getPosition() {
-        return new Vec2(0, 0);
+    public Vec3 getPosition() {
+        return new Vec3(0, 0);
     }
 
     @Override
-    public void getPosition(Vec2 output) {
+    public void getPosition(Vec3 output) {
         output.x = 0;
         output.y = 0;
+        output.z = 0;
     }
 
     @Override
-    public Angle2D getOrientation() {
-        return new Angle2D(0);
+    public Quaternion getOrientation() {
+        return new Quaternion();
     }
 
     @Override
-    public void getOrientation(Angle2D output) {
-        output.setHeading(1, 0);
+    public void getOrientation(Quaternion output) {
+        output.set(0, 0, 0, 1);
     }
 
     @Override
-    public void getVelocity(Vec2 output) {
+    public void getVelocity(Vec3 output) {
         output.x = 0;
         output.y = 0;
+        output.z = 0;
     }
 
     @Override
-    public void getAcceleration(Vec2 output) {
+    public void getAcceleration(Vec3 output) {
         output.x = 0;
         output.y = 0;
+        output.z = 0;
     }
 
     /** Validates ownership and destination types, then registers one body in the universe and physics view. */
@@ -168,12 +171,12 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
     }
 
     /** Finds the celestial surface nearest a point in inertial universe coordinates. */
-    public CelestialBody findNearestBody(Vec2 position) {
+    public CelestialBody findNearestBody(Vec3 position) {
         Objects.requireNonNull(position, "position");
         CelestialBody nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (CelestialBody body : registeredBodies) {
-            Vec2 center = body.getUniversePosition();
+            Vec3 center = body.getUniversePosition();
             double distance = Math.hypot(position.x - center.x, position.y - center.y) - body.getRadius();
             if (nearest == null || distance < nearestDistance) {
                 nearest = body;

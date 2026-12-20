@@ -1,8 +1,12 @@
 package com.angellight.spacegame.server;
 
-/** Transient IDs granted to one connection for camera tracking and manual thrust. */
-record ControlAssignment(long structure, long left, long right) {
-    boolean permits(long id) {
-        return id == left || id == right;
+import java.util.List;
+
+/** Transient IDs granted to one connection for tracking and manual thrust. */
+record ControlAssignment(long structure, List<Long> components) {
+    ControlAssignment {
+        components = List.copyOf(components);
     }
+
+    boolean permits(long id) { return components.contains(id); }
 }

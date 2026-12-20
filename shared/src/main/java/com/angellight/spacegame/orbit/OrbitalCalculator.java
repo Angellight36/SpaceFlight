@@ -26,10 +26,10 @@ public final class OrbitalCalculator {
      */
     public static OrbitSnapshot calculate(PhysicsSnapshot body, BodyReference reference) {
         PhysicsSnapshot primary = reference.physics();
-        SnapshotVector position = rotate(subtract(body.position(), primary.position()), -primary.heading());
+        SnapshotVector position = primary.orientation().inverseRotate(body.position().subtract(primary.position()));
         // Orbital elements use the inertial velocity difference; rotating-frame
         // surface velocity remains available separately for landing inspection.
-        SnapshotVector velocity = rotate(subtract(body.velocity(), primary.velocity()), -primary.heading());
+        SnapshotVector velocity = primary.orientation().inverseRotate(body.velocity().subtract(primary.velocity()));
         double clearance = body.surfaceRadius().orElse(0) + reference.surfaceRadius();
         OptionalDouble separation = surfaceSeparation(body, reference, position);
         double mu = Constants.GravitationalConstant * (body.gravitationalMass() / body.mass()) * primary.gravitationalMass() + Constants.GravitationalConstant * (primary.gravitationalMass() / primary.mass()) * body.gravitationalMass();
@@ -52,107 +52,56 @@ public final class OrbitalCalculator {
         return finite(relative.length() - (body.surfaceRadius().getAsDouble() + reference.surfaceRadius()));
     }
 
-    private static SnapshotVector subtract(SnapshotVector first, SnapshotVector second) {
-        return new SnapshotVector(first.x() - second.x(), first.y() - second.y());
-    }
-
-    private static SnapshotVector rotate(SnapshotVector vector, double angle) {
-        double cosine = Math.cos(angle);
-        double sine = Math.sin(angle);
-        return new SnapshotVector(vector.x() * cosine - vector.y() * sine, vector.x() * sine + vector.y() * cosine);
-    }
-
-    /**
-     * Uses relative state and attractive relative-acceleration parameter mu (m³/s²).
-     * Clearance radius includes both geometric surfaces. Zero mu gives inertial motion;
-     * negative mu is explicitly unsupported. Invalid/singular/numerically
-     * unrepresentable inputs yield unavailable elements, never infinite apsides.
-     *
-     * @param position inertial relative position in the chosen common axes, in meters
-     * @param velocity inertial relative velocity in those same axes, in m/s
-     * @param mu relative gravitational acceleration parameter in m³/s²
-     * @param clearanceRadius combined bounding radius in meters used to classify surface intersections
-     * @return conic and disposition, or a classified result with no orbital elements for unsupported state
-     */
     public static OrbitPrediction calculate(SnapshotVector position, SnapshotVector velocity, double mu, double clearanceRadius) {
-        if (!position.isFinite() || !velocity.isFinite() || !Double.isFinite(mu) || !Double.isFinite(clearanceRadius) || clearanceRadius < 0) {
+        if (!position.isFinite() || !velocity.isFinite() || !Double.isFinite(mu) || !Double.isFinite(clearanceRadius) || clearanceRadius < 0)
             return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
-        }
         double radius = position.length();
-        if (!Double.isFinite(radius) || radius == 0) {
-            return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
-        }
-        if (mu < 0) {
-            return unavailable(OrbitType.UNSUPPORTED, TrajectoryClass.UNSUPPORTED, position, velocity, mu, clearanceRadius);
-        }
+        if (!(radius > 0) || !Double.isFinite(radius)) return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
+        if (mu < 0) return unavailable(OrbitType.UNSUPPORTED, TrajectoryClass.UNSUPPORTED, position, velocity, mu, clearanceRadius);
         if (mu == 0) {
-            double speed = velocity.length();
-            double closest = radius;
-            if (speed > 0 && Double.isFinite(speed)) {
-                double vx = velocity.x() / speed;
-                double vy = velocity.y() / speed;
-                double projection = Math.fma(position.x(), vx, position.y() * vy);
-                if (projection < 0) {
-                    closest = Math.abs(Math.fma(position.x(), vy, -position.y() * vx));
-                }
-            }
-            TrajectoryClass disposition = closest <= clearanceRadius ? TrajectoryClass.SURFACE_INTERSECTING : TrajectoryClass.INERTIAL;
-            return unavailable(OrbitType.INERTIAL, disposition, position, velocity, mu, clearanceRadius);
+            double speedSquared = velocity.dot(velocity);
+            double time = speedSquared > 0 ? Math.max(0, -position.dot(velocity) / speedSquared) : 0;
+            double closest = position.subtract(velocity.scale(-time)).length();
+            TrajectoryClass classification = closest <= clearanceRadius ? TrajectoryClass.SURFACE_INTERSECTING : TrajectoryClass.INERTIAL;
+            return unavailable(OrbitType.INERTIAL, classification, position, velocity, mu, clearanceRadius);
         }
-
-        double circularSpeedSquared = mu / radius;
-        double circularSpeed = Math.sqrt(circularSpeedSquared);
-        if (!Double.isFinite(circularSpeed) || circularSpeed == 0) {
+        double circularSpeed = Math.sqrt(mu / radius);
+        if (!(circularSpeed > 0) || !Double.isFinite(circularSpeed)) return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
+        SnapshotVector radial = position.scale(1 / radius);
+        SnapshotVector scaledVelocity = velocity.scale(1 / circularSpeed);
+        double radialSpeed = radial.dot(scaledVelocity);
+        SnapshotVector angular = radial.cross(scaledVelocity);
+        double transverseSquared = angular.dot(angular);
+        double energyScale = 0.5 * scaledVelocity.dot(scaledVelocity) - 1;
+        SnapshotVector eccentricityVector = radial.scale(scaledVelocity.dot(scaledVelocity) - 1).subtract(scaledVelocity.scale(radialSpeed));
+        double eccentricity = eccentricityVector.length();
+        double p = radius * transverseSquared;
+        double h = radius * circularSpeed * Math.sqrt(transverseSquared);
+        double energy = energyScale * circularSpeed * circularSpeed;
+        if (!eccentricityVector.isFinite() || !Double.isFinite(eccentricity) || !Double.isFinite(p) || !Double.isFinite(h) || !Double.isFinite(energy))
             return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
-        }
-        double rx = position.x() / radius;
-        double ry = position.y() / radius;
-        double vr = Math.fma(velocity.x(), rx, velocity.y() * ry);
-        double vt = Math.fma(-velocity.x(), ry, velocity.y() * rx);
-        double ur = vr / circularSpeed;
-        double ut = vt / circularSpeed;
-        double tangentialSquared = ut * ut;
-        double energyScale = Math.fma(0.5, Math.fma(ur, ur, tangentialSquared), -1);
-        double radialE = Math.fma(ut, ut, -1);
-        double tangentE = -ur * ut;
-        SnapshotVector eVector = new SnapshotVector(Math.fma(radialE, rx, -tangentE * ry), Math.fma(radialE, ry, tangentE * rx));
-        double eccentricity = eVector.length();
-        double p = radius * tangentialSquared;
-        double h = radius * vt;
-        double energy = energyScale * circularSpeedSquared;
-        if (!eVector.isFinite() || !Double.isFinite(eccentricity) || !Double.isFinite(p) || !Double.isFinite(h) || !Double.isFinite(energy)) {
-            return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
-        }
-
-        boolean radial = Math.abs(vt) <= RADIAL_TOLERANCE * Math.max(circularSpeed, velocity.length());
-        boolean parabolic = Math.abs(energyScale) <= ENERGY_TOLERANCE * Math.max(1, ur * ur + tangentialSquared);
+        boolean radialOrbit = Math.sqrt(transverseSquared) <= RADIAL_TOLERANCE * Math.max(1, scaledVelocity.length());
+        boolean parabolic = Math.abs(energyScale) <= ENERGY_TOLERANCE * Math.max(1, scaledVelocity.dot(scaledVelocity));
         boolean bound = energyScale < 0 && !parabolic;
-        OrbitType type = radial ? OrbitType.RADIAL : parabolic ? OrbitType.PARABOLIC : energyScale > 0 ? OrbitType.HYPERBOLIC : eccentricity <= CIRCULAR_TOLERANCE ? OrbitType.CIRCULAR : OrbitType.ELLIPTIC;
-        if (parabolic && !radial) {
-            // Normalize only roundoff-sized energy around escape speed.
+        OrbitType type = radialOrbit ? OrbitType.RADIAL : parabolic ? OrbitType.PARABOLIC : energyScale > 0 ? OrbitType.HYPERBOLIC : eccentricity <= CIRCULAR_TOLERANCE ? OrbitType.CIRCULAR : OrbitType.ELLIPTIC;
+        if (parabolic && !radialOrbit && eccentricity > 0) {
             energy = 0;
-            if (eccentricity > 0) {
-                eVector = new SnapshotVector(eVector.x() / eccentricity, eVector.y() / eccentricity);
-            }
+            eccentricityVector = eccentricityVector.scale(1 / eccentricity);
             eccentricity = 1;
         }
-        SnapshotVector direction = eccentricity > CIRCULAR_TOLERANCE ? new SnapshotVector(eVector.x() / eccentricity, eVector.y() / eccentricity) : new SnapshotVector(rx, ry);
+        SnapshotVector direction = eccentricity > CIRCULAR_TOLERANCE ? eccentricityVector.scale(1 / eccentricity) : radial;
         OptionalDouble a = parabolic ? OptionalDouble.empty() : finite(-radius / (2 * energyScale));
-        double periapsis = radial ? 0 : p / (1 + eccentricity);
+        double periapsis = radialOrbit ? 0 : p / (1 + eccentricity);
         OptionalDouble apoapsis = bound && a.isPresent() ? finite(2 * a.getAsDouble() - periapsis) : OptionalDouble.empty();
         OptionalDouble apoapsisAltitude = apoapsis.isPresent() ? finite(apoapsis.getAsDouble() - clearanceRadius) : OptionalDouble.empty();
         double periapsisAltitude = periapsis - clearanceRadius;
-        if (!Double.isFinite(periapsis) || !Double.isFinite(periapsisAltitude)) {
-            return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
-        }
-        // An outbound escape's periapsis can be behind it; do not predict a future impact from that past crossing.
-        double futureMinimumRadius = bound || vr < 0 ? periapsis : radius;
-        TrajectoryClass disposition = futureMinimumRadius <= clearanceRadius ? TrajectoryClass.SURFACE_INTERSECTING : bound ? TrajectoryClass.BOUND : TrajectoryClass.ESCAPE;
-        OrbitalElements elements = new OrbitalElements(energy, eVector, eccentricity, p, a, periapsis, apoapsis, periapsisAltitude, apoapsisAltitude, h, direction, bound);
-        return new OrbitPrediction(type, disposition, position, velocity, OptionalDouble.of(mu), clearanceRadius, Optional.of(elements));
+        if (!Double.isFinite(periapsis) || !Double.isFinite(periapsisAltitude)) return unavailable(OrbitType.DEGENERATE, TrajectoryClass.DEGENERATE, position, velocity, mu, clearanceRadius);
+        double minimum = bound || radialSpeed < 0 ? periapsis : radius;
+        TrajectoryClass classification = minimum <= clearanceRadius ? TrajectoryClass.SURFACE_INTERSECTING : bound ? TrajectoryClass.BOUND : TrajectoryClass.ESCAPE;
+        OrbitalElements elements = new OrbitalElements(energy, eccentricityVector, eccentricity, p, a, periapsis, apoapsis, periapsisAltitude, apoapsisAltitude, h, direction, bound);
+        return new OrbitPrediction(type, classification, position, velocity, OptionalDouble.of(mu), clearanceRadius, Optional.of(elements));
     }
 
-    /** Creates a prediction with preserved inputs but no derived elements for invalid or unsupported states. */
     private static OrbitPrediction unavailable(OrbitType type, TrajectoryClass classification, SnapshotVector position, SnapshotVector velocity, double mu, double radius) {
         return new OrbitPrediction(type, classification, position, velocity, finite(mu), Double.isFinite(radius) && radius >= 0 ? radius : 0, Optional.empty());
     }

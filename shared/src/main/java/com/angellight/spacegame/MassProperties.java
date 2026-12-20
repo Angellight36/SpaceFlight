@@ -1,22 +1,13 @@
 package com.angellight.spacegame;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Vec3;
 
-/** Mechanical mass properties shared by physical bodies and construction components. */
+/** Inertial properties in body-local axes. */
 public interface MassProperties {
-    /** {@return inertial mass in kilograms} */
     double getMass();
+    Vec3 getCenterOfMass();
+    InertiaTensor getInertiaTensor();
 
-    /** {@return center of mass in body-local coordinates and meters} */
-    Vec2 getCenterOfMass();
-
-    /** Writes the body-local center of mass into caller-owned storage. */
-    default void getCenterOfMass(Vec2 output) {
-        Vec2 center = getCenterOfMass();
-        output.x = center.x;
-        output.y = center.y;
-    }
-
-    /** {@return moment of inertia about the center of mass in kg·m²} */
-    double getMomentOfInertia();
+    default void getCenterOfMass(Vec3 output) { output.set(getCenterOfMass()); }
 }

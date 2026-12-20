@@ -1,151 +1,58 @@
 package com.angellight.spacegame.client.camera;
 
-import java.util.Objects;
-
 import com.angellight.engine.input.KeyboardKey;
 import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseButton;
 import com.angellight.spacegame.client.ui.InteractiveUIComponent;
 import com.angellight.spacegame.client.ui.MousePosition;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 
-/**
- * Handles camera input once per engine step. Camera movement uses real step
- * time, independently of physics substeps and simulation time acceleration.
- */
+/** Controls free movement, tracking and camera rotation independently of simulation time. */
 public final class CameraControls implements InteractiveUIComponent {
-    private static final double PAN_PIXELS_PER_SECOND = 400;
-    private static final double ROTATION_RADIANS_PER_PIXEL = Math.PI / 360;
-    private static final double SNAP_RADIANS = Math.PI / 4;
     private final Camera camera;
-    private boolean toggleWasDown;
-    private boolean nextWasDown;
-    private boolean previousWasDown;
-    private boolean orientationWasDown;
-    private boolean nextOrientationWasDown;
-    private boolean previousOrientationWasDown;
-    private boolean rotationModifier;
-    private boolean snapModifier;
-    private MousePosition rotationStart;
-    private double rotationStartRadians;
+    private final Quaternion start = new Quaternion();
+    private MousePosition anchor;
+    private boolean modifier, toggle, next, previous;
 
-    /**
-     * Creates a control handler for the client camera.
-     *
-     * @param camera camera whose zoom, position and target the handler controls
-     */
-    public CameraControls(Camera camera) {
-        this.camera = Objects.requireNonNull(camera, "camera");
-    }
-
-    /**
-     * Enables Ctrl-drag capture for the upcoming pointer routing pass.
-     *
-     * @param controlHeld whether Control is held and a camera rotation gesture may start
-     * @param shiftHeld whether Shift is held to snap the rotation gesture
-     */
-    public void preparePointerRouting(boolean controlHeld, boolean shiftHeld) {
-        rotationModifier = controlHeld;
-        snapModifier = shiftHeld;
-    }
-
-    /** Claims fallback pointer space for camera rotation while the control modifier is held. */
-    @Override public boolean hitFallback(double x, double y) { return rotationModifier; }
-
-    /** Accepts primary-button rotation only while the control modifier is held. */
-    @Override public boolean acceptsButton(MouseButton button) { return button == MouseButton.PRIMARY && rotationModifier; }
-
-    /** Captures the initial screen position and camera orientation for a rotation drag. */
+    public CameraControls(Camera camera) { this.camera = camera; }
+    public void preparePointerRouting(boolean control, boolean shift) { modifier = control; }
+    @Override public boolean hitFallback(double x, double y) { return modifier; }
+    @Override public boolean acceptsButton(MouseButton button) { return modifier && button == MouseButton.PRIMARY; }
     @Override public void mousePressed(MouseButton button, MousePosition position) {
-        if (!position.screenKnown()) {
-            return;
-        }
-        rotationStart = position;
-        rotationStartRadians = camera.getOrientationRadians();
+        anchor = position;
+        camera.getOrientation(start);
     }
-
-    /** Rotates from the captured horizontal displacement, optionally snapping the angle. */
     @Override public void mouseDragged(MouseButton button, MousePosition position) {
-        if (rotationStart == null || !position.screenKnown()) {
-            return;
-        }
-        double delta = (position.screenX() - rotationStart.screenX()) * ROTATION_RADIANS_PER_PIXEL;
-        if (snapModifier) {
-            delta = Math.rint(delta / SNAP_RADIANS) * SNAP_RADIANS;
-        }
-        camera.setDisplayedOrientationRadians(rotationStartRadians + delta);
+        if (anchor == null || !position.screenKnown()) return;
+        Quaternion delta = new Quaternion();
+        Quaternion.fromRotationVector(new Vec3((position.screenY() - anchor.screenY()) * Math.PI / 360, (position.screenX() - anchor.screenX()) * Math.PI / 360, 0), delta);
+        Quaternion.multiply(start, delta, delta);
+        camera.setOrientation(delta);
     }
+    @Override public void mouseReleased(MouseButton button) { anchor = null; }
+    @Override public void cancelPointerInput() { anchor = null; }
 
-    /** Ends the captured rotation drag. */
-    @Override public void mouseReleased(MouseButton button) { rotationStart = null; }
-
-    /** Discards the rotation anchor when pointer routing is cancelled. */
-    @Override public void cancelPointerInput() { rotationStart = null; }
-
-    /**
-     * Applies keyboard controls and any wheel rotation left by pointer routing.
-     *
-     * @param secondsPerStep unscaled engine step duration in seconds, used for keyboard pan distance
-     * @param keyboard current key state sampled for camera movement and mode changes
-     * @param wheelRotation scroll rotation left unconsumed by screen-space input routing
-     */
-    public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation) {
-        update(secondsPerStep, keyboard, wheelRotation, false);
-    }
-
-    /** Uses Shift+A/D for target cycling when unmodified A/D control thrust. */
-    public void update(double secondsPerStep, KeyboardState keyboard, double wheelRotation, boolean thrustControls) {
-        camera.zoom(wheelRotation);
-
-        boolean toggleDown = keyboard.isDown(KeyboardKey.SPACE);
-        if (toggleDown && !toggleWasDown) {
-            camera.toggleFollow();
-        }
-        boolean cycleAllowed = !thrustControls || keyboard.isDown(KeyboardKey.SHIFT);
-        boolean nextDown = cycleAllowed && keyboard.isDown(KeyboardKey.D);
-        boolean previousDown = cycleAllowed && keyboard.isDown(KeyboardKey.A);
-        if (nextDown && !nextWasDown) {
-            camera.nextTarget();
-        } else if (previousDown && !previousWasDown) {
-            camera.previousTarget();
-        }
-        toggleWasDown = toggleDown;
-        nextWasDown = nextDown;
-        previousWasDown = previousDown;
-        boolean orientationDown = keyboard.isDown(KeyboardKey.R);
-        if (orientationDown && !orientationWasDown) {
-            camera.toggleOrientationLockToFollowTarget();
-        }
-        orientationWasDown = orientationDown;
-        boolean nextOrientationDown = keyboard.isDown(KeyboardKey.T);
-        boolean previousOrientationDown = keyboard.isDown(KeyboardKey.Y);
-        if (nextOrientationDown && !nextOrientationWasDown) {
-            camera.nextOrientationTarget();
-        }
-        else if (previousOrientationDown && !previousOrientationWasDown) {
-            camera.previousOrientationTarget();
-        }
-        nextOrientationWasDown = nextOrientationDown;
-        previousOrientationWasDown = previousOrientationDown;
-
-        double horizontal = 0;
-        double vertical = 0;
-        if (keyboard.isDown(KeyboardKey.LEFT)) {
-            horizontal--;
-        }
-        if (keyboard.isDown(KeyboardKey.RIGHT)) {
-            horizontal++;
-        }
-        if (keyboard.isDown(KeyboardKey.DOWN)) {
-            vertical--;
-        }
-        if (keyboard.isDown(KeyboardKey.UP)) {
-            vertical++;
-        }
-        double length = Math.hypot(horizontal, vertical);
+    public void update(double seconds, KeyboardState keys, double wheel, boolean assigned) {
+        camera.zoom(wheel);
+        boolean t = keys.isDown(KeyboardKey.SPACE);
+        boolean n = keys.isDown(KeyboardKey.TAB);
+        boolean p = keys.isDown(KeyboardKey.BACK_SPACE);
+        if (t && !toggle) camera.toggleFollow();
+        if (n && !next) camera.cycle(1);
+        if (p && !previous) camera.cycle(-1);
+        toggle = t; next = n; previous = p;
+        double x = axis(keys, KeyboardKey.RIGHT, KeyboardKey.LEFT);
+        double y = axis(keys, KeyboardKey.UP, KeyboardKey.DOWN);
+        double z = axis(keys, KeyboardKey.PAGE_UP, KeyboardKey.PAGE_DOWN);
+        double length = Math.sqrt(x * x + y * y + z * z);
         if (length > 0) {
-            double distance = PAN_PIXELS_PER_SECOND * secondsPerStep / length;
-            var worldPan = camera.screenVectorToWorld(horizontal * distance, -vertical * distance);
-            camera.pan(worldPan.x, worldPan.y);
+            double amount = camera.distance() * seconds / length;
+            camera.move(new Vec3(x * amount, y * amount, z * amount));
         }
+    }
+
+    private static int axis(KeyboardState keys, KeyboardKey positive, KeyboardKey negative) {
+        return (keys.isDown(positive) ? 1 : 0) - (keys.isDown(negative) ? 1 : 0);
     }
 }

@@ -16,13 +16,10 @@ import com.angellight.spacegame.client.camera.CameraControls;
 import com.angellight.spacegame.client.input.ThrustControls;
 import com.angellight.spacegame.client.inspection.EntityInspection;
 import com.angellight.spacegame.client.inspection.InspectionObservation;
-import com.angellight.spacegame.client.render.GridControls;
-import com.angellight.spacegame.client.render.OrbitControls;
-import com.angellight.spacegame.client.render.OrbitOverlay;
 import com.angellight.spacegame.client.render.PhysicsHud;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.client.render.SnapshotPresentation;
-import com.angellight.spacegame.client.render.WorldGrid;
+import com.angellight.spacegame.client.render.ScenePicker;
 import com.angellight.spacegame.client.ui.UIRegistry;
 import com.angellight.spacegame.network.HandshakeChallengePacket;
 import com.angellight.spacegame.network.ComponentAssignmentPacket;
@@ -51,13 +48,13 @@ public final class ClientLoop implements SimulationLoop {
     private final NetworkDiagnostics networkDiagnostics;
     private final ClientStatus status = new ClientStatus();
     private final CameraControls cameraControls;
-    private final GridControls gridControls;
-    private final OrbitControls orbitControls;
     private final ThrustControls thrustControls = new ThrustControls();
     private ComponentAssignmentPacket assignment;
     private boolean followAssignment;
-    private double queuedLeft;
-    private double queuedRight;
+    private final double[] queued = new double[ComponentAssignmentPacket.CONTROL_COUNT];
+    private final RenderableRegistry renderables;
+    private boolean debugWasDown;
+    private boolean debug;
     private boolean respondedToChallenge;
     private boolean increaseTimeWasDown;
     private boolean decreaseTimeWasDown;
@@ -74,22 +71,18 @@ public final class ClientLoop implements SimulationLoop {
         this.transport = Objects.requireNonNull(transport, "transport");
         this.camera = Objects.requireNonNull(camera, "camera");
         this.uiElements = Objects.requireNonNull(uiElements, "uiElements");
-        presentation = new SnapshotPresentation(Objects.requireNonNull(renderables, "renderables"));
+        this.renderables = Objects.requireNonNull(renderables, "renderables");
+        presentation = new SnapshotPresentation(renderables);
         inspection = new EntityInspection(this::getEntitySnapshots, NO_ENTITY);
         InspectionObservation observation = new InspectionObservation(inspection);
-        WorldGrid grid = new WorldGrid();
-        OrbitOverlay orbit = new OrbitOverlay(observation);
         networkDiagnostics = new NetworkDiagnostics(transport);
         uiElements.register(observation);
-        uiElements.register(grid);
-        uiElements.register(orbit);
         uiElements.register(new PhysicsHud(observation, this::getRequestedAcceleration));
         uiElements.register(networkDiagnostics);
         uiElements.register(status);
         cameraControls = new CameraControls(camera);
         uiElements.register(cameraControls);
-        gridControls = new GridControls(grid);
-        orbitControls = new OrbitControls(orbit);
+        uiElements.register(new ScenePicker(renderables, inspection));
     }
 
     /** Receives network events, applies the newest snapshot, and updates local camera and time controls. */
@@ -99,8 +92,13 @@ public final class ClientLoop implements SimulationLoop {
             localLoad = null;
         }
         receivePublications();
-        orbitControls.update(keyboard);
-        gridControls.update(keyboard);
+        boolean debugDown = keyboard.isDown(KeyboardKey.F4);
+        if (debugDown && !debugWasDown) debug = !debug;
+        debugWasDown = debugDown;
+        if (renderables.renderer() != null) {
+            renderables.renderer().setDebug(debug);
+            renderables.renderer().setSelected(inspection.getObservedId());
+        }
         boolean networkDown = keyboard.isDown(KeyboardKey.F3);
         if (networkDown && !networkKeyWasDown) {
             networkDiagnostics.toggle();
@@ -115,9 +113,10 @@ public final class ClientLoop implements SimulationLoop {
         collectTimeAcceleration(keyboard);
         if (connectionId != null && respondedToChallenge) {
             if (assignment != null && latest != null && localLoad == null) {
-                ThrustControls.Settings settings = thrustControls.read(keyboard);
-                if (settings.left() != queuedLeft && send(new ComponentControlPacket(assignment.left(), settings.left()))) queuedLeft = settings.left();
-                if (settings.right() != queuedRight && send(new ComponentControlPacket(assignment.right(), settings.right()))) queuedRight = settings.right();
+                double[] settings = thrustControls.read(keyboard);
+                for (int i = 0; i < settings.length; i++) {
+                    if (settings[i] != queued[i] && send(new ComponentControlPacket(assignment.components().get(i), settings[i]))) queued[i] = settings[i];
+                }
             }
             if (latest != null && localLoad == null && requestedAcceleration != queuedAcceleration && send(new TimeAccelerationPacket(requestedAcceleration))) {
                 queuedAcceleration = requestedAcceleration;
@@ -174,8 +173,7 @@ public final class ClientLoop implements SimulationLoop {
                 else if (packet instanceof ComponentAssignmentPacket assigned && respondedToChallenge) {
                     assignment = assigned.isAssigned() ? assigned : null;
                     followAssignment = assigned.isAssigned();
-                    queuedLeft = 0;
-                    queuedRight = 0;
+                    java.util.Arrays.fill(queued, 0);
                 }
                 else if (packet instanceof WorldSnapshotPacket snapshot) {
                     networkDiagnostics.snapshotArrived(message);
@@ -321,8 +319,7 @@ public final class ClientLoop implements SimulationLoop {
     private void clearWorld() {
         assignment = null;
         followAssignment = false;
-        queuedLeft = 0;
-        queuedRight = 0;
+        java.util.Arrays.fill(queued, 0);
         presentation.clear();
         latest = null;
         inspection.resetSelection(NO_ENTITY);

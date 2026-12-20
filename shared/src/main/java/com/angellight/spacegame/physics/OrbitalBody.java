@@ -1,6 +1,6 @@
 package com.angellight.spacegame.physics;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 
 /**
  * Exposes a body's or subsystem's translational state for orbital initialization.
@@ -23,10 +23,10 @@ public interface OrbitalBody {
     }
 
     /** {@return the position, or inertial center of mass of a subsystem, in meters} */
-    Vec2 getOrbitalPosition();
+    Vec3 getOrbitalPosition();
 
     /** {@return velocity, or inertial-mass-weighted subsystem velocity, in meters per second} */
-    Vec2 getOrbitalVelocity();
+    Vec3 getOrbitalVelocity();
 
     /**
      * Sets velocity without changing position. A subsystem applies one common
@@ -34,5 +34,5 @@ public interface OrbitalBody {
      *
      * @param velocity replacement inertial velocity in m/s
      */
-    void setOrbitalVelocity(Vec2 velocity);
+    void setOrbitalVelocity(Vec3 velocity);
 }

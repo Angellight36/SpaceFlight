@@ -8,8 +8,8 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 
 /** Parent link, child IDs and derived depth owned by one reference frame. */
 public final class FrameHierarchy {
@@ -165,19 +165,17 @@ public final class FrameHierarchy {
         } else {
             ReferenceFrameTransform.resolveKinematic(oldParent, newParent, identities, transform);
         }
-        Vec2 position = frame.getPosition();
-        Vec2 velocity = frame.getVelocity();
-        Vec2 acceleration = frame.getAcceleration();
-        Angle2D orientation = frame.getOrientation();
+        Vec3 position = frame.getPosition();
+        Vec3 velocity = frame.getVelocity();
+        Vec3 acceleration = frame.getAcceleration();
+        Quaternion orientation = frame.getOrientation();
+        Vec3 oldOmega = frame.getAngularVelocity();
+        Vec3 angularAcceleration = transform.transformAngularAcceleration(oldOmega, frame.getAngularAcceleration());
+        Vec3 angularVelocity = transform.transformAngularVelocity(oldOmega);
         transform.transformAcceleration(position, velocity, acceleration, acceleration);
         transform.transformVelocity(position, velocity, velocity);
         transform.transformPosition(position, position);
         transform.transformOrientation(orientation, orientation);
-        double angularVelocity = transform.transformAngularVelocity(frame.getAngularVelocity());
-        double angularAcceleration = transform.transformAngularAcceleration(frame.getAngularAcceleration());
-        if (!Double.isFinite(angularVelocity) || !Double.isFinite(angularAcceleration)) {
-            throw new IllegalArgumentException("Reparenting must produce finite angular motion");
-        }
         frame.setPosition(position);
         frame.setOrientation(orientation);
         frame.setVelocity(velocity);

@@ -1,270 +1,100 @@
 package com.angellight.spacegame.physics;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-
-import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.VectorMath;
 
-/** Integrates each body's center-of-mass motion directly in its immediate parent's coordinates. */
+/** Integrates celestial rigid bodies in their immediate parent frames. Construction uses Jolt. */
 public final class PhysicsSolver {
     private final Iterable<? extends PhysicalBody> bodies;
     private final IdentityRegistry identities;
-    private final Map<ID, MotionStart> motionStarts = new HashMap<>();
-    private final Map<ID, InertialVelocity> expectedVelocities = new HashMap<>();
-    private final Map<ID, InertialVelocity> preparedVelocities = new HashMap<>();
-    private final Map<ID, RelativeStart> relativeStarts = new HashMap<>();
+    private final ArrayList<Step> steps = new ArrayList<>();
     private double preparedSeconds;
-    private boolean forceStepPrepared;
 
     public PhysicsSolver(Iterable<? extends PhysicalBody> bodies, IdentityRegistry identities) {
-        this.bodies = Objects.requireNonNull(bodies, "bodies");
-        this.identities = Objects.requireNonNull(identities, "identities");
+        this.bodies = Objects.requireNonNull(bodies);
+        this.identities = Objects.requireNonNull(identities);
     }
 
-    /** Integrates continuous forces and ordinary movement in one compatibility entry point. */
     public void update(double seconds) {
         integrateForces(seconds);
         integrateMotion(seconds);
     }
 
-    /** Integrates force and torque into acceleration and velocity without changing pose. */
+    /** Prepares accelerations and velocities before any parent pose is advanced. */
     public void integrateForces(double seconds) {
-        if (!Double.isFinite(seconds) || seconds <= 0) {
-            throw new IllegalArgumentException("Physics step must be positive and finite");
-        }
-        if (forceStepPrepared) {
-            throw new IllegalStateException("Motion from the previous force step has not been integrated");
-        }
-        List<VelocityPrediction> predictions = new ArrayList<>();
-        motionStarts.clear();
-        expectedVelocities.clear();
-        preparedVelocities.clear();
-        relativeStarts.clear();
+        if (!(seconds > 0) || !Double.isFinite(seconds)) throw new IllegalArgumentException("Step must be positive and finite");
+        if (preparedSeconds != 0) throw new IllegalStateException("Previous step is still prepared");
         for (PhysicalBody body : bodies) {
             ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-            if (parent != null && parent.getParentID() != null) {
-                InertialVelocity initial = inertialVelocity(body);
-                Vec2 force = FrameDynamics.rootOrientation(parent, identities).rotate(body.getAccumulatedForce());
-                expectedVelocities.put(body.getID(), new InertialVelocity(body,
-                        new Vec2(initial.linear.x + force.x / body.getMass() * seconds, initial.linear.y + force.y / body.getMass() * seconds),
-                        initial.angular + body.getAccumulatedTorque() / body.getMomentOfInertia() * seconds));
-            }
-            PhysicalBody ancestor = physicalAncestor(parent);
-            if (ancestor != null) {
-                Vec2 radius = relative(body, ancestor, false);
-                Vec2 velocity = relative(body, ancestor, true);
-                Vec2 first = ConstraintGeometry.acceleration(body, body.getCenterOfMass(), ancestor, identities);
-                Vec2 second = ConstraintGeometry.acceleration(ancestor, ancestor.getCenterOfMass(), ancestor, identities);
-                Vec2 acceleration = FrameDynamics.rootOrientation(ancestor, identities).rotate(new Vec2(first.x - second.x, first.y - second.y));
-                relativeStarts.put(body.getID(), new RelativeStart(ancestor, radius, velocity, acceleration, new Vec2(0, 0)));
-            }
-            VelocityPrediction prediction = predictVelocity(body, seconds);
-            predictions.add(prediction);
-            motionStarts.put(body.getID(), prediction.motionStart);
+            FrameDynamics.Motion carrier = FrameDynamics.motion(parent, identities);
+            Quaternion inverse = new Quaternion();
+            carrier.orientation().inverse(inverse);
+            Vec3 parentAcceleration = inverse.rotate(carrier.acceleration());
+            Vec3 parentOmega = inverse.rotate(carrier.omega());
+            Vec3 parentAlpha = inverse.rotate(carrier.alpha());
+            Vec3 center = body.getCenterOfMassPosition();
+            Vec3 velocity = body.getCenterOfMassVelocity();
+            Vec3 acceleration = VectorMath.scale(body.getAccumulatedForce(), 1 / body.getMass());
+            acceleration = VectorMath.subtract(acceleration, parentAcceleration);
+            acceleration = VectorMath.subtract(acceleration, VectorMath.scale(VectorMath.cross(parentOmega, velocity), 2));
+            acceleration = VectorMath.subtract(acceleration, VectorMath.add(VectorMath.cross(parentAlpha, center), VectorMath.cross(parentOmega, VectorMath.cross(parentOmega, center))));
+            Quaternion orientation = body.getOrientation();
+            Vec3 omega = body.getAngularVelocity();
+            Vec3 absoluteOmega = VectorMath.add(parentOmega, omega);
+            Vec3 bodyOmega = orientation.inverseRotate(absoluteOmega);
+            Vec3 momentum = new Vec3(0, 0, 0);
+            body.getInertiaTensor().multiply(bodyOmega, momentum);
+            Vec3 torque = orientation.inverseRotate(body.getAccumulatedTorque());
+            Vec3 bodyAlpha = new Vec3(0, 0, 0);
+            body.getInertiaTensor().solve(VectorMath.subtract(torque, VectorMath.cross(bodyOmega, momentum)), bodyAlpha);
+            Vec3 alpha = VectorMath.subtract(VectorMath.subtract(orientation.rotate(bodyAlpha), parentAlpha), VectorMath.cross(parentOmega, omega));
+            steps.add(new Step(body, center, velocity, acceleration, orientation, omega, alpha));
         }
-        for (VelocityPrediction prediction : predictions) {
-            applyVelocity(prediction);
-        }
-        for (PhysicalBody body : bodies) {
-            if (expectedVelocities.containsKey(body.getID())) preparedVelocities.put(body.getID(), inertialVelocity(body));
-            RelativeStart start = relativeStarts.get(body.getID());
-            if (start != null) relativeStarts.put(body.getID(), new RelativeStart(start.ancestor, start.radius, start.velocity, start.acceleration, relative(body, start.ancestor, true)));
+        for (Step step : steps) {
+            Vec3 nextOmega = VectorMath.add(step.omega, VectorMath.scale(step.alpha, seconds));
+            Vec3 nextVelocity = VectorMath.add(step.velocity, VectorMath.scale(step.acceleration, seconds));
+            Vec3 offset = step.orientation.rotate(step.body.getCenterOfMass());
+            step.body.setAngularVelocity(nextOmega);
+            step.body.setAngularAcceleration(step.alpha);
+            step.body.setVelocity(VectorMath.subtract(nextVelocity, VectorMath.cross(nextOmega, offset)));
+            step.body.setAcceleration(VectorMath.subtract(step.acceleration, VectorMath.add(VectorMath.cross(step.alpha, offset), VectorMath.cross(nextOmega, VectorMath.cross(nextOmega, offset)))));
         }
         preparedSeconds = seconds;
-        forceStepPrepared = true;
     }
 
-    /**
-     * Advances pose from the current velocity, including impulses resolved since force integration.
-     * The half-acceleration term preserves the existing constant-acceleration position scheme.
-     */
+    /** Advances the prepared poses, including any velocity changes made after force integration. */
     public void integrateMotion(double seconds) {
-        if (!Double.isFinite(seconds) || seconds <= 0) {
-            throw new IllegalArgumentException("Physics step must be positive and finite");
-        }
-        if (!forceStepPrepared || seconds != preparedSeconds) {
-            throw new IllegalStateException("Motion integration must match a prepared force step");
-        }
-        List<MotionPrediction> predictions = new ArrayList<>();
-        List<InertialVelocity> velocities = new ArrayList<>();
-        List<PositionTarget> positions = new ArrayList<>();
-        for (PhysicalBody body : bodies) {
-            MotionStart start = motionStarts.get(body.getID());
-            if (start == null) {
-                throw new IllegalStateException("A physical body joined the registry after force integration");
-            }
-            predictions.add(predictMotion(body, start, seconds));
-            RelativeStart relative = relativeStarts.get(body.getID());
-            if (relative != null) {
-                Vec2 actual = relative(body, relative.ancestor, true);
-                Vec2 target = new Vec2(relative.radius.x + (relative.velocity.x + actual.x - relative.preparedVelocity.x) * seconds + 0.5 * relative.acceleration.x * seconds * seconds,
-                        relative.radius.y + (relative.velocity.y + actual.y - relative.preparedVelocity.y) * seconds + 0.5 * relative.acceleration.y * seconds * seconds);
-                int index = positions.size();
-                while (index > 0 && positions.get(index - 1).body.getDepth() > body.getDepth()) index--;
-                positions.add(index, new PositionTarget(body, relative.ancestor, target));
-            }
-            ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-            if (parent != null && parent.getParentID() != null) {
-                InertialVelocity actual = inertialVelocity(body);
-                InertialVelocity expected = expectedVelocities.get(body.getID());
-                InertialVelocity prepared = preparedVelocities.get(body.getID());
-                InertialVelocity velocity = new InertialVelocity(body,
-                        new Vec2(expected.linear.x + (actual.linear.x - prepared.linear.x), expected.linear.y + (actual.linear.y - prepared.linear.y)),
-                        expected.angular + (actual.angular - prepared.angular));
-                int index = velocities.size();
-                while (index > 0 && velocities.get(index - 1).body.getDepth() > body.getDepth()) index--;
-                velocities.add(index, velocity);
-            }
-        }
-        for (MotionPrediction prediction : predictions) {
-            applyMotion(prediction);
-        }
-        for (PositionTarget target : positions) {
-            PhysicalBody body = target.body;
-            Vec2 current = relative(body, target.ancestor, false);
-            ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-            Vec2 delta = FrameDynamics.rootOrientation(parent, identities).inverseRotate(new Vec2(target.radius.x - current.x, target.radius.y - current.y));
-            Vec2 position = body.getPosition();
-            position.x += delta.x;
-            position.y += delta.y;
-            body.setPosition(position);
-        }
-        // Reconcile finite-step rotating coordinates with the inertial velocity integrated above.
-        // Parents are updated first so their motion is counted exactly once by each child.
-        for (InertialVelocity target : velocities) {
-            PhysicalBody body = target.body;
-            InertialVelocity current = inertialVelocity(body);
-            ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-            Vec2 delta = FrameDynamics.rootOrientation(parent, identities).inverseRotate(new Vec2(target.linear.x - current.linear.x, target.linear.y - current.linear.y));
-            Vec2 centerVelocity = body.getCenterOfMassVelocity();
-            centerVelocity.x += delta.x;
-            centerVelocity.y += delta.y;
-            double omega = body.getAngularVelocity() + target.angular - current.angular;
-            Vec2 offset = body.getOrientation().rotate(body.getCenterOfMass());
-            body.setAngularVelocity(omega);
-            body.setVelocity(new Vec2(centerVelocity.x + omega * offset.y, centerVelocity.y - omega * offset.x));
-        }
-        for (PhysicalBody body : bodies) {
+        if (seconds != preparedSeconds || seconds == 0) throw new IllegalStateException("Motion must match a prepared force step");
+        for (Step step : steps) {
+            PhysicalBody body = step.body;
+            Vec3 predictedVelocity = VectorMath.add(step.velocity, VectorMath.scale(step.acceleration, seconds));
+            Vec3 correction = VectorMath.subtract(body.getCenterOfMassVelocity(), predictedVelocity);
+            Vec3 center = VectorMath.add(step.center, VectorMath.scale(step.velocity, seconds));
+            center = VectorMath.add(center, VectorMath.scale(step.acceleration, 0.5 * seconds * seconds));
+            center = VectorMath.add(center, VectorMath.scale(correction, seconds));
+            Vec3 rotationVector = VectorMath.add(VectorMath.scale(step.omega, seconds), VectorMath.scale(step.alpha, 0.5 * seconds * seconds));
+            Vec3 expectedOmega = VectorMath.add(step.omega, VectorMath.scale(step.alpha, seconds));
+            rotationVector = VectorMath.add(rotationVector, VectorMath.scale(VectorMath.subtract(body.getAngularVelocity(), expectedOmega), seconds));
+            Quaternion delta = new Quaternion();
+            Quaternion.fromRotationVector(rotationVector, delta);
+            Quaternion orientation = new Quaternion();
+            Quaternion.multiply(delta, step.orientation, orientation);
+            Vec3 offset = orientation.rotate(body.getCenterOfMass());
+            Vec3 centerVelocity = body.getCenterOfMassVelocity();
+            Vec3 omega = body.getAngularVelocity();
+            body.setPosition(VectorMath.subtract(center, offset));
+            body.setOrientation(orientation);
+            body.setVelocity(VectorMath.subtract(centerVelocity, VectorMath.cross(omega, offset)));
+            body.setAcceleration(VectorMath.subtract(step.acceleration, VectorMath.add(VectorMath.cross(step.alpha, offset), VectorMath.cross(omega, VectorMath.cross(omega, offset)))));
             body.clearForces();
         }
-        motionStarts.clear();
-        expectedVelocities.clear();
-        preparedVelocities.clear();
-        relativeStarts.clear();
-        forceStepPrepared = false;
+        steps.clear();
+        preparedSeconds = 0;
     }
 
-    private VelocityPrediction predictVelocity(PhysicalBody body, double seconds) {
-        Vec2 force = body.getAccumulatedForce();
-        Vec2 centerAcceleration = new Vec2(force.x / body.getMass(), force.y / body.getMass());
-        double angularAcceleration = body.getAccumulatedTorque() / body.getMomentOfInertia();
-        Vec2 centerPosition = body.getCenterOfMassPosition();
-        Vec2 initialCenterVelocity = body.getCenterOfMassVelocity();
-        ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, identities);
-        if (parent != null && parent.getParentID() != null) {
-            FrameDynamics.Motion motion = FrameDynamics.motion(parent, identities);
-            Vec2 carrierAcceleration = motion.orientation().inverseRotate(motion.acceleration());
-            double omega = motion.omega();
-            double alpha = motion.alpha();
-            centerAcceleration.x += -carrierAcceleration.x + 2 * omega * initialCenterVelocity.y + alpha * centerPosition.y + omega * omega * centerPosition.x;
-            centerAcceleration.y += -carrierAcceleration.y - 2 * omega * initialCenterVelocity.x - alpha * centerPosition.x + omega * omega * centerPosition.y;
-            angularAcceleration -= alpha;
-        }
-        Vec2 centerVelocity = new Vec2(initialCenterVelocity.x, initialCenterVelocity.y);
-        Angle2D orientation = body.getOrientation();
-        double initialAngularVelocity = body.getAngularVelocity();
-        centerVelocity.x += centerAcceleration.x * seconds;
-        centerVelocity.y += centerAcceleration.y * seconds;
-        double angularVelocity = body.getAngularVelocity() + angularAcceleration * seconds;
-        Vec2 centerOffset = rotate(orientation, body.getCenterOfMass());
-        Vec2 originVelocity = new Vec2(centerVelocity.x + angularVelocity * centerOffset.y, centerVelocity.y - angularVelocity * centerOffset.x);
-        Vec2 originAcceleration = originAcceleration(centerAcceleration, angularAcceleration, angularVelocity, centerOffset);
-        MotionStart start = new MotionStart(centerPosition, orientation.getTheta(), initialCenterVelocity, centerAcceleration, initialAngularVelocity, angularAcceleration);
-        return new VelocityPrediction(body, originVelocity, originAcceleration, angularVelocity, angularAcceleration, start);
-    }
-
-    private static MotionPrediction predictMotion(PhysicalBody body, MotionStart start, double seconds) {
-        Vec2 centerPosition = start.centerPosition;
-        centerPosition.x += start.centerVelocity.x * seconds + 0.5 * start.centerAcceleration.x * seconds * seconds;
-        centerPosition.y += start.centerVelocity.y * seconds + 0.5 * start.centerAcceleration.y * seconds * seconds;
-        Vec2 forceIntegratedVelocity = new Vec2(start.centerVelocity.x + start.centerAcceleration.x * seconds, start.centerVelocity.y + start.centerAcceleration.y * seconds);
-        Vec2 centerVelocity = body.getCenterOfMassVelocity();
-        centerPosition.x += (centerVelocity.x - forceIntegratedVelocity.x) * seconds;
-        centerPosition.y += (centerVelocity.y - forceIntegratedVelocity.y) * seconds;
-        double angularAcceleration = body.getAngularAcceleration();
-        double angularVelocity = body.getAngularVelocity();
-        double forceIntegratedAngularVelocity = start.angularVelocity + angularAcceleration * seconds;
-        double angularImpulseDelta = angularVelocity - forceIntegratedAngularVelocity;
-        double heading = start.heading + start.angularVelocity * seconds + 0.5 * angularAcceleration * seconds * seconds + angularImpulseDelta * seconds;
-        Angle2D orientation = new Angle2D(heading);
-        return new MotionPrediction(body, centerPosition, orientation, centerVelocity, start.centerAcceleration, angularVelocity, angularAcceleration);
-    }
-
-    private static void applyVelocity(VelocityPrediction prediction) {
-        PhysicalBody body = prediction.body;
-        body.setVelocity(prediction.velocity);
-        body.setAcceleration(prediction.acceleration);
-        body.setAngularVelocity(prediction.angularVelocity);
-        body.setAngularAcceleration(prediction.angularAcceleration);
-    }
-
-    private static void applyMotion(MotionPrediction prediction) {
-        PhysicalBody body = prediction.body;
-        Vec2 centerOffset = rotate(prediction.orientation, body.getCenterOfMass());
-        Vec2 originPosition = new Vec2(prediction.centerPosition.x - centerOffset.x, prediction.centerPosition.y - centerOffset.y);
-        Vec2 originVelocity = new Vec2(prediction.centerVelocity.x + prediction.angularVelocity * centerOffset.y, prediction.centerVelocity.y - prediction.angularVelocity * centerOffset.x);
-        Vec2 originAcceleration = originAcceleration(prediction.centerAcceleration, prediction.angularAcceleration, prediction.angularVelocity, centerOffset);
-        body.setPosition(originPosition);
-        body.setOrientation(prediction.orientation);
-        body.setVelocity(originVelocity);
-        body.setAcceleration(originAcceleration);
-    }
-
-    private static Vec2 originAcceleration(Vec2 centerAcceleration, double angularAcceleration, double angularVelocity, Vec2 centerOffset) {
-        double angularVelocitySquared = angularVelocity * angularVelocity;
-        return new Vec2(centerAcceleration.x + angularAcceleration * centerOffset.y + angularVelocitySquared * centerOffset.x, centerAcceleration.y - angularAcceleration * centerOffset.x + angularVelocitySquared * centerOffset.y);
-    }
-
-    private static Vec2 rotate(Angle2D orientation, Vec2 vector) {
-        return new Vec2(orientation.rotateX(vector.x, vector.y), orientation.rotateY(vector.x, vector.y));
-    }
-
-    private InertialVelocity inertialVelocity(PhysicalBody body) {
-        KinematicTransform transform = new KinematicTransform();
-        ReferenceFrameTransform.resolveKinematicToRoot(body, identities, transform);
-        Vec2 velocity = new Vec2(0, 0);
-        transform.transformVelocity(body.getCenterOfMass(), new Vec2(0, 0), velocity);
-        return new InertialVelocity(body, velocity, transform.getAngularVelocity());
-    }
-
-    private PhysicalBody physicalAncestor(ImmutableReferenceFrame frame) {
-        while (frame != null) {
-            if (frame instanceof PhysicalBody body) return body;
-            frame = ReferenceFrameTransform.parentOf(frame, identities);
-        }
-        return null;
-    }
-
-    private Vec2 relative(PhysicalBody body, PhysicalBody ancestor, boolean velocity) {
-        Vec2 result = ConstraintGeometry.difference(body, body.getCenterOfMass(), ancestor, ancestor.getCenterOfMass(), ancestor, identities, velocity);
-        return FrameDynamics.rootOrientation(ancestor, identities).rotate(result);
-    }
-
-    private record VelocityPrediction(PhysicalBody body, Vec2 velocity, Vec2 acceleration, double angularVelocity, double angularAcceleration, MotionStart motionStart) { }
-
-    private record MotionPrediction(PhysicalBody body, Vec2 centerPosition, Angle2D orientation, Vec2 centerVelocity, Vec2 centerAcceleration, double angularVelocity, double angularAcceleration) { }
-
-    private record MotionStart(Vec2 centerPosition, double heading, Vec2 centerVelocity, Vec2 centerAcceleration, double angularVelocity, double angularAcceleration) { }
-
-    private record InertialVelocity(PhysicalBody body, Vec2 linear, double angular) { }
-
-    private record RelativeStart(PhysicalBody ancestor, Vec2 radius, Vec2 velocity, Vec2 acceleration, Vec2 preparedVelocity) { }
-
-    private record PositionTarget(PhysicalBody body, PhysicalBody ancestor, Vec2 radius) { }
+    private record Step(PhysicalBody body, Vec3 center, Vec3 velocity, Vec3 acceleration, Quaternion orientation, Vec3 omega, Vec3 alpha) { }
 }

@@ -1,8 +1,8 @@
 package com.angellight.spacegame.world;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.IDGenerator;
-import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.Sphere;
 
 /**
  * Builds independent celestial bodies from editable presets. Each preset call
@@ -16,8 +16,8 @@ public final class BodyFactory {
     private final IDGenerator identification;
     private double mass;
     private double radius;
-    private Vec2 position = new Vec2(0, 0);
-    private Vec2 velocity = new Vec2(0, 0);
+    private Vec3 position = new Vec3(0, 0);
+    private Vec3 velocity = new Vec3(0, 0);
     private BodyFactory(IDGenerator identification, CelestialBody.Kind kind, double mass, double radius) {
         this.identification = java.util.Objects.requireNonNull(identification, "identification");
         this.kind = kind;
@@ -106,7 +106,7 @@ public final class BodyFactory {
      * @return this builder, for further configuration
      */
     public BodyFactory position(double x, double y) {
-        position = new Vec2(x, y);
+        position = new Vec3(x, y);
         return this;
     }
 
@@ -116,8 +116,9 @@ public final class BodyFactory {
      * @param position initial position in universe axes, in meters
      * @return this builder, for further configuration
      */
-    public BodyFactory position(Vec2 position) {
-        return position(position.x, position.y);
+    public BodyFactory position(Vec3 position) {
+        this.position = new Vec3(position);
+        return this;
     }
 
     /**
@@ -128,7 +129,7 @@ public final class BodyFactory {
      * @return this builder, for further configuration
      */
     public BodyFactory velocity(double x, double y) {
-        velocity = new Vec2(x, y);
+        velocity = new Vec3(x, y);
         return this;
     }
 
@@ -138,8 +139,9 @@ public final class BodyFactory {
      * @param velocity initial inertial velocity in m/s
      * @return this builder, for further configuration
      */
-    public BodyFactory velocity(Vec2 velocity) {
-        return velocity(velocity.x, velocity.y);
+    public BodyFactory velocity(Vec3 velocity) {
+        this.velocity = new Vec3(velocity);
+        return this;
     }
 
     /**
@@ -150,7 +152,7 @@ public final class BodyFactory {
      */
     public CelestialBody build() {
         CelestialBody body = new CelestialBody(identification, kind, mass, radius);
-        body.setMassGeometry(new Circle(radius));
+        body.setMassGeometry(new Sphere(radius));
         body.setPosition(position);
         body.setVelocity(velocity);
         return body;

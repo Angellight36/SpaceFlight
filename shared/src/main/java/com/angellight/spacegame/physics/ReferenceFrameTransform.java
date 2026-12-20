@@ -4,8 +4,8 @@ import java.util.Objects;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.IdentityRegistry;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.Vec3;
 
 /** Resolves spatial and kinematic transforms between registered reference frames. */
 public final class ReferenceFrameTransform {
@@ -158,73 +158,71 @@ public final class ReferenceFrameTransform {
     }
 
     /** Transforms a source point into target coordinates. */
-    public static Vec2 transformPosition(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, IdentityRegistry identities) {
-        Vec2 output = new Vec2(0, 0);
+    public static Vec3 transformPosition(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec3 position, IdentityRegistry identities) {
+        Vec3 output = new Vec3(0, 0, 0);
         resolveSpatial(source, target, identities).transformPosition(position, output);
         return output;
     }
 
     /** Transforms a source direction into target axes. */
-    public static Vec2 transformDirection(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 direction, IdentityRegistry identities) {
-        Vec2 output = new Vec2(0, 0);
+    public static Vec3 transformDirection(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec3 direction, IdentityRegistry identities) {
+        Vec3 output = new Vec3(0, 0, 0);
         resolveSpatial(source, target, identities).transformDirection(direction, output);
         return output;
     }
 
     /** Transforms a source orientation into target axes. */
-    public static Angle2D transformOrientation(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Angle2D orientation, IdentityRegistry identities) {
-        Angle2D output = new Angle2D();
+    public static Quaternion transformOrientation(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Quaternion orientation, IdentityRegistry identities) {
+        Quaternion output = new Quaternion();
         resolveSpatial(source, target, identities).transformOrientation(orientation, output);
         return output;
     }
 
     /** Transforms velocity including the motion of both frames. */
-    public static Vec2 transformVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, IdentityRegistry identities) {
-        Vec2 output = new Vec2(0, 0);
+    public static Vec3 transformVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec3 position, Vec3 velocity, IdentityRegistry identities) {
+        Vec3 output = new Vec3(0, 0, 0);
         resolveKinematic(source, target, identities).transformVelocity(position, velocity, output);
         return output;
     }
 
-    /** Transforms acceleration including Coriolis, angular acceleration and centripetal terms. */
-    public static Vec2 transformAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec2 position, Vec2 velocity, Vec2 acceleration, IdentityRegistry identities) {
-        Vec2 output = new Vec2(0, 0);
+    /** Transforms acceleration including rotating-frame terms. */
+    public static Vec3 transformAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, Vec3 position, Vec3 velocity, Vec3 acceleration, IdentityRegistry identities) {
+        Vec3 output = new Vec3(0, 0, 0);
         resolveKinematic(source, target, identities).transformAcceleration(position, velocity, acceleration, output);
         return output;
-    }
-
-    public static double transformAngularVelocity(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularVelocity, IdentityRegistry identities) {
-        return resolveKinematic(source, target, identities).transformAngularVelocity(angularVelocity);
-    }
-
-    public static double transformAngularAcceleration(ImmutableReferenceFrame source, ImmutableReferenceFrame target, double angularAcceleration, IdentityRegistry identities) {
-        return resolveKinematic(source, target, identities).transformAngularAcceleration(angularAcceleration);
     }
 
     /** Captures a registered frame's origin state in its root's coordinates. */
     public static State capture(ImmutableReferenceFrame frame, IdentityRegistry identities) {
         KinematicTransform transform = new KinematicTransform();
         resolveKinematicToRoot(frame, identities, transform);
-        Vec2 position = new Vec2(0, 0);
-        Vec2 velocity = new Vec2(0, 0);
-        Vec2 acceleration = new Vec2(0, 0);
-        Angle2D rotation = new Angle2D();
+        Vec3 position = new Vec3(0, 0, 0);
+        Vec3 velocity = new Vec3(0, 0, 0);
+        Vec3 acceleration = new Vec3(0, 0, 0);
+        Quaternion rotation = new Quaternion();
         transform.getTranslation(position);
         transform.getRotation(rotation);
         transform.getVelocity(velocity);
         transform.getAcceleration(acceleration);
-        return new State(position, velocity, acceleration, rotation.getTheta(), transform.getAngularVelocity(), transform.getAngularAcceleration());
+        return new State(position, velocity, acceleration, rotation, transform.getAngularVelocity(), transform.getAngularAcceleration());
     }
 
-    /** A defensive snapshot of a frame origin's kinematic state in its root axes. */
-    public record State(Vec2 origin, Vec2 velocity, Vec2 acceleration, double orientation, double angularVelocity, double angularAcceleration) {
+    /** Independent frame state expressed in root axes. */
+    public record State(Vec3 origin, Vec3 velocity, Vec3 acceleration, Quaternion orientation, Vec3 angularVelocity, Vec3 angularAcceleration) {
         public State {
-            origin = new Vec2(origin);
-            velocity = new Vec2(velocity);
-            acceleration = new Vec2(acceleration);
+            origin = new Vec3(origin);
+            velocity = new Vec3(velocity);
+            acceleration = new Vec3(acceleration);
+            orientation = new Quaternion(orientation);
+            angularVelocity = new Vec3(angularVelocity);
+            angularAcceleration = new Vec3(angularAcceleration);
         }
 
-        @Override public Vec2 origin() { return new Vec2(origin); }
-        @Override public Vec2 velocity() { return new Vec2(velocity); }
-        @Override public Vec2 acceleration() { return new Vec2(acceleration); }
+        @Override public Vec3 origin() { return new Vec3(origin); }
+        @Override public Vec3 velocity() { return new Vec3(velocity); }
+        @Override public Vec3 acceleration() { return new Vec3(acceleration); }
+        @Override public Quaternion orientation() { return new Quaternion(orientation); }
+        @Override public Vec3 angularVelocity() { return new Vec3(angularVelocity); }
+        @Override public Vec3 angularAcceleration() { return new Vec3(angularAcceleration); }
     }
 }

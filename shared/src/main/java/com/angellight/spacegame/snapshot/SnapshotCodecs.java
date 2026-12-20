@@ -10,6 +10,7 @@ import java.util.OptionalDouble;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryCodec;
 import com.angellight.spacegame.geometry.Point;
+import com.angellight.spacegame.math.InertiaTensor;
 
 import com.angellight.spacegame.orbit.OrbitPrediction;
 import com.angellight.spacegame.orbit.OrbitType;
@@ -222,13 +223,13 @@ public final class SnapshotCodecs {
 
     /** Encodes a geometry point through the shared immutable vector codec. */
     private static SerializationBuffer point(Point point) {
-        return VECTOR.serialize(new SnapshotVector(point.x(), point.y()));
+        return VECTOR.serialize(new SnapshotVector(point.x(), point.y(), point.z()));
     }
 
     /** Restores geometry coordinates from the same vector representation used by snapshots. */
     private static Point readPoint(DataNode data) {
         SnapshotVector vector = data.asObject(SnapshotVector.class);
-        return new Point(vector.x(), vector.y());
+        return new Point(vector.x(), vector.y(), vector.z());
     }
 
     private static final class VisualCodec implements SerializationCodec<VisualSnapshot> {
@@ -251,6 +252,11 @@ public final class SnapshotCodecs {
             }
             emitters.put("Size", index);
             data.put("Emitters", emitters);
+            SerializationBuffer connections = new SerializationBuffer();
+            int connectionIndex = 0;
+            for (Point connection : value.connections()) connections.put("Entry" + connectionIndex++, point(connection));
+            connections.put("Size", connectionIndex);
+            data.put("Connections", connections);
             return data;
         }
 
@@ -260,11 +266,13 @@ public final class SnapshotCodecs {
             for (DataNode entry : data.get("Emitters").entries()) {
                 emitters.add(new VisualSnapshot.Emitter(readPoint(entry.get("Mount")), readPoint(entry.get("Direction")), entry.get("Throttle").asDouble()));
             }
+            List<Point> connections = new ArrayList<>();
+            for (DataNode entry : data.get("Connections").entries()) connections.add(readPoint(entry));
             long color = data.get("ARGB").asLong();
             if (color < Integer.MIN_VALUE || color > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException("ARGB must be a signed 32-bit integer");
             }
-            return new VisualSnapshot(data.get("Shape").asObject(Geometry.class), readPoint(data.get("CenterOfMass")), (int) color, data.get("MinimumPixels").asDouble(), data.get("Foreground").asBoolean(), emitters);
+            return new VisualSnapshot(data.get("Shape").asObject(Geometry.class), readPoint(data.get("CenterOfMass")), (int) color, data.get("MinimumPixels").asDouble(), data.get("Foreground").asBoolean(), emitters, connections);
         }
     }
 
@@ -283,12 +291,13 @@ public final class SnapshotCodecs {
             SerializationBuffer data = new SerializationBuffer();
             putNumber(data, "X", value.x());
             putNumber(data, "Y", value.y());
+            putNumber(data, "Z", value.z());
             return data;
         }
 
         @Override
         public SnapshotVector deserialize(DataNode data) {
-            return new SnapshotVector(data.get("X").asDouble(), data.get("Y").asDouble());
+            return new SnapshotVector(data.get("X").asDouble(), data.get("Y").asDouble(), data.get("Z").asDouble());
         }
     }
 
@@ -337,19 +346,29 @@ public final class SnapshotCodecs {
             data.put("Acceleration", VECTOR.serialize(value.acceleration()));
             data.put("AppliedForce", VECTOR.serialize(value.appliedForce()));
             data.put("Momentum", VECTOR.serialize(value.momentum()));
-            putNumber(data, "Heading", value.heading());
-            putNumber(data, "AngularVelocity", value.angularVelocity());
-            putNumber(data, "AngularAcceleration", value.angularAcceleration());
-            putNumber(data, "Torque", value.torque());
-            putNumber(data, "AngularMomentum", value.angularMomentum());
-            putNumber(data, "MomentOfInertia", value.momentOfInertia());
+            SerializationBuffer orientation = new SerializationBuffer();
+            SnapshotRotation q = value.orientation();
+            orientation.put("X", q.x()); orientation.put("Y", q.y()); orientation.put("Z", q.z()); orientation.put("W", q.w());
+            data.put("Orientation", orientation);
+            data.put("AngularVelocity", VECTOR.serialize(value.angularVelocity()));
+            data.put("AngularAcceleration", VECTOR.serialize(value.angularAcceleration()));
+            data.put("Torque", VECTOR.serialize(value.torque()));
+            data.put("AngularMomentum", VECTOR.serialize(value.angularMomentum()));
+            data.put("Inertia", new InertiaTensor.Codec().serialize(value.inertia()));
             putOptionalDouble(data, "SurfaceRadius", value.surfaceRadius());
             return data;
         }
 
         @Override
         public PhysicsSnapshot deserialize(DataNode data) {
-            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class), data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), data.get("Heading").asDouble(), data.get("AngularVelocity").asDouble(), data.get("AngularAcceleration").asDouble(), data.get("Torque").asDouble(), data.get("AngularMomentum").asDouble(), positive(data.get("MomentOfInertia")), optionalDouble(data.get("SurfaceRadius")));
+            DataNode q = data.get("Orientation");
+            SnapshotRotation rotation = new SnapshotRotation(q.get("X").asDouble(), q.get("Y").asDouble(), q.get("Z").asDouble(), q.get("W").asDouble());
+            return new PhysicsSnapshot(positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class),
+                    data.get("Velocity").asObject(SnapshotVector.class), data.get("Acceleration").asObject(SnapshotVector.class),
+                    data.get("AppliedForce").asObject(SnapshotVector.class), data.get("Momentum").asObject(SnapshotVector.class), rotation,
+                    data.get("AngularVelocity").asObject(SnapshotVector.class), data.get("AngularAcceleration").asObject(SnapshotVector.class),
+                    data.get("Torque").asObject(SnapshotVector.class), data.get("AngularMomentum").asObject(SnapshotVector.class),
+                    new InertiaTensor.Codec().deserialize(data.get("Inertia")), optionalDouble(data.get("SurfaceRadius")));
         }
     }
 
@@ -397,14 +416,14 @@ public final class SnapshotCodecs {
             data.put("Position", VECTOR.serialize(value.position()));
             data.put("Velocity", VECTOR.serialize(value.velocity()));
             data.put("Force", VECTOR.serialize(value.force()));
-            putNumber(data, "Torque", value.torque());
+            data.put("Torque", VECTOR.serialize(value.torque()));
             data.put("Propulsion", VECTOR.serialize(value.propulsion()));
             return data;
         }
 
         @Override
         public ForceSampleSnapshot deserialize(DataNode data) {
-            return new ForceSampleSnapshot(nonnegative(data.get("SimulationSeconds")), positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Force").asObject(SnapshotVector.class), data.get("Torque").asDouble(), data.get("Propulsion").asObject(SnapshotVector.class));
+            return new ForceSampleSnapshot(nonnegative(data.get("SimulationSeconds")), positive(data.get("Mass")), data.get("GravitationalMass").asDouble(), data.get("Position").asObject(SnapshotVector.class), data.get("Velocity").asObject(SnapshotVector.class), data.get("Force").asObject(SnapshotVector.class), data.get("Torque").asObject(SnapshotVector.class), data.get("Propulsion").asObject(SnapshotVector.class));
         }
     }
 

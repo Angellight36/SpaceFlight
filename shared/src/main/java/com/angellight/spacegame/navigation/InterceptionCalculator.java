@@ -28,24 +28,24 @@ public final class InterceptionCalculator {
         if (!valid(shipPosition) || !valid(shipVelocity) || !valid(targetPosition) || !valid(targetVelocity) || !Double.isFinite(seconds) || seconds <= 0 || !Double.isFinite(maximumAcceleration) || maximumAcceleration < 0) {
             return Optional.empty();
         }
-        SnapshotVector predicted = new SnapshotVector(targetPosition.x() + targetVelocity.x() * seconds, targetPosition.y() + targetVelocity.y() * seconds);
-        SnapshotVector requiredVelocity = new SnapshotVector((predicted.x() - shipPosition.x()) / seconds, (predicted.y() - shipPosition.y()) / seconds);
-        SnapshotVector departureDelta = new SnapshotVector(requiredVelocity.x() - shipVelocity.x(), requiredVelocity.y() - shipVelocity.y());
-        SnapshotVector arrivalDelta = rendezvous ? new SnapshotVector(targetVelocity.x() - requiredVelocity.x(), targetVelocity.y() - requiredVelocity.y()) : new SnapshotVector(0, 0);
+        SnapshotVector predicted = new SnapshotVector(targetPosition.x() + targetVelocity.x() * seconds, targetPosition.y() + targetVelocity.y() * seconds, targetPosition.z() + targetVelocity.z() * seconds);
+        SnapshotVector requiredVelocity = new SnapshotVector((predicted.x() - shipPosition.x()) / seconds, (predicted.y() - shipPosition.y()) / seconds, (predicted.z() - shipPosition.z()) / seconds);
+        SnapshotVector departureDelta = new SnapshotVector(requiredVelocity.x() - shipVelocity.x(), requiredVelocity.y() - shipVelocity.y(), requiredVelocity.z() - shipVelocity.z());
+        SnapshotVector arrivalDelta = rendezvous ? new SnapshotVector(targetVelocity.x() - requiredVelocity.x(), targetVelocity.y() - requiredVelocity.y(), targetVelocity.z() - requiredVelocity.z()) : SnapshotVector.ZERO;
         if (!valid(predicted) || !valid(requiredVelocity) || !valid(departureDelta) || !valid(arrivalDelta)) {
             return Optional.empty();
         }
-        double initialMagnitude = Math.hypot(departureDelta.x(), departureDelta.y());
-        double arrivalMagnitude = Math.hypot(arrivalDelta.x(), arrivalDelta.y());
+        double initialMagnitude = departureDelta.length();
+        double arrivalMagnitude = arrivalDelta.length();
         double totalDelta = rendezvous ? initialMagnitude + arrivalMagnitude : initialMagnitude;
         if (!Double.isFinite(totalDelta)) {
             return Optional.empty();
         }
         double thrustTime = maximumAcceleration > 0 ? totalDelta / maximumAcceleration : totalDelta == 0 ? 0 : Double.POSITIVE_INFINITY;
         OptionalDouble estimate = Double.isFinite(thrustTime) ? OptionalDouble.of(thrustTime) : OptionalDouble.empty();
-        SnapshotVector direction = initialMagnitude > 0 ? new SnapshotVector(departureDelta.x() / initialMagnitude, departureDelta.y() / initialMagnitude) : new SnapshotVector(0, 0);
+        SnapshotVector direction = initialMagnitude > 0 ? new SnapshotVector(departureDelta.x() / initialMagnitude, departureDelta.y() / initialMagnitude, departureDelta.z() / initialMagnitude) : SnapshotVector.ZERO;
         return Optional.of(new InterceptionSolution(predicted, requiredVelocity, departureDelta, direction, arrivalDelta, estimate, thrustTime <= seconds));
     }
 
-    private static boolean valid(SnapshotVector vector) { return Double.isFinite(vector.x()) && Double.isFinite(vector.y()); }
+    private static boolean valid(SnapshotVector vector) { return vector.isFinite(); }
 }

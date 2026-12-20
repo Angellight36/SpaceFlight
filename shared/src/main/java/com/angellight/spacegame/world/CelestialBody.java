@@ -7,11 +7,12 @@ import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.IdentityRegistry;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
-import com.angellight.spacegame.geometry.Circle;
+import com.angellight.spacegame.geometry.Sphere;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryCodec;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
 import com.angellight.spacegame.physics.FrameHierarchy;
 import com.angellight.spacegame.serialization.DataNode;
@@ -33,21 +34,21 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
 
     private final Kind kind;
     private final double radius;
-    private final Circle collisionGeometry;
+    private final Sphere collisionGeometry;
     private Universe universe;
 
     public CelestialBody(IDGenerator identification, Kind kind, double mass, double radius) {
         super(identification, mass);
         this.kind = Objects.requireNonNull(kind, "kind");
         this.radius = requirePositiveFinite(radius, "radius");
-        collisionGeometry = new Circle(radius);
+        collisionGeometry = new Sphere(radius);
     }
 
     private CelestialBody(IDGenerator identification, Kind kind, double mass, double radius, long restoredID) {
         super(identification, mass, restoredID);
         this.kind = Objects.requireNonNull(kind, "kind");
         this.radius = requirePositiveFinite(radius, "radius");
-        collisionGeometry = new Circle(radius);
+        collisionGeometry = new Sphere(radius);
     }
 
     /** {@return this body's world-generation classification} */
@@ -110,9 +111,9 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
             data.put("Kind", body.kind);
             data.put("Radius", body.radius);
             data.put("Mass", body.getMass());
-            data.put("MomentOfInertia", body.getMomentOfInertia());
+            data.put("Inertia", body.getInertiaTensor());
             data.put("Position", body.getPosition());
-            data.put("Orientation", body.getOrientation().getTheta());
+            data.put("Orientation", body.getOrientation());
             data.put("Velocity", body.getVelocity());
             data.put("Acceleration", body.getAcceleration());
             data.put("AngularVelocity", body.getAngularVelocity());
@@ -142,21 +143,21 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
         public CelestialBody deserialize(DataNode data) {
             IDGenerator identification = data.context().requireService(IDGenerator.class);
             CelestialBody body = new CelestialBody(identification, data.get("Kind").asEnum(Kind.class), data.get("Mass").asDouble(), data.get("Radius").asDouble(), identification.requireIssued(data.get("ID").asLong()));
-            body.setPosition(data.get("Position").asObject(Vec2.class));
-            body.setOrientation(new Angle2D(data.get("Orientation").asDouble()));
-            body.setVelocity(data.get("Velocity").asObject(Vec2.class));
-            body.setAcceleration(data.get("Acceleration").asObject(Vec2.class));
-            body.setAngularVelocity(data.get("AngularVelocity").asDouble());
-            body.setAngularAcceleration(data.get("AngularAcceleration").asDouble());
+            body.setPosition(data.get("Position").asObject(Vec3.class));
+            body.setOrientation(data.get("Orientation").asObject(Quaternion.class));
+            body.setVelocity(data.get("Velocity").asObject(Vec3.class));
+            body.setAcceleration(data.get("Acceleration").asObject(Vec3.class));
+            body.setAngularVelocity(data.get("AngularVelocity").asObject(Vec3.class));
+            body.setAngularAcceleration(data.get("AngularAcceleration").asObject(Vec3.class));
             if (data.children().containsKey("MassGeometry")) {
                 body.setMassGeometry(data.get("MassGeometry").asObject(Geometry.class));
             }
-            body.setMomentOfInertia(data.get("MomentOfInertia").asDouble());
-            body.setRestoredCenterOfMass(data.get("CenterOfMass").asObject(Vec2.class));
-            Vec2 accumulatedForce = data.get("AccumulatedForce").asObject(Vec2.class);
-            Angle2D orientation = body.getOrientation();
-            body.applyForce(new Vec2(orientation.inverseRotateX(accumulatedForce.x, accumulatedForce.y), orientation.inverseRotateY(accumulatedForce.x, accumulatedForce.y)));
-            body.applyTorque(data.get("AccumulatedTorque").asDouble());
+            body.setInertiaTensor(data.get("Inertia").asObject(InertiaTensor.class));
+            body.setRestoredCenterOfMass(data.get("CenterOfMass").asObject(Vec3.class));
+            Vec3 accumulatedForce = data.get("AccumulatedForce").asObject(Vec3.class);
+            Quaternion orientation = body.getOrientation();
+            body.applyForce(orientation.inverseRotate(accumulatedForce));
+            body.applyTorque(orientation.inverseRotate(data.get("AccumulatedTorque").asObject(Vec3.class)));
             body.setRestitutionCoefficient(data.get("RestitutionCoefficient").asDouble());
             body.setFrictionCoefficient(data.get("FrictionCoefficient").asDouble());
             if (!data.get("ParentID").isNull()) {
@@ -170,7 +171,7 @@ public class CelestialBody extends AbstractPhysicalBody implements Storable<Cele
         }
     }
 
-    private void setRestoredCenterOfMass(com.angellight.spacegame.math.Vec2 centerOfMass) {
+    private void setRestoredCenterOfMass(com.angellight.spacegame.math.Vec3 centerOfMass) {
         setCenterOfMass(centerOfMass);
     }
 }

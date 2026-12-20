@@ -1,7 +1,8 @@
 package com.angellight.spacegame;
 
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.geometry.Geometry;
 import com.angellight.spacegame.geometry.GeometryCodec;
 import com.angellight.spacegame.serialization.SerializationRegistry;
@@ -11,8 +12,8 @@ import com.angellight.spacegame.world.Universe;
 /** Explicit registration of the known SpaceFlight codecs; no type discovery or executable metadata is used. */
 public final class GameSerialization {
     private static final IDGenerator.Codec IDENTIFICATION = new IDGenerator.Codec();
-    private static final Vec2.Codec VEC2 = new Vec2.Codec();
-    private static final Angle2D.Codec ANGLE = new Angle2D.Codec();
+    private static final Vec3.Codec VECTOR = new Vec3.Codec();
+    private static final Quaternion.Codec ROTATION = new Quaternion.Codec();
     private static final CelestialBody.Codec CELESTIAL = new CelestialBody.Codec();
     private static final Universe.Codec UNIVERSE = new Universe.Codec();
     private static final GameState.Codec STATE = new GameState.Codec();
@@ -27,8 +28,9 @@ public final class GameSerialization {
     public static SerializationRegistry createRegistry() {
         SerializationRegistry registry = new SerializationRegistry();
         registry.register(IDGenerator.class, IDENTIFICATION);
-        registry.register(Vec2.class, VEC2);
-        registry.register(Angle2D.class, ANGLE);
+        registry.register(Vec3.class, VECTOR);
+        registry.register(Quaternion.class, ROTATION);
+        registry.register(InertiaTensor.class, new InertiaTensor.Codec());
         registry.register(Geometry.class, GeometryCodec.INSTANCE);
         registry.register(CelestialBody.class, CELESTIAL);
         registry.register(Universe.class, UNIVERSE);

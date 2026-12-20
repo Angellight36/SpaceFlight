@@ -2,7 +2,7 @@ package com.angellight.spacegame.construction;
 
 import com.angellight.spacegame.ID;
 import com.angellight.spacegame.Identification;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 
 /** Describes one rigid positional attachment between construction components without constraining relative orientation. */
 public interface Connection extends Identification {
@@ -14,10 +14,10 @@ public interface Connection extends Identification {
     ID getSecondComponentID();
 
     /** {@return attachment position in the first component's local coordinates} */
-    Vec2 getFirstAttachmentPoint();
+    Vec3 getFirstAttachmentPoint();
 
     /** {@return attachment position in the second component's local coordinates} */
-    Vec2 getSecondAttachmentPoint();
+    Vec3 getSecondAttachmentPoint();
 
     /** {@return maximum force metadata for future structural failure calculations, in newtons} */
     double getMaximumForce();

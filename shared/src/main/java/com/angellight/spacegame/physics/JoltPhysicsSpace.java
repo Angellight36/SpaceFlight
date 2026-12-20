@@ -13,7 +13,8 @@ import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.construction.Component;
 import com.angellight.spacegame.construction.Connection;
 import com.angellight.spacegame.construction.PointConnection;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.VectorMath;
 import com.angellight.spacegame.world.CelestialBody;
 import com.github.stephengold.joltjni.JobSystemThreadPool;
 import com.github.stephengold.joltjni.Jolt;
@@ -34,12 +35,12 @@ public final class JoltPhysicsSpace implements AutoCloseable {
     private final ArrayList<CelestialBody> proxyScratch = new ArrayList<>();
     private final KinematicTransform motion = new KinematicTransform();
     private final SpatialTransform spatial = new SpatialTransform();
-    private final Vec2 point = new Vec2(0, 0);
-    private final Vec2 velocity = new Vec2(0, 0);
-    private final Vec2 acceleration = new Vec2(0, 0);
-    private final Vec2 force = new Vec2(0, 0);
-    private final Vec2 other = new Vec2(0, 0);
-    private final Vec2 zero = new Vec2(0, 0);
+    private final Vec3 point = new Vec3(0, 0);
+    private final Vec3 velocity = new Vec3(0, 0);
+    private final Vec3 acceleration = new Vec3(0, 0);
+    private final Vec3 force = new Vec3(0, 0);
+    private final Vec3 other = new Vec3(0, 0);
+    private final Vec3 zero = new Vec3(0, 0);
     private JobSystemThreadPool jobs;
     private TempAllocatorMalloc temporary;
     private long physicsRevision = Long.MIN_VALUE;
@@ -178,13 +179,13 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             space.radius = measure(space.members, space.anchor, space.origin, seconds);
             if (!space.members.isEmpty()) {
                 position(space.members.get(0), space.anchor, point);
-                if (Math.hypot(point.x - space.origin.x, point.y - space.origin.y) > REBASE_DISTANCE) return true;
+                if (VectorMath.distance(point, space.origin) > REBASE_DISTANCE) return true;
             }
             for (int otherIndex = 0; otherIndex < index; otherIndex++) {
                 Space previous = spaces.get(otherIndex);
                 inFrame(space.origin, space.anchor, previous.anchor, other);
                 double travel = frameTravel(space.origin, space.anchor, previous.anchor, seconds);
-                if (Math.hypot(other.x - previous.origin.x, other.y - previous.origin.y) <= space.radius + previous.radius + travel + JOIN_DISTANCE) return true;
+                if (VectorMath.distance(other, previous.origin) <= space.radius + previous.radius + travel + JOIN_DISTANCE) return true;
             }
         }
         return false;
@@ -222,12 +223,12 @@ public final class JoltPhysicsSpace implements AutoCloseable {
         for (ArrayList<PhysicalBody> group : groups.values()) {
             ImmutableReferenceFrame anchor = anchorOf(group.get(0));
             position(group.get(0), anchor, point);
-            Vec2 origin = new Vec2(point);
+            Vec3 origin = new Vec3(point);
             double radius = measure(group, anchor, origin, seconds);
             Plan selected = null;
             for (Plan plan : plans) {
                 inFrame(origin, anchor, plan.anchor, other);
-                double distance = Math.hypot(other.x - plan.origin.x, other.y - plan.origin.y);
+                double distance = VectorMath.distance(other, plan.origin);
                 double travel = frameTravel(origin, anchor, plan.anchor, seconds);
                 if (distance <= plan.radius + radius + travel + JOIN_DISTANCE) {
                     selected = plan;
@@ -248,7 +249,7 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             for (int next = index + 1; next < plans.size();) {
                 Plan second = plans.get(next);
                 inFrame(second.origin, second.anchor, first.anchor, other);
-                double distance = Math.hypot(other.x - first.origin.x, other.y - first.origin.y);
+                double distance = VectorMath.distance(other, first.origin);
                 double travel = frameTravel(second.origin, second.anchor, first.anchor, seconds);
                 if (distance <= first.radius + second.radius + travel + JOIN_DISTANCE) {
                     first.radius = Math.max(first.radius, distance + second.radius + travel);
@@ -270,7 +271,7 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             Space space = null;
             for (Space candidate : old) {
                 if (selected.contains(candidate) || candidate.anchor != plan.anchor || !candidate.local.canHold(count)) continue;
-                if (Math.hypot(candidate.origin.x - plan.origin.x, candidate.origin.y - plan.origin.y) > REBASE_DISTANCE) continue;
+                if (VectorMath.distance(candidate.origin, plan.origin) > REBASE_DISTANCE) continue;
                 boolean overlaps = false;
                 for (PhysicalBody body : candidate.members) {
                     if (plan.members.contains(body)) {
@@ -341,17 +342,18 @@ public final class JoltPhysicsSpace implements AutoCloseable {
         return frame;
     }
 
-    private void position(PhysicalBody body, ImmutableReferenceFrame anchor, Vec2 output) {
+    private void position(PhysicalBody body, ImmutableReferenceFrame anchor, Vec3 output) {
         long start = PROFILE ? System.nanoTime() : 0;
         ReferenceFrameTransform.resolveSpatial(body, anchor, state.identities, spatial);
         spatial.getTranslation(output);
         if (PROFILE) frameNanos += System.nanoTime() - start;
     }
 
-    private void inFrame(Vec2 input, ImmutableReferenceFrame from, ImmutableReferenceFrame to, Vec2 output) {
+    private void inFrame(Vec3 input, ImmutableReferenceFrame from, ImmutableReferenceFrame to, Vec3 output) {
         if (from == to) {
             output.x = input.x;
             output.y = input.y;
+            output.z = input.z;
         } else {
             long start = PROFILE ? System.nanoTime() : 0;
             ReferenceFrameTransform.resolveSpatial(from, to, state.identities, spatial);
@@ -360,17 +362,17 @@ public final class JoltPhysicsSpace implements AutoCloseable {
         }
     }
 
-    private double frameTravel(Vec2 origin, ImmutableReferenceFrame from, ImmutableReferenceFrame to, double seconds) {
+    private double frameTravel(Vec3 origin, ImmutableReferenceFrame from, ImmutableReferenceFrame to, double seconds) {
         if (from == to) return 0;
         long start = PROFILE ? System.nanoTime() : 0;
         ReferenceFrameTransform.resolveKinematic(from, to, state.identities, motion);
         motion.transformVelocity(origin, zero, velocity);
         motion.transformAcceleration(origin, zero, zero, acceleration);
         if (PROFILE) frameNanos += System.nanoTime() - start;
-        return Math.hypot(velocity.x, velocity.y) * seconds + 0.5 * Math.hypot(acceleration.x, acceleration.y) * seconds * seconds;
+        return velocity.length() * seconds + 0.5 * acceleration.length() * seconds * seconds;
     }
 
-    private double measure(List<PhysicalBody> members, ImmutableReferenceFrame anchor, Vec2 origin, double seconds) {
+    private double measure(List<PhysicalBody> members, ImmutableReferenceFrame anchor, Vec3 origin, double seconds) {
         double radius = 0;
         for (int index = 0; index < members.size(); index++) {
             PhysicalBody body = members.get(index);
@@ -381,13 +383,13 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             motion.getAcceleration(acceleration);
             if (PROFILE) frameNanos += System.nanoTime() - start;
             body.getAccumulatedForce(force);
-            double travel = Math.hypot(velocity.x, velocity.y) * seconds
-                    + 0.5 * (Math.hypot(acceleration.x, acceleration.y) + Math.hypot(force.x, force.y) / body.getMass()) * seconds * seconds;
+            double travel = velocity.length() * seconds
+                    + 0.5 * (acceleration.length() + force.length() / body.getMass()) * seconds * seconds;
             body.getAccumulatedImpulse(force);
-            travel += Math.hypot(force.x, force.y) / body.getMass() * seconds;
+            travel += force.length() / body.getMass() * seconds;
             double shape = body instanceof Component component ? component.getGeometry().boundingRadius() : 0;
             if (body instanceof Collidable collidable && state.collidables.contains(collidable)) shape = Math.max(shape, collidable.getCollider().getGeometry().boundingRadius());
-            radius = Math.max(radius, Math.hypot(point.x - origin.x, point.y - origin.y) + shape + travel);
+            radius = Math.max(radius, VectorMath.distance(point, origin) + shape + travel);
         }
         return radius;
     }
@@ -400,7 +402,7 @@ public final class JoltPhysicsSpace implements AutoCloseable {
         findProxies(space.anchor, space.origin, space.radius, seconds, output);
     }
 
-    private void findProxies(ImmutableReferenceFrame anchor, Vec2 origin, double radius, double seconds, List<CelestialBody> output) {
+    private void findProxies(ImmutableReferenceFrame anchor, Vec3 origin, double radius, double seconds, List<CelestialBody> output) {
         output.clear();
         for (int index = 0; index < state.collidables.size(); index++) {
             Collidable collidable = state.collidables.get(index);
@@ -411,9 +413,9 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             motion.getVelocity(velocity);
             motion.getAcceleration(acceleration);
             if (PROFILE) frameNanos += System.nanoTime() - start;
-            double reach = radius + body.getCollider().getGeometry().boundingRadius() + Math.hypot(velocity.x, velocity.y) * seconds
-                    + 0.5 * Math.hypot(acceleration.x, acceleration.y) * seconds * seconds + JOIN_DISTANCE;
-            if (Math.hypot(point.x - origin.x, point.y - origin.y) <= reach) output.add(body);
+            double reach = radius + body.getCollider().getGeometry().boundingRadius() + velocity.length() * seconds
+                    + 0.5 * acceleration.length() * seconds * seconds + JOIN_DISTANCE;
+            if (VectorMath.distance(point, origin) <= reach) output.add(body);
         }
     }
 
@@ -449,9 +451,9 @@ public final class JoltPhysicsSpace implements AutoCloseable {
             Component first = state.construction.getComponent(connection.getFirstComponentID());
             Component second = state.construction.getComponent(connection.getSecondComponentID());
             if (first == null || second == null) continue;
-            Vec2 secondPoint = ReferenceFrameTransform.transformPosition(second, first, pointConnection.getSecondAttachmentPoint(), state.identities);
-            Vec2 firstPoint = pointConnection.getFirstAttachmentPoint();
-            maximum = Math.max(maximum, Math.hypot(firstPoint.x - secondPoint.x, firstPoint.y - secondPoint.y));
+            Vec3 secondPoint = ReferenceFrameTransform.transformPosition(second, first, pointConnection.getSecondAttachmentPoint(), state.identities);
+            Vec3 firstPoint = pointConnection.getFirstAttachmentPoint();
+            maximum = Math.max(maximum, VectorMath.distance(firstPoint, secondPoint));
         }
         return maximum;
     }
@@ -552,14 +554,14 @@ public final class JoltPhysicsSpace implements AutoCloseable {
 
     private static class Plan {
         final ImmutableReferenceFrame anchor;
-        final Vec2 origin;
+        final Vec3 origin;
         final ArrayList<PhysicalBody> members = new ArrayList<>();
         double radius;
         int groupCount;
 
-        Plan(ImmutableReferenceFrame anchor, Vec2 origin, double radius) {
+        Plan(ImmutableReferenceFrame anchor, Vec3 origin, double radius) {
             this.anchor = anchor;
-            this.origin = new Vec2(origin);
+            this.origin = new Vec3(origin);
             this.radius = radius;
         }
     }
@@ -569,7 +571,7 @@ public final class JoltPhysicsSpace implements AutoCloseable {
         private final ArrayList<CelestialBody> proxies = new ArrayList<>();
         private final IdentityHashMap<PhysicalBody, FrameInfo> frames = new IdentityHashMap<>();
 
-        private Space(ImmutableReferenceFrame anchor, Vec2 origin, JoltLocalSpace local) {
+        private Space(ImmutableReferenceFrame anchor, Vec3 origin, JoltLocalSpace local) {
             super(anchor, origin, 0);
             this.local = local;
         }

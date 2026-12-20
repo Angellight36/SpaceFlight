@@ -5,7 +5,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.math.VectorMath;
 
 /**
@@ -67,38 +67,42 @@ public final class OrbitalSystem implements OrbitalBody {
 
     /** Returns the members' inertial-mass-weighted center of mass in meters. */
     @Override
-    public Vec2 getOrbitalPosition() {
+    public Vec3 getOrbitalPosition() {
         double mass = getMass();
         double x = 0;
         double y = 0;
+        double z = 0;
         for (OrbitalBody member : members) {
             double weight = member.getMass() / mass;
-            Vec2 position = member.getOrbitalPosition();
+            Vec3 position = member.getOrbitalPosition();
             x += position.x * weight;
             y += position.y * weight;
+            z += position.z * weight;
         }
-        return new Vec2(x, y);
+        return new Vec3(x, y, z);
     }
 
     /** Returns the members' inertial-mass-weighted average velocity in meters per second. */
     @Override
-    public Vec2 getOrbitalVelocity() {
+    public Vec3 getOrbitalVelocity() {
         double mass = getMass();
         double x = 0;
         double y = 0;
+        double z = 0;
         for (OrbitalBody member : members) {
             double weight = member.getMass() / mass;
-            Vec2 velocity = member.getOrbitalVelocity();
+            Vec3 velocity = member.getOrbitalVelocity();
             x += velocity.x * weight;
             y += velocity.y * weight;
+            z += velocity.z * weight;
         }
-        return new Vec2(x, y);
+        return new Vec3(x, y, z);
     }
 
     /** Applies the same velocity delta recursively, preserving all internal relative velocities. */
     @Override
-    public void setOrbitalVelocity(Vec2 velocity) {
-        Vec2 delta = VectorMath.subtract(velocity, getOrbitalVelocity());
+    public void setOrbitalVelocity(Vec3 velocity) {
+        Vec3 delta = VectorMath.subtract(velocity, getOrbitalVelocity());
         for (OrbitalBody member : members) {
             member.setOrbitalVelocity(VectorMath.add(member.getOrbitalVelocity(), delta));
         }

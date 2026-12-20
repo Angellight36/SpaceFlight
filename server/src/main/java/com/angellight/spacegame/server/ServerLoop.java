@@ -361,8 +361,7 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     private void forgetConnection(long connectionId, String reason) {
         ControlAssignment assignment = assignments.remove(connectionId);
         if (assignment != null) {
-            deactivate(assignment.left());
-            deactivate(assignment.right());
+            for (long id : assignment.components()) deactivate(id);
         }
         connections.removeConnection(connectionId);
         timeAccelerationRequests.remove(connectionId);
@@ -380,14 +379,14 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
         ControlAssignment assignment = StarterSpawner.spawn(getState());
         if (assignment == null) return false;
         assignments.put(connectionId, assignment);
-        ComponentAssignmentPacket packet = new ComponentAssignmentPacket(assignment.structure(), assignment.left(), assignment.right());
+        ComponentAssignmentPacket packet = new ComponentAssignmentPacket(assignment.structure(), assignment.components());
         transport.send(connectionId, PacketSerializer.serialize(packet));
         return true;
     }
 
     private void controlComponent(long connectionId, ComponentControlPacket packet) {
         ControlAssignment assignment = assignments.get(connectionId);
-        if (!connections.isAuthenticated(connectionId) || assignment == null || !assignment.permits(packet.component()) || packet.throttle() < 0 || packet.throttle() > 1) return;
+        if (!connections.isAuthenticated(connectionId) || assignment == null || !assignment.permits(packet.component()) || !Double.isFinite(packet.throttle()) || packet.throttle() < -1 || packet.throttle() > 1) return;
         if (getState().construction.getComponent(new ID(packet.component())) instanceof ForceComponent force) {
             force.setThrottle(packet.throttle());
         }

@@ -11,7 +11,8 @@ import com.angellight.spacegame.Registry;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.collision.Collider;
 import com.angellight.spacegame.geometry.Geometry;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
+import com.angellight.spacegame.math.InertiaTensor;
 import com.angellight.spacegame.physics.AbstractPhysicalBody;
 import com.angellight.spacegame.physics.ImmutableReferenceFrame;
 import com.angellight.spacegame.physics.PhysicalBody;
@@ -39,30 +40,30 @@ public final class ConstructionRegistry {
     }
 
     /** Creates a nonphysical construction component in the simulation root frame. */
-    public BasicComponent createComponent(Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    public BasicComponent createComponent(Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         return createComponent(rootFrame.getID(), geometry, mass, centerOfMass, momentOfInertia);
     }
 
     /** Creates a nonphysical component in the supplied registered reference frame. */
-    public BasicComponent createComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    public BasicComponent createComponent(ID parentID, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
         return registerComponent(new BasicComponent(identification, geometry, mass, centerOfMass, momentOfInertia), parentID);
     }
 
     /** Creates a physical-capable component in the simulation root frame without enrolling it in physics. */
-    public PhysicalComponent createPhysicalComponent(Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    public PhysicalComponent createPhysicalComponent(Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         return createPhysicalComponent(rootFrame.getID(), geometry, mass, centerOfMass, momentOfInertia);
     }
 
     /** Creates a physical-capable component in the supplied frame; call {@link #registerForPhysics(Component)} to integrate it. */
-    public PhysicalComponent createPhysicalComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    public PhysicalComponent createPhysicalComponent(ID parentID, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
         PhysicalComponent component = new PhysicalComponent(identification, geometry, mass, centerOfMass, momentOfInertia);
         return registerComponent(component, parentID);
     }
 
     /** Creates a force-producing component in the supplied frame. Physics and collision enrollment remain explicit. */
-    public ForceComponent createForceComponent(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia, Vec2 applicationPoint, Vec2 direction, double maximumForce) {
+    public ForceComponent createForceComponent(ID parentID, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia, Vec3 applicationPoint, Vec3 direction, double maximumForce) {
         validateComponentDefinition(parentID, geometry, mass, centerOfMass, momentOfInertia);
         ForceComponent component = new ForceComponent(identification, geometry, mass, centerOfMass, momentOfInertia, applicationPoint, direction, maximumForce);
         return registerComponent(component, parentID);
@@ -124,7 +125,7 @@ public final class ConstructionRegistry {
     }
 
     /** Creates one independently identified point attachment between two registered components. */
-    public PointConnection createConnection(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
+    public PointConnection createConnection(ID firstComponentID, ID secondComponentID, Vec3 firstAttachmentPoint, Vec3 secondAttachmentPoint, double maximumForce) {
         validateConnectionDefinition(firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce);
         PointConnection connection = new PointConnection(identification, firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce);
         connection.spawn(connections);
@@ -226,11 +227,11 @@ public final class ConstructionRegistry {
         return component;
     }
 
-    private void validateComponentDefinition(ID parentID, Geometry geometry, double mass, Vec2 centerOfMass, double momentOfInertia) {
+    private void validateComponentDefinition(ID parentID, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
         Objects.requireNonNull(geometry, "geometry");
         requirePositiveFinite(mass, "mass");
         PointConnection.copyFinite(centerOfMass, "centerOfMass");
-        requirePositiveFinite(momentOfInertia, "momentOfInertia");
+        Objects.requireNonNull(momentOfInertia, "inertia");
         if (parentID == null) {
             throw new IllegalArgumentException("Construction components must have a registered reference-frame parent");
         }
@@ -240,15 +241,15 @@ public final class ConstructionRegistry {
         }
     }
 
-    private void validateConnectionDefinition(ID firstComponentID, ID secondComponentID, Vec2 firstAttachmentPoint, Vec2 secondAttachmentPoint, double maximumForce) {
+    private void validateConnectionDefinition(ID firstComponentID, ID secondComponentID, Vec3 firstAttachmentPoint, Vec3 secondAttachmentPoint, double maximumForce) {
         PointConnection.requireEndpoints(firstComponentID, secondComponentID);
         Component firstComponent = getComponent(firstComponentID);
         Component secondComponent = getComponent(secondComponentID);
         if (firstComponent == null || secondComponent == null) {
             throw new IllegalArgumentException("Both connection endpoints must be registered components");
         }
-        Vec2 firstPoint = PointConnection.copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
-        Vec2 secondPoint = PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
+        Vec3 firstPoint = PointConnection.copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
+        Vec3 secondPoint = PointConnection.copyFinite(secondAttachmentPoint, "secondAttachmentPoint");
         requirePositiveFinite(maximumForce, "maximumForce");
         if (firstComponent instanceof PhysicalBody firstBody && secondComponent instanceof PhysicalBody secondBody
                 && physicalBodies.contains(firstBody) && physicalBodies.contains(secondBody)) {
@@ -268,15 +269,15 @@ public final class ConstructionRegistry {
             if (!(otherComponent instanceof PhysicalBody otherBody) || !physicalBodies.contains(otherBody)) {
                 continue;
             }
-            Vec2 componentPoint = isFirst ? connection.getFirstAttachmentPoint() : connection.getSecondAttachmentPoint();
-            Vec2 otherPoint = isFirst ? connection.getSecondAttachmentPoint() : connection.getFirstAttachmentPoint();
+            Vec3 componentPoint = isFirst ? connection.getFirstAttachmentPoint() : connection.getSecondAttachmentPoint();
+            Vec3 otherPoint = isFirst ? connection.getSecondAttachmentPoint() : connection.getFirstAttachmentPoint();
             requireCoincidentAttachmentPoints(component, componentPoint, otherBody, otherPoint);
         }
     }
 
-    private void requireCoincidentAttachmentPoints(PhysicalBody firstBody, Vec2 firstPoint, PhysicalBody secondBody, Vec2 secondPoint) {
-        Vec2 secondInFirst = ReferenceFrameTransform.transformPosition(secondBody, firstBody, secondPoint, identities);
-        double separation = Math.hypot(firstPoint.x - secondInFirst.x, firstPoint.y - secondInFirst.y);
+    private void requireCoincidentAttachmentPoints(PhysicalBody firstBody, Vec3 firstPoint, PhysicalBody secondBody, Vec3 secondPoint) {
+        Vec3 secondInFirst = ReferenceFrameTransform.transformPosition(secondBody, firstBody, secondPoint, identities);
+        double separation = com.angellight.spacegame.math.VectorMath.distance(firstPoint, secondInFirst);
         if (!Double.isFinite(separation) || separation > Connection.ACTIVATION_TOLERANCE_METERS) {
             throw new IllegalArgumentException("Physically active connection endpoints must coincide within " + Connection.ACTIVATION_TOLERANCE_METERS
                     + " meters; separation is " + separation + " meters");

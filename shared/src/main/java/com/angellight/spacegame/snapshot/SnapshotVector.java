@@ -1,37 +1,17 @@
 package com.angellight.spacegame.snapshot;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 
-/**
- * Immutable double-precision vector value; never retains a live simulation vector.
- *
- * @param x x component in the coordinate system and units chosen by the caller
- * @param y y component in the same coordinate system and units as x
- */
-public record SnapshotVector(double x, double y) {
-    public static final SnapshotVector ZERO = new SnapshotVector(0, 0);
+/** Immutable vector in the units and frame selected by the publisher. */
+public record SnapshotVector(double x, double y, double z) {
+    public static final SnapshotVector ZERO = new SnapshotVector(0, 0, 0);
 
-    /**
-     * Copies a mutable vector's current components into an independent immutable value.
-     *
-     * @param vector mutable source vector whose current components are copied
-     * @return immutable copy of the source vector
-     */
-    public static SnapshotVector copyOf(Vec2 vector) {
-        return new SnapshotVector(vector.x, vector.y);
-    }
-
-    /** {@return the Euclidean magnitude of the vector} */
-    public double length() {
-        return Math.hypot(x, y);
-    }
-
-    /**
-     * Returns whether both components are finite.
-     *
-     * @return {@code true} if both components are finite doubles
-     */
-    public boolean isFinite() {
-        return Double.isFinite(x) && Double.isFinite(y);
-    }
+    public static SnapshotVector copyOf(Vec3 vector) { return new SnapshotVector(vector.x, vector.y, vector.z); }
+    public Vec3 vector() { return new Vec3(x, y, z); }
+    public double length() { return Math.hypot(Math.hypot(x, y), z); }
+    public boolean isFinite() { return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z); }
+    public SnapshotVector subtract(SnapshotVector other) { return new SnapshotVector(x - other.x, y - other.y, z - other.z); }
+    public SnapshotVector cross(SnapshotVector other) { return new SnapshotVector(y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x); }
+    public SnapshotVector scale(double factor) { return new SnapshotVector(x * factor, y * factor, z * factor); }
+    public double dot(SnapshotVector other) { return x * other.x + y * other.y + z * other.z; }
 }

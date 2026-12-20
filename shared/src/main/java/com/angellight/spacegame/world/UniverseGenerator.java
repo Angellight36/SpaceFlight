@@ -1,6 +1,6 @@
 package com.angellight.spacegame.world;
 
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.IDGenerator;
 import com.angellight.spacegame.math.VectorMath;
 import com.angellight.spacegame.physics.Constants;
@@ -47,7 +47,7 @@ public class UniverseGenerator {
                 OrbitalSystem planetMoonSystem = new OrbitalSystem(planet, moon);
                 initOrbit(star, planetMoonSystem);
                 OrbitalSystem wholeOrbit = new OrbitalSystem(star, planetMoonSystem);
-                wholeOrbit.setOrbitalVelocity(new Vec2(0, 0));
+                wholeOrbit.setOrbitalVelocity(new Vec3(0, 0, 0));
                 planet.changeParentID(star.getID(), universe.getIdentityRegistry());
                 moon.changeParentID(planet.getID(), universe.getIdentityRegistry());
         }
@@ -58,12 +58,10 @@ public class UniverseGenerator {
                 return planet;
         }
 
-        /** Preserves the starter body's disk inertia and one-day rotation period. */
+        /** Assigns the starter planets a one-day rotation about the local Z axis. */
         private static void configureRotation(CelestialBody body) {
-                double radius = body.getRadius();
-                body.setMomentOfInertia(0.5 * body.getMass() * radius * radius);
                 if (body.getKind() == CelestialBody.Kind.PLANET || body.getKind() == CelestialBody.Kind.MOON) {
-                        body.setAngularVelocity(2 * Math.PI / 86_400);
+                        body.setAngularVelocity(new Vec3(0, 0, 2 * Math.PI / 86_400));
                 }
         }
 
@@ -85,19 +83,21 @@ public class UniverseGenerator {
         public static void initOrbit(OrbitalBody parent, OrbitalBody child) {
                 double parentGravitationalMass = requireOrdinaryMass(parent);
                 double childGravitationalMass = requireOrdinaryMass(child);
-                Vec2 displacement = VectorMath.subtract(child.getOrbitalPosition(), parent.getOrbitalPosition());
+                Vec3 displacement = VectorMath.subtract(child.getOrbitalPosition(), parent.getOrbitalPosition());
                 double distance = VectorMath.length(displacement);
                 if (!Double.isFinite(distance) || distance <= 0) {
                         throw new IllegalArgumentException("Orbital centers must have a positive finite separation");
                 }
-                Vec2 direction = VectorMath.normalize(displacement);
+                Vec3 direction = VectorMath.normalize(displacement);
 
                 double orbitalSpeed = Math.sqrt(Constants.GravitationalConstant
                                 * (parentGravitationalMass + childGravitationalMass) / distance);
 
-                Vec2 orbitalVelocity = new Vec2(-direction.y * orbitalSpeed, direction.x * orbitalSpeed);
+                // Choose a stable orbital plane for the initial circular orbit.
+                Vec3 normal = Math.abs(direction.z) < 0.9 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
+                Vec3 orbitalVelocity = VectorMath.scale(VectorMath.normalize(VectorMath.cross(normal, direction)), orbitalSpeed);
 
-                Vec2 velocity = VectorMath.add(parent.getOrbitalVelocity(), orbitalVelocity);
+                Vec3 velocity = VectorMath.add(parent.getOrbitalVelocity(), orbitalVelocity);
                 child.setOrbitalVelocity(velocity);
         }
 

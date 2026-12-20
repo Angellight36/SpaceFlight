@@ -14,8 +14,10 @@ import com.angellight.spacegame.construction.Component;
 import com.angellight.spacegame.construction.Connection;
 import com.angellight.spacegame.construction.PointConnection;
 import com.angellight.spacegame.geometry.Geometry;
-import com.angellight.spacegame.math.Angle2D;
-import com.angellight.spacegame.math.Vec2;
+import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.math.InertiaTensor;
+import com.angellight.spacegame.math.VectorMath;
+import com.angellight.spacegame.math.Vec3;
 import com.angellight.spacegame.world.CelestialBody;
 import com.github.stephengold.joltjni.BodyCreationSettings;
 import com.github.stephengold.joltjni.BodyInterface;
@@ -23,6 +25,7 @@ import com.github.stephengold.joltjni.BroadPhaseLayerInterfaceTable;
 import com.github.stephengold.joltjni.ContactManifold;
 import com.github.stephengold.joltjni.CustomContactListener;
 import com.github.stephengold.joltjni.FixedConstraintSettings;
+import com.github.stephengold.joltjni.HingeConstraintSettings;
 import com.github.stephengold.joltjni.JobSystemThreadPool;
 import com.github.stephengold.joltjni.Jolt;
 import com.github.stephengold.joltjni.MassProperties;
@@ -36,7 +39,6 @@ import com.github.stephengold.joltjni.RVec3;
 import com.github.stephengold.joltjni.ShapeRefC;
 import com.github.stephengold.joltjni.TempAllocatorMalloc;
 import com.github.stephengold.joltjni.TwoBodyConstraint;
-import com.github.stephengold.joltjni.Vec3;
 import com.github.stephengold.joltjni.enumerate.EActivation;
 import com.github.stephengold.joltjni.enumerate.EAllowedDofs;
 import com.github.stephengold.joltjni.enumerate.EConstraintSpace;
@@ -59,9 +61,9 @@ final class JoltLocalSpace implements AutoCloseable {
 
     private final GameState state;
     private final ImmutableReferenceFrame anchor;
-    private final Vec2 origin;
-    private final Vec2 originOffset = new Vec2(0, 0);
-    private final Vec2 drift = new Vec2(0, 0);
+    private final Vec3 origin;
+    private final Vec3 originOffset = new Vec3(0, 0);
+    private final Vec3 drift = new Vec3(0, 0);
     private final int capacity;
     private final PhysicsSystem world;
     private final BodyInterface bodies;
@@ -80,48 +82,46 @@ final class JoltLocalSpace implements AutoCloseable {
     private final KinematicTransform transform = new KinematicTransform();
     private final KinematicTransform anchorMotion = new KinematicTransform();
     private final SpatialTransform spatial = new SpatialTransform();
-    private final Vec2 point = new Vec2(0, 0);
-    private final Vec2 velocity = new Vec2(0, 0);
-    private final Vec2 acceleration = new Vec2(0, 0);
-    private final Vec2 load = new Vec2(0, 0);
-    private final Vec2 impulse = new Vec2(0, 0);
-    private final Vec2 scratch = new Vec2(0, 0);
-    private final Vec2 anchorAcceleration = new Vec2(0, 0);
-    private final Vec2 originAcceleration = new Vec2(0, 0);
-    private final Angle2D angle = new Angle2D();
-    private final Angle2D rotation = new Angle2D();
+    private final Vec3 point = new Vec3(0, 0);
+    private final Vec3 velocity = new Vec3(0, 0);
+    private final Vec3 acceleration = new Vec3(0, 0);
+    private final Vec3 load = new Vec3(0, 0);
+    private final Vec3 impulse = new Vec3(0, 0);
+    private final Vec3 scratch = new Vec3(0, 0);
+    private final Vec3 anchorAcceleration = new Vec3(0, 0);
+    private final Vec3 originAcceleration = new Vec3(0, 0);
+    private final Quaternion rotation = new Quaternion();
+    private final Quaternion anchorRotation = new Quaternion();
     private final RVec3 nativePosition = new RVec3();
     private final Quat nativeRotation = new Quat();
-    private final Vec3 nativeVelocity = new Vec3();
-    private final Vec3 nativeAngular = new Vec3();
+    private final com.github.stephengold.joltjni.Vec3 nativeVelocity = new com.github.stephengold.joltjni.Vec3();
+    private final com.github.stephengold.joltjni.Vec3 nativeAngular = new com.github.stephengold.joltjni.Vec3();
     private boolean jointsDirty = true;
     private boolean closed;
     private boolean failed;
-    private double omega;
-    private double alpha;
+    private final Vec3 omega = new Vec3(0, 0, 0);
+    private final Vec3 alpha = new Vec3(0, 0, 0);
     private long frameNanos;
     private long exportNanos;
     private long nativeNanos;
 
-    JoltLocalSpace(GameState state, ImmutableReferenceFrame anchor, Vec2 origin, PhysicalBody reference, double seconds, int capacity, int maxPairs, int maxContacts, JobSystemThreadPool jobs, TempAllocatorMalloc temporary) {
+    JoltLocalSpace(GameState state, ImmutableReferenceFrame anchor, Vec3 origin, PhysicalBody reference, double seconds, int capacity, int maxPairs, int maxContacts, JobSystemThreadPool jobs, TempAllocatorMalloc temporary) {
         this.state = state;
         this.anchor = anchor;
-        this.origin = new Vec2(origin);
+        this.origin = new Vec3(origin);
         this.capacity = capacity;
         this.jobs = jobs;
         this.temporary = temporary;
         ReferenceFrameTransform.resolveKinematicToRoot(anchor, state.identities, anchorMotion);
-        anchorMotion.getRotation(rotation);
-        originOffset.x = rotation.rotateX(origin.x, origin.y);
-        originOffset.y = rotation.rotateY(origin.x, origin.y);
+        anchorMotion.getRotation(anchorRotation);
+        anchorRotation.rotate(origin, originOffset);
         ReferenceFrameTransform.resolveKinematic(reference, anchor, state.identities, transform);
         transform.getTranslation(point);
         transform.getVelocity(velocity);
-        double startOmega = anchorMotion.getAngularVelocity() - anchorMotion.getAngularAcceleration() * seconds;
-        double vx = velocity.x - startOmega * point.y;
-        double vy = velocity.y + startOmega * point.x;
-        drift.x = rotation.rotateX(vx, vy);
-        drift.y = rotation.rotateY(vx, vy);
+        Vec3 startOmega = VectorMath.subtract(anchorMotion.getAngularVelocity(), VectorMath.scale(anchorMotion.getAngularAcceleration(), seconds));
+        anchorRotation.rotate(point, point);
+        anchorRotation.rotate(velocity, velocity);
+        drift.set(VectorMath.add(velocity, VectorMath.cross(startOmega, point)));
         ObjectLayerPairFilterTable newFilter = null;
         BroadPhaseLayerInterfaceTable newLayers = null;
         ObjectVsBroadPhaseLayerFilterTable newBroadFilter = null;
@@ -161,9 +161,8 @@ final class JoltLocalSpace implements AutoCloseable {
         return anchor;
     }
 
-    void origin(Vec2 output) {
-        output.x = origin.x;
-        output.y = origin.y;
+    void origin(Vec3 output) {
+        output.set(origin);
     }
 
     boolean canHold(int count) {
@@ -229,9 +228,8 @@ final class JoltLocalSpace implements AutoCloseable {
                 resetBody(binding);
                 binding.revision = revision;
             }
-            binding.previousVx = binding.vx;
-            binding.previousVy = binding.vy;
-            binding.previousOmega = binding.omega;
+            binding.previousVelocity.set(binding.velocity);
+            binding.previousOmega.set(binding.omega);
             submitLoads(binding);
         }
         if (jointsDirty) syncJoints();
@@ -240,17 +238,12 @@ final class JoltLocalSpace implements AutoCloseable {
     private void updateAnchor(double velocityAdvance) {
         long start = JoltPhysicsSpace.PROFILE ? System.nanoTime() : 0;
         ReferenceFrameTransform.resolveKinematicToRoot(anchor, state.identities, anchorMotion);
-        anchorMotion.getRotation(rotation);
-        anchorMotion.getAcceleration(scratch);
-        anchorAcceleration.x = scratch.x;
-        anchorAcceleration.y = scratch.y;
-        alpha = anchorMotion.getAngularAcceleration();
-        // Celestial forces have already advanced velocities, while poses still describe the start of the step.
-        omega = anchorMotion.getAngularVelocity() - alpha * velocityAdvance;
-        origin.x = rotation.inverseRotateX(originOffset.x, originOffset.y);
-        origin.y = rotation.inverseRotateY(originOffset.x, originOffset.y);
-        originAcceleration.x = anchorAcceleration.x;
-        originAcceleration.y = anchorAcceleration.y;
+        anchorMotion.getRotation(anchorRotation);
+        anchorMotion.getAcceleration(anchorAcceleration);
+        anchorMotion.getAngularAcceleration(alpha);
+        omega.set(VectorMath.subtract(anchorMotion.getAngularVelocity(), VectorMath.scale(alpha, velocityAdvance)));
+        anchorRotation.inverseRotate(originOffset, origin);
+        originAcceleration.set(anchorAcceleration);
         if (JoltPhysicsSpace.PROFILE) frameNanos += System.nanoTime() - start;
     }
 
@@ -259,6 +252,7 @@ final class JoltLocalSpace implements AutoCloseable {
         requireOpen();
         originOffset.x += drift.x * seconds;
         originOffset.y += drift.y * seconds;
+        originOffset.z += drift.z * seconds;
         updateAnchor(0);
         for (Binding binding : ordered) {
             if (!binding.dynamic) moveKinematic(binding, (float) seconds);
@@ -276,8 +270,8 @@ final class JoltLocalSpace implements AutoCloseable {
         for (Binding binding : ordered) {
             if (binding.dynamic) {
                 // Split the translating-frame acceleration around Jolt's position integration.
-                if (originAcceleration.x != 0 || originAcceleration.y != 0) {
-                    bodies.addImpulse(binding.id, checked(-0.5 * binding.mass * originAcceleration.x * seconds), checked(-0.5 * binding.mass * originAcceleration.y * seconds), 0);
+                if (originAcceleration.length() != 0) {
+                    bodies.addImpulse(binding.id, checked(-0.5 * binding.mass * originAcceleration.x * seconds), checked(-0.5 * binding.mass * originAcceleration.y * seconds), checked(-0.5 * binding.mass * originAcceleration.z * seconds));
                 }
                 export(binding, seconds);
             }
@@ -308,16 +302,16 @@ final class JoltLocalSpace implements AutoCloseable {
     private void updateDefinition(Binding binding) {
         long revision = revisionOfDefinition(binding.body);
         boolean dynamic = binding.body instanceof Component && state.physics.contains(binding.body);
-        boolean collidable = binding.body instanceof com.angellight.spacegame.collision.Collidable participantBody && state.collidables.contains(participantBody);
+        boolean collidable = binding.body instanceof com.angellight.spacegame.collision.Collidable participant && state.collidables.contains(participant);
         if (binding.definitionRevision == revision && binding.dynamic == dynamic && binding.collidable == collidable) return;
         binding.body.getCenterOfMass(scratch);
         Geometry geometry = binding.body instanceof com.angellight.spacegame.collision.Collidable participant && collidable
                 ? participant.getCollider().getGeometry() : ((Component) binding.body).getGeometry();
         double mass = binding.body.getMass();
-        double moment = binding.body.getMomentOfInertia();
+        InertiaTensor inertia = binding.body.getInertiaTensor();
         boolean recreate = binding.id != Jolt.cInvalidBodyId && (binding.dynamic != dynamic || binding.collidable != collidable
-                || binding.geometry != geometry || binding.mass != mass || binding.moment != moment
-                || binding.comX != scratch.x || binding.comY != scratch.y);
+                || binding.geometry != geometry || binding.mass != mass || !inertia.equals(binding.inertia)
+                || VectorMath.distance(binding.center, scratch) != 0);
         if (recreate) {
             removeJointsFor(binding.body.getID().getValue());
             destroyBody(binding);
@@ -327,9 +321,8 @@ final class JoltLocalSpace implements AutoCloseable {
         binding.collidable = collidable;
         binding.geometry = geometry;
         binding.mass = mass;
-        binding.moment = moment;
-        binding.comX = scratch.x;
-        binding.comY = scratch.y;
+        binding.inertia = inertia;
+        binding.center.set(scratch);
         double friction = binding.body.getFrictionCoefficient();
         double restitution = binding.body.getRestitutionCoefficient();
         if (binding.id != Jolt.cInvalidBodyId) {
@@ -342,36 +335,39 @@ final class JoltLocalSpace implements AutoCloseable {
     }
 
     private void createBody(Binding binding) {
-        ShapeRefC shape = JoltShapeFactory.create(binding.geometry, new Vec2(binding.comX, binding.comY));
+        ShapeRefC shape = JoltShapeFactory.create(binding.geometry, binding.center);
         int id = Jolt.cInvalidBodyId;
         try {
             readFrame(binding);
             int layer = binding.dynamic ? binding.collidable ? DYNAMIC : NO_COLLISION : COLLIDABLE;
             EMotionType motion = binding.dynamic ? EMotionType.Dynamic : EMotionType.Kinematic;
             try (BodyCreationSettings settings = new BodyCreationSettings(shape, nativePosition, nativeRotation, motion, layer)) {
-                settings.setAllowedDofs(EAllowedDofs.Plane2D);
+                settings.setAllowedDofs(EAllowedDofs.All);
                 settings.setFriction(checked(binding.friction));
                 settings.setRestitution(checked(binding.restitution));
                 if (binding.dynamic) {
                     settings.setAllowSleeping(false);
                     settings.setLinearDamping(0);
                     settings.setAngularDamping(0);
+                    settings.setApplyGyroscopicForce(true);
                     settings.setMaxLinearVelocity(1e8f);
                     settings.setMaxAngularVelocity(1e6f);
                     settings.setLinearVelocity(nativeVelocity);
-                    settings.setAngularVelocity(0, 0, checked(binding.omega));
+                    settings.setAngularVelocity(nativeAngular);
                     try (MassProperties properties = new MassProperties(); Mat44 inertia = new Mat44()) {
                         properties.setMass(checked(binding.mass));
-                        float moment = checked(binding.moment);
-                        inertia.setDiagonal3(new Vec3(moment, moment, moment));
+                        InertiaTensor t = binding.inertia;
+                        inertia.setElement(0, 0, checked(t.xx())); inertia.setElement(1, 1, checked(t.yy())); inertia.setElement(2, 2, checked(t.zz()));
+                        inertia.setElement(0, 1, checked(t.xy())); inertia.setElement(1, 0, checked(t.xy()));
+                        inertia.setElement(0, 2, checked(t.xz())); inertia.setElement(2, 0, checked(t.xz()));
+                        inertia.setElement(1, 2, checked(t.yz())); inertia.setElement(2, 1, checked(t.yz()));
+                        inertia.setElement(3, 3, 1);
                         properties.setInertia(inertia);
                         settings.setMassPropertiesOverride(properties);
                         settings.setOverrideMassProperties(EOverrideMassProperties.MassAndInertiaProvided);
                         id = bodies.createAndAddBody(settings, EActivation.Activate);
                     }
-                } else {
-                    id = bodies.createAndAddBody(settings, EActivation.Activate);
-                }
+                } else id = bodies.createAndAddBody(settings, EActivation.Activate);
             }
             if (id == Jolt.cInvalidBodyId) throw new IllegalStateException("Jolt body capacity exhausted for " + binding.body.getID());
             binding.id = id;
@@ -379,10 +375,7 @@ final class JoltLocalSpace implements AutoCloseable {
             binding.revision = revision(binding.body);
             jointsDirty = true;
         } catch (RuntimeException | Error exception) {
-            if (id != Jolt.cInvalidBodyId) {
-                bodies.removeBody(id);
-                bodies.destroyBody(id);
-            }
+            if (id != Jolt.cInvalidBodyId) { bodies.removeBody(id); bodies.destroyBody(id); }
             shape.close();
             throw exception;
         }
@@ -393,30 +386,26 @@ final class JoltLocalSpace implements AutoCloseable {
         ReferenceFrameTransform.resolveKinematic(binding.body, anchor, state.identities, transform);
         if (JoltPhysicsSpace.PROFILE) frameNanos += System.nanoTime() - start;
         transform.getTranslation(point);
-        transform.getRotation(angle);
-        double x = rotation.rotateX(point.x, point.y);
-        double y = rotation.rotateY(point.x, point.y);
-        nativePosition.set(x - originOffset.x, y - originOffset.y, 0);
-        angle.addHeading(rotation);
-        setRotation(nativeRotation, angle);
-        x += angle.rotateX(binding.comX, binding.comY);
-        y += angle.rotateY(binding.comX, binding.comY);
-        scratch.x = binding.comX;
-        scratch.y = binding.comY;
-        velocity.x = 0;
-        velocity.y = 0;
-        transform.transformVelocity(scratch, velocity, velocity);
-        double vx = rotation.rotateX(velocity.x, velocity.y) - omega * y - drift.x;
-        double vy = rotation.rotateY(velocity.x, velocity.y) + omega * x - drift.y;
-        nativeVelocity.set(checked(vx), checked(vy), 0);
-        binding.vx = vx;
-        binding.vy = vy;
-        binding.omega = transform.getAngularVelocity() + omega;
+        anchorRotation.rotate(point, scratch);
+        nativePosition.set(scratch.x - originOffset.x, scratch.y - originOffset.y, scratch.z - originOffset.z);
+        transform.getRotation(rotation);
+        Quaternion.multiply(anchorRotation, rotation, rotation);
+        nativeRotation.set(checked(rotation.x()), checked(rotation.y()), checked(rotation.z()), checked(rotation.w()));
+        scratch.set(0, 0, 0);
+        transform.transformVelocity(binding.center, scratch, velocity);
+        anchorRotation.rotate(velocity, velocity);
+        anchorRotation.rotate(point, point);
+        velocity.set(VectorMath.subtract(VectorMath.add(velocity, VectorMath.cross(omega, point)), drift));
+        nativeVelocity.set(checked(velocity.x), checked(velocity.y), checked(velocity.z));
+        binding.velocity.set(velocity);
+        Vec3 relativeOmega = transform.getAngularVelocity();
+        anchorRotation.rotate(relativeOmega, relativeOmega);
+        binding.omega.set(VectorMath.add(omega, relativeOmega));
+        nativeAngular.set(checked(binding.omega.x), checked(binding.omega.y), checked(binding.omega.z));
     }
 
     private void resetBody(Binding binding) {
         readFrame(binding);
-        nativeAngular.set(0, 0, checked(binding.omega));
         bodies.setPositionRotationAndVelocity(binding.id, nativePosition, nativeRotation, nativeVelocity, nativeAngular);
         bodies.activateBody(binding.id);
     }
@@ -430,77 +419,78 @@ final class JoltLocalSpace implements AutoCloseable {
         PhysicalBody body = binding.body;
         body.getAccumulatedForce(load);
         body.getAccumulatedImpulse(impulse);
+        Vec3 torque = body.getAccumulatedTorque();
+        Vec3 angularImpulse = body.getAccumulatedAngularImpulse();
         ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(body, state.identities);
-        if (parent != anchor && (load.x != 0 || load.y != 0 || impulse.x != 0 || impulse.y != 0)) {
-            long start = JoltPhysicsSpace.PROFILE ? System.nanoTime() : 0;
+        if (parent != anchor) {
             ReferenceFrameTransform.resolveSpatial(parent, anchor, state.identities, spatial);
-            if (JoltPhysicsSpace.PROFILE) frameNanos += System.nanoTime() - start;
             spatial.transformDirection(load, load);
             spatial.transformDirection(impulse, impulse);
+            spatial.transformDirection(torque, torque);
+            spatial.transformDirection(angularImpulse, angularImpulse);
         }
-        double fx = rotation.rotateX(load.x, load.y) - 0.5 * binding.mass * originAcceleration.x;
-        double fy = rotation.rotateY(load.x, load.y) - 0.5 * binding.mass * originAcceleration.y;
-        if (fx != 0 || fy != 0) bodies.addForce(binding.id, checked(fx), checked(fy), 0);
-        double torque = body.getAccumulatedTorque();
-        if (torque != 0) bodies.addTorque(binding.id, 0, 0, checked(torque));
-        double ix = rotation.rotateX(impulse.x, impulse.y);
-        double iy = rotation.rotateY(impulse.x, impulse.y);
-        if (ix != 0 || iy != 0) bodies.addImpulse(binding.id, checked(ix), checked(iy), 0);
-        double angularImpulse = body.getAccumulatedAngularImpulse();
-        if (angularImpulse != 0) bodies.addAngularImpulse(binding.id, 0, 0, checked(angularImpulse));
+        anchorRotation.rotate(load, load);
+        anchorRotation.rotate(impulse, impulse);
+        anchorRotation.rotate(torque, torque);
+        anchorRotation.rotate(angularImpulse, angularImpulse);
+        load.set(load.x - 0.5 * binding.mass * originAcceleration.x, load.y - 0.5 * binding.mass * originAcceleration.y, load.z - 0.5 * binding.mass * originAcceleration.z);
+        if (load.length() != 0) bodies.addForce(binding.id, checked(load.x), checked(load.y), checked(load.z));
+        if (torque.length() != 0) bodies.addTorque(binding.id, checked(torque.x), checked(torque.y), checked(torque.z));
+        if (impulse.length() != 0) bodies.addImpulse(binding.id, checked(impulse.x), checked(impulse.y), checked(impulse.z));
+        if (angularImpulse.length() != 0) bodies.addAngularImpulse(binding.id, checked(angularImpulse.x), checked(angularImpulse.y), checked(angularImpulse.z));
     }
 
     private void export(Binding binding, double seconds) {
         bodies.getPositionAndRotation(binding.id, nativePosition, nativeRotation);
         bodies.getLinearAndAngularVelocity(binding.id, nativeVelocity, nativeAngular);
-        double heading = Math.atan2(2 * (nativeRotation.getW() * nativeRotation.getZ() + nativeRotation.getX() * nativeRotation.getY()), 1 - 2 * (nativeRotation.getY() * nativeRotation.getY() + nativeRotation.getZ() * nativeRotation.getZ()));
-        angle.setHeading(Math.cos(heading), Math.sin(heading));
-        binding.vx = nativeVelocity.getX();
-        binding.vy = nativeVelocity.getY();
-        binding.omega = nativeAngular.getZ();
-        double centerX = nativePosition.xx() + angle.rotateX(binding.comX, binding.comY);
-        double centerY = nativePosition.yy() + angle.rotateY(binding.comX, binding.comY);
-        double x = centerX + originOffset.x;
-        double y = centerY + originOffset.y;
-        point.x = rotation.inverseRotateX(x, y);
-        point.y = rotation.inverseRotateY(x, y);
-        velocity.x = rotation.inverseRotateX(binding.vx + drift.x, binding.vy + drift.y) + omega * point.y;
-        velocity.y = rotation.inverseRotateY(binding.vx + drift.x, binding.vy + drift.y) - omega * point.x;
-        double ax = (binding.vx - binding.previousVx) / seconds;
-        double ay = (binding.vy - binding.previousVy) / seconds;
-        acceleration.x = rotation.inverseRotateX(ax, ay) + 2 * omega * velocity.y + alpha * point.y + omega * omega * point.x;
-        acceleration.y = rotation.inverseRotateY(ax, ay) - 2 * omega * velocity.x - alpha * point.x + omega * omega * point.y;
-        double angularAcceleration = (binding.omega - binding.previousOmega) / seconds - alpha;
-        angle.addHeading(rotation.getCos(), -rotation.getSin());
+        rotation.set(nativeRotation.getX(), nativeRotation.getY(), nativeRotation.getZ(), nativeRotation.getW());
+        Vec3 offset = rotation.rotate(binding.center);
+        Vec3 rootCenter = new Vec3(nativePosition.xx() + originOffset.x + offset.x, nativePosition.yy() + originOffset.y + offset.y, nativePosition.zz() + originOffset.z + offset.z);
+        Vec3 centerVelocity = new Vec3(nativeVelocity.getX() + drift.x, nativeVelocity.getY() + drift.y, nativeVelocity.getZ() + drift.z);
+        Vec3 rootOmega = new Vec3(nativeAngular.getX(), nativeAngular.getY(), nativeAngular.getZ());
+        Vec3 rootAlpha = VectorMath.scale(VectorMath.subtract(rootOmega, binding.previousOmega), 1 / seconds);
+        Vec3 rootAcceleration = VectorMath.scale(VectorMath.subtract(new Vec3(nativeVelocity.getX(), nativeVelocity.getY(), nativeVelocity.getZ()), binding.previousVelocity), 1 / seconds);
+        Vec3 relativeOmega = VectorMath.subtract(rootOmega, omega);
+        Vec3 relativeAlpha = VectorMath.subtract(VectorMath.subtract(rootAlpha, alpha), VectorMath.cross(omega, relativeOmega));
+        anchorRotation.inverseRotate(relativeOmega, relativeOmega);
+        anchorRotation.inverseRotate(relativeAlpha, relativeAlpha);
+        Vec3 relativeCenter = anchorRotation.inverseRotate(rootCenter);
+        Vec3 relativeVelocity = VectorMath.subtract(centerVelocity, VectorMath.cross(omega, rootCenter));
+        anchorRotation.inverseRotate(relativeVelocity, relativeVelocity);
+        Vec3 rootRelativeVelocity = anchorRotation.rotate(relativeVelocity);
+        Vec3 relativeAcceleration = VectorMath.subtract(rootAcceleration, VectorMath.scale(VectorMath.cross(omega, rootRelativeVelocity), 2));
+        relativeAcceleration = VectorMath.subtract(relativeAcceleration, VectorMath.cross(alpha, rootCenter));
+        relativeAcceleration = VectorMath.subtract(relativeAcceleration, VectorMath.cross(omega, VectorMath.cross(omega, rootCenter)));
+        anchorRotation.inverseRotate(relativeAcceleration, relativeAcceleration);
+        Quaternion inverse = new Quaternion();
+        anchorRotation.inverse(inverse);
+        Quaternion.multiply(inverse, rotation, rotation);
         ImmutableReferenceFrame parent = ReferenceFrameTransform.parentOf(binding.body, state.identities);
-        double localOmega = binding.omega - omega;
-        double localAlpha = angularAcceleration;
         if (parent != anchor) {
             long start = JoltPhysicsSpace.PROFILE ? System.nanoTime() : 0;
             ReferenceFrameTransform.resolveKinematic(anchor, parent, state.identities, transform);
             if (JoltPhysicsSpace.PROFILE) frameNanos += System.nanoTime() - start;
-            transform.transformAcceleration(point, velocity, acceleration, acceleration);
-            transform.transformVelocity(point, velocity, velocity);
-            transform.transformPosition(point, point);
-            transform.transformOrientation(angle, angle);
-            localOmega += transform.getAngularVelocity();
-            localAlpha += transform.getAngularAcceleration();
+            Vec3 nextAlpha = transform.transformAngularAcceleration(relativeOmega, relativeAlpha);
+            Vec3 nextOmega = transform.transformAngularVelocity(relativeOmega);
+            transform.transformAcceleration(relativeCenter, relativeVelocity, relativeAcceleration, relativeAcceleration);
+            transform.transformVelocity(relativeCenter, relativeVelocity, relativeVelocity);
+            transform.transformPosition(relativeCenter, relativeCenter);
+            transform.transformOrientation(rotation, rotation);
+            relativeOmega = nextOmega;
+            relativeAlpha = nextAlpha;
         }
-        double ox = angle.rotateX(binding.comX, binding.comY);
-        double oy = angle.rotateY(binding.comX, binding.comY);
-        point.x -= ox;
-        point.y -= oy;
-        velocity.x += localOmega * oy;
-        velocity.y -= localOmega * ox;
-        double squared = localOmega * localOmega;
-        acceleration.x += localAlpha * oy + squared * ox;
-        acceleration.y += -localAlpha * ox + squared * oy;
-        binding.body.setPosition(point);
-        binding.body.setOrientation(angle);
-        binding.body.setVelocity(velocity);
-        binding.body.setAcceleration(acceleration);
-        binding.body.setAngularVelocity(localOmega);
-        binding.body.setAngularAcceleration(localAlpha);
+        offset = rotation.rotate(binding.center);
+        Vec3 origin = VectorMath.subtract(relativeCenter, offset);
+        Vec3 originVelocity = VectorMath.subtract(relativeVelocity, VectorMath.cross(relativeOmega, offset));
+        Vec3 originAcceleration = VectorMath.subtract(relativeAcceleration, VectorMath.add(VectorMath.cross(relativeAlpha, offset), VectorMath.cross(relativeOmega, VectorMath.cross(relativeOmega, offset))));
+        binding.body.setPosition(origin);
+        binding.body.setOrientation(rotation);
+        binding.body.setVelocity(originVelocity);
+        binding.body.setAcceleration(originAcceleration);
+        binding.body.setAngularVelocity(relativeOmega);
+        binding.body.setAngularAcceleration(relativeAlpha);
+        binding.velocity.set(nativeVelocity.getX(), nativeVelocity.getY(), nativeVelocity.getZ());
+        binding.omega.set(rootOmega);
         binding.revision = revision(binding.body);
     }
 
@@ -511,19 +501,11 @@ final class JoltLocalSpace implements AutoCloseable {
             long first = connection.getFirstComponentID().getValue();
             long second = connection.getSecondComponentID().getValue();
             Pair pair = Pair.of(first, second);
-            Binding a = bindingFor(first);
-            Binding b = bindingFor(second);
+            Binding a = bindingFor(first), b = bindingFor(second);
             if (a == null || b == null || a.id == Jolt.cInvalidBodyId || b.id == Jolt.cInvalidBodyId) continue;
             ArrayList<PointConnection> group = desired.get(pair);
-            if (group == null) {
-                group = new ArrayList<>();
-                desired.put(pair, group);
-            }
-            if (group.isEmpty()) {
-                group.add(pointConnection);
-            } else if (group.size() == 1 && distinctAttachments(group.get(0), pointConnection, a.body, b.body)) {
-                group.add(pointConnection);
-            }
+            if (group == null) { group = new ArrayList<>(); desired.put(pair, group); }
+            group.add(pointConnection);
         }
         removedJoints.clear();
         for (Map.Entry<Pair, Joint> entry : joints.entrySet()) {
@@ -534,29 +516,16 @@ final class JoltLocalSpace implements AutoCloseable {
         for (Map.Entry<Pair, ArrayList<PointConnection>> entry : desired.entrySet()) {
             if (joints.containsKey(entry.getKey())) continue;
             Pair pair = entry.getKey();
-            Binding first = bindingFor(pair.first);
-            Binding second = bindingFor(pair.second);
-            TwoBodyConstraint constraint = createJoint(first, second, entry.getValue());
+            TwoBodyConstraint constraint = createJoint(bindingFor(pair.first), bindingFor(pair.second), entry.getValue());
             if (constraint == null || !constraint.hasAssignedNativeObject()) throw new IllegalStateException("Jolt could not create constraint " + pair);
             try {
                 constraint.setNumPositionStepsOverride(16);
                 constraint.setNumVelocityStepsOverride(16);
                 world.addConstraint(constraint);
                 joints.put(pair, new Joint(constraint, entry.getValue()));
-            } catch (RuntimeException | Error exception) {
-                constraint.close();
-                throw exception;
-            }
+            } catch (RuntimeException | Error exception) { constraint.close(); throw exception; }
         }
         jointsDirty = false;
-    }
-
-    private static boolean distinctAttachments(PointConnection first, PointConnection second, PhysicalBody a, PhysicalBody b) {
-        Vec2 a1 = attachment(first, a);
-        Vec2 a2 = attachment(second, a);
-        Vec2 b1 = attachment(first, b);
-        Vec2 b2 = attachment(second, b);
-        return Math.hypot(a2.x - a1.x, a2.y - a1.y) > AXIS_EPSILON && Math.hypot(b2.x - b1.x, b2.y - b1.y) > AXIS_EPSILON;
     }
 
     private Binding bindingFor(long id) {
@@ -565,49 +534,64 @@ final class JoltLocalSpace implements AutoCloseable {
     }
 
     private TwoBodyConstraint createJoint(Binding first, Binding second, List<PointConnection> connections) {
-        PointConnection initial = connections.get(0);
-        Vec2 a = attachment(initial, first.body);
-        Vec2 b = attachment(initial, second.body);
-        PointConnection distinct = null;
+        Vec3 a = attachment(connections.get(0), first.body);
+        Vec3 b = attachment(connections.get(0), second.body);
+        Vec3 axisA = null, axisB = null, normalA = null, normalB = null;
         for (int index = 1; index < connections.size(); index++) {
-            PointConnection candidate = connections.get(index);
-            Vec2 ca = attachment(candidate, first.body);
-            Vec2 cb = attachment(candidate, second.body);
-            if (Math.hypot(ca.x - a.x, ca.y - a.y) > AXIS_EPSILON && Math.hypot(cb.x - b.x, cb.y - b.y) > AXIS_EPSILON) {
-                distinct = candidate;
-                break;
+            Vec3 da = VectorMath.subtract(attachment(connections.get(index), first.body), a);
+            Vec3 db = VectorMath.subtract(attachment(connections.get(index), second.body), b);
+            if (da.length() <= AXIS_EPSILON || db.length() <= AXIS_EPSILON) continue;
+            if (axisA == null) {
+                axisA = VectorMath.normalize(da);
+                axisB = VectorMath.normalize(db);
+            } else {
+                Vec3 na = VectorMath.subtract(da, VectorMath.scale(axisA, da.dot(axisA)));
+                Vec3 nb = VectorMath.subtract(db, VectorMath.scale(axisB, db.dot(axisB)));
+                if (na.length() > AXIS_EPSILON && nb.length() > AXIS_EPSILON) {
+                    normalA = VectorMath.normalize(na);
+                    normalB = VectorMath.normalize(nb);
+                    break;
+                }
             }
         }
-        if (distinct != null) {
-            Vec2 ca = attachment(distinct, first.body);
-            Vec2 cb = attachment(distinct, second.body);
-            double al = Math.hypot(ca.x - a.x, ca.y - a.y);
-            double bl = Math.hypot(cb.x - b.x, cb.y - b.y);
-            double ax = (ca.x - a.x) / al;
-            double ay = (ca.y - a.y) / al;
-            double bx = (cb.x - b.x) / bl;
-            double by = (cb.y - b.y) / bl;
+        Vec3 pa = VectorMath.subtract(a, first.center), pb = VectorMath.subtract(b, second.center);
+        if (normalA != null) {
             try (FixedConstraintSettings settings = new FixedConstraintSettings()) {
                 settings.setSpace(EConstraintSpace.LocalToBodyCom);
                 settings.setAutoDetectPoint(false);
-                settings.setPoint1(a.x - first.comX, a.y - first.comY, 0);
-                settings.setPoint2(b.x - second.comX, b.y - second.comY, 0);
-                settings.setAxisX1(checked(ax), checked(ay), 0);
-                settings.setAxisY1(checked(-ay), checked(ax), 0);
-                settings.setAxisX2(checked(bx), checked(by), 0);
-                settings.setAxisY2(checked(-by), checked(bx), 0);
+                settings.setPoint1(pa.x, pa.y, pa.z); settings.setPoint2(pb.x, pb.y, pb.z);
+                settings.setAxisX1(checked(axisA.x), checked(axisA.y), checked(axisA.z));
+                settings.setAxisY1(checked(normalA.x), checked(normalA.y), checked(normalA.z));
+                settings.setAxisX2(checked(axisB.x), checked(axisB.y), checked(axisB.z));
+                settings.setAxisY2(checked(normalB.x), checked(normalB.y), checked(normalB.z));
+                return bodies.createConstraint(settings, first.id, second.id);
+            }
+        }
+        if (axisA != null) {
+            Vec3 na = perpendicular(axisA), nb = perpendicular(axisB);
+            try (HingeConstraintSettings settings = new HingeConstraintSettings()) {
+                settings.setSpace(EConstraintSpace.LocalToBodyCom);
+                settings.setPoint1(pa.x, pa.y, pa.z); settings.setPoint2(pb.x, pb.y, pb.z);
+                settings.setHingeAxis1(checked(axisA.x), checked(axisA.y), checked(axisA.z));
+                settings.setHingeAxis2(checked(axisB.x), checked(axisB.y), checked(axisB.z));
+                settings.setNormalAxis1(checked(na.x), checked(na.y), checked(na.z));
+                settings.setNormalAxis2(checked(nb.x), checked(nb.y), checked(nb.z));
                 return bodies.createConstraint(settings, first.id, second.id);
             }
         }
         try (PointConstraintSettings settings = new PointConstraintSettings()) {
             settings.setSpace(EConstraintSpace.LocalToBodyCom);
-            settings.setPoint1(a.x - first.comX, a.y - first.comY, 0);
-            settings.setPoint2(b.x - second.comX, b.y - second.comY, 0);
+            settings.setPoint1(pa.x, pa.y, pa.z); settings.setPoint2(pb.x, pb.y, pb.z);
             return bodies.createConstraint(settings, first.id, second.id);
         }
     }
 
-    private static Vec2 attachment(PointConnection connection, PhysicalBody body) {
+    private static Vec3 perpendicular(Vec3 axis) {
+        Vec3 basis = Math.abs(axis.x) < 0.8 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
+        return VectorMath.normalize(VectorMath.cross(axis, basis));
+    }
+
+    private static Vec3 attachment(PointConnection connection, PhysicalBody body) {
         return connection.getFirstComponentID().equals(body.getID()) ? connection.getFirstAttachmentPoint() : connection.getSecondAttachmentPoint();
     }
 
@@ -663,7 +647,7 @@ final class JoltLocalSpace implements AutoCloseable {
         for (Joint joint : joints.values()) {
             joint.constraint.getBody1PivotLocation(first);
             joint.constraint.getBody2PivotLocation(second);
-            maximum = Math.max(maximum, Math.hypot(first.xx() - second.xx(), first.yy() - second.yy()));
+            maximum = Math.max(maximum, Math.hypot(Math.hypot(first.xx() - second.xx(), first.yy() - second.yy()), first.zz() - second.zz()));
         }
         return maximum;
     }
@@ -681,11 +665,6 @@ final class JoltLocalSpace implements AutoCloseable {
     private static float checked(double value) {
         if (!Double.isFinite(value) || Math.abs(value) > Float.MAX_VALUE) throw new IllegalArgumentException("Value outside Jolt float range: " + value);
         return (float) value;
-    }
-
-    private static void setRotation(Quat output, Angle2D heading) {
-        double half = heading.getTheta() * 0.5;
-        output.set(0, 0, (float) Math.sin(half), (float) Math.cos(half));
     }
 
     private void requireOpen() {
@@ -721,17 +700,14 @@ final class JoltLocalSpace implements AutoCloseable {
         private long revision = Long.MIN_VALUE;
         private long definitionRevision = Long.MIN_VALUE;
         private double mass;
-        private double moment;
-        private double comX;
-        private double comY;
+        private InertiaTensor inertia;
+        private final Vec3 center = new Vec3(0, 0, 0);
         private double friction;
         private double restitution;
-        private double vx;
-        private double vy;
-        private double omega;
-        private double previousVx;
-        private double previousVy;
-        private double previousOmega;
+        private final Vec3 velocity = new Vec3(0, 0, 0);
+        private final Vec3 omega = new Vec3(0, 0, 0);
+        private final Vec3 previousVelocity = new Vec3(0, 0, 0);
+        private final Vec3 previousOmega = new Vec3(0, 0, 0);
 
         private Binding(PhysicalBody body) {
             this.body = body;

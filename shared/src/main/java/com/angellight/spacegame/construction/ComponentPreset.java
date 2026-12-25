@@ -32,7 +32,8 @@ public enum ComponentPreset {
     public PhysicalComponent create(ConstructionRegistry registry, ID parent) {
         var properties = geometry.massProperties(mass);
         Vec3 center = properties.centerOfMass().vector();
-        if (this == THRUSTER) return registry.createForceComponent(parent, geometry, mass, center, properties.inertia(), new Vec3(0, 0, 0), new Vec3(0, 1, 0), 1000);
+        if (this == THRUSTER)
+            return registry.createForceComponent(parent, geometry, mass, center, properties.inertia(), new Vec3(0, 0, 0), new Vec3(0, 1, 0), 1000);
         return registry.createPhysicalComponent(parent, geometry, mass, center, properties.inertia());
     }
 }

@@ -21,6 +21,8 @@ public final class Camera implements PositionView {
     private final SpatialTransform pose = new SpatialTransform();
     private final Quaternion anchorRotation = new Quaternion();
     private long anchor = SceneFrames.ROOT;
+    private long fallbackAnchor = SceneFrames.ROOT;
+    private final Vec3 fallbackFocus = new Vec3(0, 0, 0);
     private final Quaternion orientation = new Quaternion();
     private WorldScale scale;
     private SceneObject target;
@@ -58,8 +60,9 @@ public final class Camera implements PositionView {
             following = false;
             if (!renderables.frames().contains(anchor)) {
                 target = null;
-                anchor = SceneFrames.ROOT;
-                focus.set(0, 0, 0);
+                anchor = renderables.frames().contains(fallbackAnchor) ? fallbackAnchor : SceneFrames.ROOT;
+                if (anchor == fallbackAnchor) focus.set(fallbackFocus);
+                else focus.set(0, 0, 0);
             }
             output.set(focus);
         }
@@ -71,6 +74,16 @@ public final class Camera implements PositionView {
         anchor = frame;
         focus.set(point);
         following = false;
+    }
+
+    /** Retains the current focus in its parent in case the next publication removes the target. */
+    public void beforePublication() {
+        if (anchor == SceneFrames.ROOT || !renderables.frames().contains(anchor)) return;
+        long parent = renderables.frames().parent(anchor);
+        if (parent == anchor || !renderables.frames().resolve(anchor, parent, pose)) return;
+        copyLocalFocus(fallbackFocus);
+        pose.transformPosition(fallbackFocus, fallbackFocus);
+        fallbackAnchor = parent;
     }
 
     public void getOrientation(Quaternion output) { output.set(orientation); }

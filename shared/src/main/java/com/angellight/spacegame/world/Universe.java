@@ -203,6 +203,11 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", universe.id.getValue());
             data.put("CelestialBodies", universe.registeredBodies);
+            List<Long> collision = new ArrayList<>();
+            for (CelestialBody body : universe.registeredBodies) {
+                if (universe.collidables.contains(body)) collision.add(body.getID().getValue());
+            }
+            data.putIDs("CollisionBodies", collision);
             return data;
         }
 
@@ -229,6 +234,13 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
             FrameHierarchy.restoreTree(universe, restoredBodies, identities);
             for (CelestialBody body : restoredBodies) {
                 body.spawn(bodies, physics);
+            }
+            DataNode collision = data.children().get("CollisionBodies");
+            if (collision != null) {
+                for (DataNode entry : collision.entries()) {
+                    CelestialBody body = identities.require(new ID(entry.asLong()), CelestialBody.class);
+                    if (!universe.registerForCollision(body)) throw new IllegalArgumentException("Duplicate celestial collision registration");
+                }
             }
             return universe;
         }

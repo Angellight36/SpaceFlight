@@ -402,7 +402,11 @@ final class JoltLocalSpace implements AutoCloseable {
         transform.transformVelocity(binding.center, scratch, velocity);
         anchorRotation.rotate(velocity, velocity);
         anchorRotation.rotate(point, point);
-        velocity.set(VectorMath.subtract(VectorMath.add(velocity, VectorMath.cross(omega, point)), drift));
+        rotation.rotate(binding.center, scratch);
+        VectorMath.add(point, scratch, point);
+        Vec3.cross(omega, point, scratch);
+        VectorMath.add(velocity, scratch, velocity);
+        VectorMath.subtract(velocity, drift, velocity);
         nativeVelocity.set(checked(velocity.x), checked(velocity.y), checked(velocity.z));
         binding.velocity.set(velocity);
         Vec3 relativeOmega = transform.getAngularVelocity();

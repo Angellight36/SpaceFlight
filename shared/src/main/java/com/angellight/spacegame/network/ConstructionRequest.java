@@ -17,7 +17,8 @@ public record ConstructionRequest(long generation, long sequence, Edit edit) imp
     static final SerializationCodec<ConstructionRequest> CODEC = new Codec();
 
     public ConstructionRequest {
-        if (generation <= 0 || sequence <= 0) throw new IllegalArgumentException("Invalid construction request sequence");
+        if (generation <= 0 || sequence <= 0)
+            throw new IllegalArgumentException("Invalid construction request sequence");
         Objects.requireNonNull(edit, "edit");
     }
 
@@ -84,7 +85,8 @@ public record ConstructionRequest(long generation, long sequence, Edit edit) imp
             } else if (edit instanceof Throttle throttle) {
                 data.put("Type", Type.THROTTLE);
                 data.put("Component", throttle.component);
-                if (throttle.channel != null) data.put("Channel", throttle.channel);
+                if (throttle.channel != null)
+                    data.put("Channel", throttle.channel);
                 data.put("Value", throttle.value);
             }
             return data;
@@ -112,9 +114,11 @@ public record ConstructionRequest(long generation, long sequence, Edit edit) imp
 
     private static ThrottleBinding binding(DataNode data) {
         var channel = channel(data);
-        if (channel == null) return null;
+        if (channel == null)
+            return null;
         long polarity = id(data, "Polarity");
-        if (polarity != -1 && polarity != 1) throw new IllegalArgumentException("Polarity must be +1 or -1");
+        if (polarity != -1 && polarity != 1)
+            throw new IllegalArgumentException("Polarity must be +1 or -1");
         return new ThrottleBinding(channel, (int) polarity);
     }
 

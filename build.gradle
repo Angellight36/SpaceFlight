@@ -241,3 +241,22 @@ tasks.register('benchmarkCelestialSimulation', JavaExec) {
     mainClass = 'com.angellight.spacegame.physics.CelestialSimulationBenchmark'
     systemProperty 'java.awt.headless', 'true'
 }
+
+tasks.register('benchmarkConstructionLifecycle', JavaExec) {
+    group = 'verification'
+    description = 'Measures authoritative construction edits, publication, and persistence.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.server.ConstructionLifecycleBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+    maxHeapSize = '1g'
+}
+
+tasks.register('benchmarkConstructionStability', JavaExec) {
+    group = 'verification'
+    description = 'Samples bounded and sustained spin with normal and accelerated time.'
+    dependsOn tasks.named('benchmarkClasses')
+    classpath = sourceSets.benchmark.runtimeClasspath
+    mainClass = 'com.angellight.spacegame.physics.SprintConstructionStabilityBenchmark'
+    systemProperty 'java.awt.headless', 'true'
+}

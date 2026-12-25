@@ -29,20 +29,23 @@ public final class JoltPlacement {
         try (ShapeRefC candidate = JoltShapeFactory.create(geometry, zero); Mat44 first = matrix(rotation, zero);
                 var settings = new CollideShapeSettings(); var firstId = new SubShapeIdCreator(); var secondId = new SubShapeIdCreator()) {
             for (var collider : state.collidables) {
-                if (collider == excluded) continue;
+                if (collider == excluded)
+                    continue;
                 PhysicalBody body = collider;
                 Geometry otherGeometry = collider.getCollider().getGeometry();
                 ReferenceFrameTransform.resolveSpatial(body, parent, state.identities, pose);
                 pose.getTranslation(translation);
                 translation.set(translation.x - position.x, translation.y - position.y, translation.z - position.z);
-                if (translation.length() > geometry.boundingRadius() + otherGeometry.boundingRadius()) continue;
+                if (translation.length() > geometry.boundingRadius() + otherGeometry.boundingRadius())
+                    continue;
                 pose.getRotation(orientation);
                 try (ShapeRefC other = JoltShapeFactory.create(otherGeometry, zero); Mat44 second = matrix(orientation, translation);
                         var hits = new ClosestHitCollideShapeCollector()) {
                     CollisionDispatch.sCollideShapeVsShape(candidate, other, scale, scale, first, second, firstId, secondId, settings, hits);
                     if (hits.hadHit()) {
                         try (var hit = hits.getHit()) {
-                            if (hit.getPenetrationDepth() > ALLOWED_PENETRATION) throw new IllegalArgumentException("Placement overlaps component or body #" + body.getID().getValue());
+                            if (hit.getPenetrationDepth() > ALLOWED_PENETRATION)
+                                throw new IllegalArgumentException("Placement overlaps component or body #" + body.getID().getValue());
                         }
                     }
                 }

@@ -189,6 +189,11 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
         if (closed) return;
         closed = true;
         closeLocalSaveRequests();
+        construction.close();
+        for (ControlAssignment assignment : assignments.values()) {
+            for (long id : assignment.components()) deactivate(id);
+        }
+        assignments.clear();
         simulation.close();
     }
 

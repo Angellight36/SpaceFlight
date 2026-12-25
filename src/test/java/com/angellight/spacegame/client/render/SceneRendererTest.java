@@ -56,6 +56,37 @@ class SceneRendererTest {
         assertEquals(3, renderer.pick(100, 80));
     }
 
+    @Test
+    void sharedAncestorKeepsNearbyObjectsPickableBeyondUniverseResolution() {
+        var registry = new RenderableRegistry();
+        var presentation = new SnapshotPresentation(registry);
+        var camera = new Camera(registry, new WorldScale(10));
+        var renderer = new SceneRenderer();
+        registry.frames().setUniverse(1);
+        Vec3 far = new Vec3(1e18, 1e18, 1e18);
+        Geometry shape = new Box(0.5, 0.5, 0.5);
+        var entries = List.of(framedEntity(2, 1, far, far, shape), framedEntity(3, 2, new Vec3(0, 0, -2), far, shape), framedEntity(4, 2, new Vec3(2, 0, -2), far, shape));
+        presentation.apply(entries);
+        camera.follow(presentation.find(3));
+        renderer.render(registry, camera, 200, 160);
+        assertEquals(3, renderer.pick(100, 80));
+        assertEquals(4, renderer.pick(120, 80));
+        Vec3 hit = renderer.pickSurface(presentation.find(4), 120, 80);
+        assertEquals(-0.5, hit.z, 1e-12);
+
+        renderer.setPreview(shape, 2, new Vec3(2, 0, -4), new com.angellight.spacegame.math.Quaternion(), false);
+        renderer.render(registry, camera, 200, 160);
+        assertEquals(4, renderer.pick(120, 80));
+        assertEquals(-0.5, renderer.pickSurface(presentation.find(4), 120, 80).z, 1e-12);
+    }
+
+    private static EntitySnapshot framedEntity(long id, long parent, Vec3 local, Vec3 world, Geometry shape) {
+        EntitySnapshot entity = entity(id, world, shape);
+        var properties = new java.util.HashMap<>(entity.components());
+        properties.put(com.angellight.spacegame.snapshot.FrameSnapshot.class, new com.angellight.spacegame.snapshot.FrameSnapshot(parent, SnapshotVector.copyOf(local), new SnapshotRotation(0, 0, 0, 1)));
+        return new EntitySnapshot(entity.identity(), entity.context(), properties, entity.orbits());
+    }
+
     private static EntitySnapshot entity(long id, Vec3 position, Geometry shape) {
         SnapshotVector p = SnapshotVector.copyOf(position);
         PhysicsSnapshot physics = new PhysicsSnapshot(1, 1, p, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, new SnapshotRotation(0, 0, 0, 1), SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, SnapshotVector.ZERO, InertiaTensor.diagonal(1,1,1), OptionalDouble.empty());

@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.ToLongFunction;
+
+import com.angellight.spacegame.ID;
+import com.angellight.spacegame.physics.ImmutableReferenceFrame;
 
 import com.angellight.spacegame.GameState;
 import com.angellight.spacegame.IdentityRegistry;
@@ -71,10 +75,10 @@ public final class SnapshotGenerator {
         publish(state, context, SnapshotGenerator::unowned);
     }
 
-    private static long unowned(com.angellight.spacegame.ID id) { return -1; }
+    private static long unowned(ID id) { return -1; }
 
     /** Publishes the same world to all peers with ownership information for construction UI. */
-    public void publish(GameState state, SnapshotContext context, java.util.function.ToLongFunction<com.angellight.spacegame.ID> ownerOf) {
+    public void publish(GameState state, SnapshotContext context, ToLongFunction<ID> ownerOf) {
         IdentityHashMap<PhysicalBody, CelestialBody> celestial = celestialBodies(state);
         IdentityHashMap<PhysicalBody, PhysicsSnapshot> physics = new IdentityHashMap<>();
         for (PhysicalBody body : state.physics) {
@@ -167,11 +171,11 @@ public final class SnapshotGenerator {
     }
 
     private static FrameSnapshot captureFrame(GameState state, PhysicalBody body) {
-        var parent = state.identities.require(body.getParentID(), com.angellight.spacegame.physics.ImmutableReferenceFrame.class);
+        var parent = state.identities.require(body.getParentID(), ImmutableReferenceFrame.class);
         boolean immediate = parent == state.universe || parent instanceof PhysicalBody physical && state.physics.contains(physical);
         if (immediate) return new FrameSnapshot(parent.getID().getValue(), SnapshotVector.copyOf(body.getPosition()), SnapshotRotation.copyOf(body.getOrientation()));
         while (parent != state.universe && !(parent instanceof PhysicalBody physical && state.physics.contains(physical))) {
-            parent = state.identities.require(parent.getParentID(), com.angellight.spacegame.physics.ImmutableReferenceFrame.class);
+            parent = state.identities.require(parent.getParentID(), ImmutableReferenceFrame.class);
         }
         var pose = ReferenceFrameTransform.resolveSpatial(body, parent, state.identities);
         Vec3 position = new Vec3(0, 0, 0);

@@ -41,6 +41,8 @@ public class UniverseGenerator {
                 CelestialBody star = BodyFactory.star(identification).mass(1e24).radius(1e7).spawn(universe);
                 CelestialBody planet = spawnStarterPlanet(identification, universe, 1e8);
                 CelestialBody moon = BodyFactory.moon(identification).mass(1e17).radius(1.5e5).position(1.02e8, 0, 0).spawn(universe);
+                universe.registerForCollision(star);
+                universe.registerForCollision(moon);
                 configureRotation(star);
                 configureRotation(moon);
                 initOrbit(planet, moon);
@@ -54,6 +56,7 @@ public class UniverseGenerator {
 
         private static CelestialBody spawnStarterPlanet(IDGenerator identification, Universe universe, double x) {
                 CelestialBody planet = BodyFactory.planet(identification).mass(STARTER_PLANET_MASS).radius(STARTER_PLANET_RADIUS).position(x, 0, 0).spawn(universe);
+                universe.registerForCollision(planet);
                 configureRotation(planet);
                 return planet;
         }

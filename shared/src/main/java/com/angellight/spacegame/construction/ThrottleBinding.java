@@ -6,6 +6,7 @@ public record ThrottleBinding(Channel channel, int polarity) {
     public enum Channel { DA, WS, EQ, IK, JL, UO }
 
     public ThrottleBinding {
-        if (channel == null || Math.abs(polarity) != 1) throw new IllegalArgumentException("A binding needs a channel and polarity of +1 or -1");
+        if (channel == null || Math.abs(polarity) != 1)
+            throw new IllegalArgumentException("A binding needs a channel and polarity of +1 or -1");
     }
 }

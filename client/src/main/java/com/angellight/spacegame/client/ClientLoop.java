@@ -237,6 +237,7 @@ public final class ClientLoop implements SimulationLoop {
             if (latest == null) {
                 setInitialScale(newest.context().environment());
             }
+            camera.beforePublication();
             presentation.apply(newest.entities());
             latest = newest;
             if (followAssignment && assignment != null && presentation.find(assignment.structure()) != null) {

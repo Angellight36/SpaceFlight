@@ -51,13 +51,13 @@ public final class ServerMain {
                 ? SimulationEnvironment.fromArguments(new String[] {environmentArgument})
                 : SimulationEnvironment.SOLAR_SYSTEM;
 
-        try (TcpTransport transport = listen(port)) {
+        int snapshotHz = ServerLoop.configuredSnapshotHz();
+        int substeps = ServerLoop.configuredPhysicsSubsteps();
+        try (TcpTransport transport = listen(port);
+                ServerLoop server = new ServerLoop(GameInitializer.createWorld(environment), transport, substeps, snapshotHz)) {
             Engine engine = new Engine();
-            int snapshotHz = ServerLoop.configuredSnapshotHz();
-            int substeps = ServerLoop.configuredPhysicsSubsteps();
-            ServerLoop server = new ServerLoop(GameInitializer.createWorld(environment), transport, substeps, snapshotHz);
             server.configure(engine, UPDATES_PER_SECOND);
-            Thread shutdown = new Thread(new Shutdown(engine, transport), "SpaceFlight server shutdown");
+            Thread shutdown = new Thread(new Shutdown(engine, transport, server), "SpaceFlight server shutdown");
             Runtime.getRuntime().addShutdownHook(shutdown);
             System.out.printf("SpaceFlight server listening on %s:%d (%s), %d updates/s, %d physics subdivisions/tick, snapshots at %d Hz. Press Ctrl+C to stop.%n", HOST, port, environment.getArgument(), UPDATES_PER_SECOND, substeps, snapshotHz);
             engine.run();
@@ -72,10 +72,11 @@ public final class ServerMain {
         }
     }
 
-    private record Shutdown(Engine engine, TcpTransport transport) implements Runnable {
+    private record Shutdown(Engine engine, TcpTransport transport, ServerLoop server) implements Runnable {
         @Override
         public void run() {
             engine.stop();
+            server.close();
             transport.close();
         }
     }

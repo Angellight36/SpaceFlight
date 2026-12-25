@@ -52,7 +52,8 @@ public record ConstructionSnapshot(long owner, List<Link> links, Thruster thrust
         @Override
         public ConstructionSnapshot deserialize(DataNode data) {
             List<Link> links = new ArrayList<>();
-            for (DataNode link : data.get("Links").entries()) links.add(new Link(link.get("ID").asLong(), link.get("Other").asLong()));
+            for (DataNode link : data.get("Links").entries())
+                links.add(new Link(link.get("ID").asLong(), link.get("Other").asLong()));
             DataNode thrust = data.children().get("Thruster");
             Thruster force = null;
             if (thrust != null) {

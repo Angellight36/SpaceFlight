@@ -61,6 +61,7 @@ public final class WorkshopControls implements UIComponent {
     private long frame = SceneFrames.ROOT;
     private long moving = -1, marked = -1, selecting = -1;
     private long sequence, pending, manual = -1;
+    private double pendingSeconds;
     private int manualValue, increment = 1;
     private boolean build, orbit, snap = true, rejected, initialPublication, flightArmed;
     private Vec3 markedSurface;
@@ -100,7 +101,8 @@ public final class WorkshopControls implements UIComponent {
 
     /** Selects new or loaded components only after they appear in the authoritative publication. */
     public void published() {
-        if (session == null) return;
+        if (session == null)
+            return;
         if (initialPublication) {
             initialPublication = false;
             for (var entity : inspection.getEntities()) {
@@ -123,9 +125,11 @@ public final class WorkshopControls implements UIComponent {
     }
 
     public void accepted(ConstructionResult result) {
-        if (session == null || result.generation() != session.generation()) return;
+        if (session == null || result.generation() != session.generation())
+            return;
         feedback = result.message();
-        if (result.sequence() != pending) return;
+        if (result.sequence() != pending)
+            return;
         pending = 0;
         rejected = !result.accepted();
         if (result.accepted() && (result.entity() >= 0 || moving >= 0)) {
@@ -138,6 +142,10 @@ public final class WorkshopControls implements UIComponent {
     /** Updates local pose, mode shortcuts and signed thrust. Flight channels are released in build mode. */
     public void step(double seconds, KeyboardState keys, boolean ready) {
         if (session != null && ready) {
+            if (pending != 0 && (pendingSeconds -= seconds) <= 0) {
+                pending = 0;
+                feedback = "No reply. Check the latest world before retrying.";
+            }
             boolean control = keys.isDown(KeyboardKey.CONTROL);
             if (pressed(keys, KeyboardKey.F2)) {
                 build = !build;
@@ -145,21 +153,28 @@ public final class WorkshopControls implements UIComponent {
                     chooseFrame(session.orbitFrame(), true);
                     beginGhost(preset.geometry(), -1);
                 }
-                if (!build) cancelGhost();
+                if (!build)
+                    cancelGhost();
             }
-            if (build && !control && pending == 0) buildInputs(seconds, keys);
-            if (!flightArmed && controlsNeutral(keys)) flightArmed = true;
+            if (build && !control && pending == 0)
+                buildInputs(seconds, keys);
+            if (!flightArmed && controlsNeutral(keys))
+                flightArmed = true;
             flight(keys, flightArmed && !build && !control && !keys.isDown(KeyboardKey.SHIFT));
             updatePreview();
         }
-        for (KeyboardKey key : COMMANDS) track(keys, key);
-        for (KeyboardKey key : PRESET_KEYS) track(keys, key);
+        for (KeyboardKey key : COMMANDS)
+            track(keys, key);
+        for (KeyboardKey key : PRESET_KEYS)
+            track(keys, key);
     }
 
     private void buildInputs(double seconds, KeyboardState keys) {
         if (pressed(keys, KeyboardKey.ESCAPE)) {
-            if (ghost != null) cancelGhost();
-            else build = false;
+            if (ghost != null)
+                cancelGhost();
+            else
+                build = false;
             return;
         }
         for (int i = 0; i < PRESET_KEYS.length; i++) {
@@ -170,33 +185,49 @@ public final class WorkshopControls implements UIComponent {
         }
         long selected = inspection.getObservedId();
         SceneObject object = presentation.find(selected);
-        if (pressed(keys, KeyboardKey.N)) beginGhost(preset.geometry(), -1);
-        if (pressed(keys, KeyboardKey.G) && session.orbitFrame() >= 0) chooseFrame(session.orbitFrame(), true);
-        if (pressed(keys, KeyboardKey.DIGIT_0)) chooseFrame(session.universe(), false);
-        if (pressed(keys, KeyboardKey.F) && object != null) chooseFrame(selected, false);
-        if (pressed(keys, KeyboardKey.X)) snap = !snap;
-        if (pressed(keys, KeyboardKey.OPEN_BRACKET)) increment = Math.max(0, increment - 1);
-        if (pressed(keys, KeyboardKey.CLOSE_BRACKET)) increment = Math.min(INCREMENTS.length - 1, increment + 1);
-        if (pressed(keys, KeyboardKey.M) && editable(object)) beginMove(object);
+        if (pressed(keys, KeyboardKey.N))
+            beginGhost(preset.geometry(), -1);
+        if (pressed(keys, KeyboardKey.G) && session.orbitFrame() >= 0)
+            chooseFrame(session.orbitFrame(), true);
+        if (pressed(keys, KeyboardKey.DIGIT_0))
+            chooseFrame(session.universe(), false);
+        if (pressed(keys, KeyboardKey.F) && object != null)
+            chooseFrame(selected, false);
+        if (pressed(keys, KeyboardKey.X))
+            snap = !snap;
+        if (pressed(keys, KeyboardKey.OPEN_BRACKET))
+            increment = Math.max(0, increment - 1);
+        if (pressed(keys, KeyboardKey.CLOSE_BRACKET))
+            increment = Math.min(INCREMENTS.length - 1, increment + 1);
+        if (pressed(keys, KeyboardKey.M) && editable(object))
+            beginMove(object);
         if (ghost != null) {
             adjustPose(seconds, keys);
-            if (pressed(keys, KeyboardKey.ENTER)) confirm();
+            if (pressed(keys, KeyboardKey.ENTER))
+                confirm();
+            return;
         }
         if (pressed(keys, KeyboardKey.T) && editable(object)) {
             marked = selected;
             markedSurface = picker.pickedSurface(selected);
             feedback = "First endpoint #" + selected + ". Select the other component.";
         }
-        if (pressed(keys, KeyboardKey.P)) attach(object, ConstructionRequest.Joint.POINT, keys.isDown(KeyboardKey.SHIFT));
-        if (pressed(keys, KeyboardKey.H)) attach(object, ConstructionRequest.Joint.HINGE, keys.isDown(KeyboardKey.SHIFT));
-        if (pressed(keys, KeyboardKey.R)) attach(object, ConstructionRequest.Joint.RIGID, keys.isDown(KeyboardKey.SHIFT));
-        if (pressed(keys, KeyboardKey.Y) && editable(object) && marked >= 0) detach(object, keys.isDown(KeyboardKey.SHIFT));
-        if (pressed(keys, KeyboardKey.DELETE) && editable(object)) request(new ConstructionRequest.Remove(selected));
+        if (pressed(keys, KeyboardKey.P))
+            attach(object, ConstructionRequest.Joint.POINT, keys.isDown(KeyboardKey.SHIFT));
+        if (pressed(keys, KeyboardKey.H))
+            attach(object, ConstructionRequest.Joint.HINGE, keys.isDown(KeyboardKey.SHIFT));
+        if (pressed(keys, KeyboardKey.R))
+            attach(object, ConstructionRequest.Joint.RIGID, keys.isDown(KeyboardKey.SHIFT));
+        if (pressed(keys, KeyboardKey.Y) && editable(object) && marked >= 0)
+            detach(object, keys.isDown(KeyboardKey.SHIFT));
+        if (pressed(keys, KeyboardKey.DELETE) && editable(object))
+            request(new ConstructionRequest.Remove(selected));
         configure(keys, object);
     }
 
     private void chooseFrame(long id, boolean orbital) {
-        if (!renderables.frames().contains(id)) return;
+        if (!renderables.frames().contains(id))
+            return;
         frame = id;
         orbit = orbital;
         position.set(0, 0, 0);
@@ -208,7 +239,8 @@ public final class WorkshopControls implements UIComponent {
     }
 
     private void beginGhost(Geometry geometry, long editing) {
-        if (!renderables.frames().contains(frame)) chooseFrame(session.universe(), false);
+        if (!renderables.frames().contains(frame))
+            chooseFrame(session.universe(), false);
         ghost = geometry;
         moving = editing;
         position.set(0, 0, 0);
@@ -219,7 +251,8 @@ public final class WorkshopControls implements UIComponent {
 
     private void beginMove(SceneObject object) {
         var pose = object.snapshot().component(FrameSnapshot.class).orElse(null);
-        if (pose == null) return;
+        if (pose == null)
+            return;
         chooseFrame(pose.parent(), false);
         beginGhost(object.snapshot().component(com.angellight.spacegame.snapshot.VisualSnapshot.class).orElseThrow().geometry(), object.id());
         position.set(pose.position().vector());
@@ -232,7 +265,8 @@ public final class WorkshopControls implements UIComponent {
         for (int i = 0; i < POSITIVE.length; i++) {
             int direction = axis(keys, i);
             double amount = motion(seconds, direction, i);
-            if (amount == 0) continue;
+            if (amount == 0)
+                continue;
             Vec3 target = i < 3 ? position : angles;
             double step = i < 3 ? INCREMENTS[increment] : Math.PI / 12;
             double change = amount * step;
@@ -250,7 +284,8 @@ public final class WorkshopControls implements UIComponent {
             Quaternion.multiply(delta, rotation, rotation);
             angles.set(0, 0, 0);
         }
-        if (changed) rejected = false;
+        if (changed)
+            rejected = false;
     }
 
     private double motion(double seconds, int direction, int axis) {
@@ -258,9 +293,11 @@ public final class WorkshopControls implements UIComponent {
             axisRepeat[axis] = 0;
             return 0;
         }
-        if (!snap) return direction * seconds * 6;
+        if (!snap)
+            return direction * seconds * 6;
         axisRepeat[axis] -= seconds;
-        if (axisRepeat[axis] > 0) return 0;
+        if (axisRepeat[axis] > 0)
+            return 0;
         axisRepeat[axis] = 0.12;
         return direction;
     }
@@ -268,9 +305,11 @@ public final class WorkshopControls implements UIComponent {
     private void confirm() {
         var localPosition = SnapshotVector.copyOf(position);
         var localRotation = SnapshotRotation.copyOf(rotation);
-        if (moving < 0) request(new ConstructionRequest.Place(preset, frame, orbit, localPosition, localRotation));
+        if (moving < 0)
+            request(new ConstructionRequest.Place(preset, frame, orbit, localPosition, localRotation));
         else {
-            if (orbit) localPosition = SnapshotVector.copyOf(VectorMath.add(position, session.orbitPosition().vector()));
+            if (orbit)
+                localPosition = SnapshotVector.copyOf(VectorMath.add(position, session.orbitPosition().vector()));
             request(new ConstructionRequest.Move(moving, frame, localPosition, localRotation));
         }
     }
@@ -281,11 +320,13 @@ public final class WorkshopControls implements UIComponent {
             feedback = "Mark the first component with T and select a different component.";
             return;
         }
-        if (!renderables.frames().resolve(second.id(), first.id(), relative)) return;
+        if (!renderables.frames().resolve(second.id(), first.id(), relative))
+            return;
         Vec3 center = new Vec3(0, 0, 0);
         relative.getTranslation(center);
-        Geometry shape = first.snapshot().component(com.angellight.spacegame.snapshot.VisualSnapshot.class).orElseThrow().geometry();
-        Vec3 point = surface && markedSurface != null ? markedSurface : automaticAnchor(shape, center);
+        Geometry shape = geometry(first);
+        Geometry counterpart = geometry(second);
+        Vec3 point = surface && markedSurface != null ? markedSurface : automaticAnchor(shape, counterpart, center, relative);
         if (point == null) {
             feedback = "Pick an anchor on the first component before marking it.";
             return;
@@ -294,21 +335,44 @@ public final class WorkshopControls implements UIComponent {
         request(new ConstructionRequest.Attach(first.id(), second.id(), SnapshotVector.copyOf(point), SnapshotVector.copyOf(normal), joint));
     }
 
-    private static Vec3 automaticAnchor(Geometry geometry, Vec3 toward) {
-        if (toward.length() == 0) return null;
+    private static Geometry geometry(SceneObject object) {
+        return object.snapshot().component(com.angellight.spacegame.snapshot.VisualSnapshot.class).orElseThrow().geometry();
+    }
+
+    private static Vec3 automaticAnchor(Geometry geometry, Geometry other, Vec3 toward, SpatialTransform toFirst) {
+        if (toward.length() == 0)
+            return null;
         if (geometry instanceof Box box) {
-            double scale = Math.max(Math.abs(toward.x) / box.halfX(), Math.max(Math.abs(toward.y) / box.halfY(), Math.abs(toward.z) / box.halfZ()));
-            return VectorMath.scale(toward, 1 / scale);
+            Vec3 axis = new Vec3(0, 0, 0);
+            Vec3 point = new Vec3(clamp(toward.x, box.halfX()), clamp(toward.y, box.halfY()), clamp(toward.z, box.halfZ()));
+            toFirst.inverseTransformDirection(new Vec3(-Math.copySign(1, toward.x), 0, 0), axis);
+            double x = Math.abs(toward.x) / (box.halfX() + other.support(axis));
+            toFirst.inverseTransformDirection(new Vec3(0, -Math.copySign(1, toward.y), 0), axis);
+            double y = Math.abs(toward.y) / (box.halfY() + other.support(axis));
+            toFirst.inverseTransformDirection(new Vec3(0, 0, -Math.copySign(1, toward.z)), axis);
+            double z = Math.abs(toward.z) / (box.halfZ() + other.support(axis));
+            if (x >= y && x >= z)
+                point.x = Math.copySign(box.halfX(), toward.x);
+            else if (y >= z)
+                point.y = Math.copySign(box.halfY(), toward.y);
+            else
+                point.z = Math.copySign(box.halfZ(), toward.z);
+            return point;
         }
-        if (geometry instanceof com.angellight.spacegame.geometry.Sphere sphere) return VectorMath.scale(VectorMath.normalize(toward), sphere.radius());
+        if (geometry instanceof com.angellight.spacegame.geometry.Sphere sphere)
+            return VectorMath.scale(VectorMath.normalize(toward), sphere.radius());
         return null;
     }
+
+    private static double clamp(double value, double extent) { return Math.max(-extent, Math.min(extent, value)); }
 
     private static Vec3 surfaceNormal(Geometry geometry, Vec3 point) {
         if (geometry instanceof Box box) {
             double x = Math.abs(point.x) / box.halfX(), y = Math.abs(point.y) / box.halfY(), z = Math.abs(point.z) / box.halfZ();
-            if (x >= y && x >= z) return new Vec3(Math.copySign(1, point.x), 0, 0);
-            if (y >= z) return new Vec3(0, Math.copySign(1, point.y), 0);
+            if (x >= y && x >= z)
+                return new Vec3(Math.copySign(1, point.x), 0, 0);
+            if (y >= z)
+                return new Vec3(0, Math.copySign(1, point.y), 0);
             return new Vec3(0, 0, Math.copySign(1, point.z));
         }
         return VectorMath.normalize(point);
@@ -318,7 +382,9 @@ public final class WorkshopControls implements UIComponent {
         long id = -1;
         if (one) {
             var component = object.snapshot().component(ConstructionSnapshot.class).orElseThrow();
-            for (var link : component.links()) if (link.other() == marked) id = Math.max(id, link.id());
+            for (var link : component.links())
+                if (link.other() == marked)
+                    id = Math.max(id, link.id());
             if (id < 0) {
                 feedback = "No point connections to the marked component.";
                 return;
@@ -328,9 +394,11 @@ public final class WorkshopControls implements UIComponent {
     }
 
     private void configure(KeyboardState keys, SceneObject object) {
-        if (!editable(object)) return;
+        if (!editable(object))
+            return;
         var thrust = object.snapshot().component(ConstructionSnapshot.class).orElseThrow().thruster();
-        if (thrust == null) return;
+        if (thrust == null)
+            return;
         ThrottleBinding binding = thrust.binding();
         SnapshotVector direction = thrust.direction();
         double maximum = thrust.maximumForce();
@@ -345,20 +413,25 @@ public final class WorkshopControls implements UIComponent {
             maximum = Math.max(0, maximum - 100);
         } else if (pressed(keys, KeyboardKey.EQUALS)) {
             maximum = Math.min(10_000_000, maximum + 100);
-        } else return;
+        } else
+            return;
         request(new ConstructionRequest.Configure(object.id(), binding, direction, maximum));
     }
 
     private static SnapshotVector nextDirection(SnapshotVector old) {
         SnapshotVector[] directions = {new SnapshotVector(1, 0, 0), new SnapshotVector(0, 1, 0), new SnapshotVector(0, 0, 1), new SnapshotVector(-1, 0, 0), new SnapshotVector(0, -1, 0), new SnapshotVector(0, 0, -1)};
-        for (int i = 0; i < directions.length; i++) if (old.dot(directions[i]) > 0.999) return directions[(i + 1) % directions.length];
+        for (int i = 0; i < directions.length; i++)
+            if (old.dot(directions[i]) > 0.999)
+                return directions[(i + 1) % directions.length];
         return directions[0];
     }
 
     private static boolean controlsNeutral(KeyboardState keys) {
-        if (keys.isDown(KeyboardKey.F6) || keys.isDown(KeyboardKey.F7)) return false;
+        if (keys.isDown(KeyboardKey.F6) || keys.isDown(KeyboardKey.F7))
+            return false;
         for (int index = 0; index < POSITIVE.length; index++) {
-            if (keys.isDown(POSITIVE[index]) || keys.isDown(NEGATIVE[index])) return false;
+            if (keys.isDown(POSITIVE[index]) || keys.isDown(NEGATIVE[index]))
+                return false;
         }
         return true;
     }
@@ -367,7 +440,8 @@ public final class WorkshopControls implements UIComponent {
         long selected = inspection.getObservedId();
         SceneObject object = presentation.find(selected);
         int manualRequest = enabled ? (keys.isDown(KeyboardKey.F6) ? 1 : 0) - (keys.isDown(KeyboardKey.F7) ? 1 : 0) : 0;
-        if (!editable(object) || object.snapshot().component(ConstructionSnapshot.class).orElseThrow().thruster() == null) manualRequest = 0;
+        if (!editable(object) || object.snapshot().component(ConstructionSnapshot.class).orElseThrow().thruster() == null)
+            manualRequest = 0;
         if (manual >= 0 && (manualRequest == 0 || manual != selected)) {
             if (send(new ConstructionRequest.Throttle(manual, null, 0))) {
                 manual = -1;
@@ -376,7 +450,8 @@ public final class WorkshopControls implements UIComponent {
         }
         for (int i = 0; i < CHANNELS.length; i++) {
             int wanted = enabled ? axis(keys, i) : 0;
-            if (wanted != queued[i] && send(new ConstructionRequest.Throttle(-1, CHANNELS[i], wanted))) queued[i] = wanted;
+            if (wanted != queued[i] && send(new ConstructionRequest.Throttle(-1, CHANNELS[i], wanted)))
+                queued[i] = wanted;
         }
         if (manualRequest != 0 && (manual < 0 || manualValue != manualRequest)) {
             if (send(new ConstructionRequest.Throttle(selected, null, manualRequest))) {
@@ -387,25 +462,31 @@ public final class WorkshopControls implements UIComponent {
     }
 
     private boolean editable(SceneObject object) {
-        if (object == null) return false;
+        if (object == null)
+            return false;
         var component = object.snapshot().component(ConstructionSnapshot.class).orElse(null);
         return component != null && component.owner() == session.owner();
     }
 
     private void request(ConstructionRequest.Edit edit) {
-        if (pending != 0) return;
+        if (pending != 0)
+            return;
         if (send(edit)) {
             pending = sequence;
+            pendingSeconds = 4;
             feedback = "Waiting for server";
-        } else feedback = "Server queue is busy";
+        } else
+            feedback = "Server queue is busy";
     }
 
     private boolean send(ConstructionRequest.Edit edit) { return sender.test(new ConstructionRequest(session.generation(), ++sequence, edit)); }
 
     private void updatePreview() {
         var renderer = renderables.renderer();
-        if (renderer == null) return;
-        if (ghost == null) renderer.clearPreview();
+        if (renderer == null)
+            return;
+        if (ghost == null)
+            renderer.clearPreview();
         else {
             Vec3 at = orbit ? VectorMath.add(position, session.orbitPosition().vector()) : position;
             renderer.setPreview(ghost, frame, at, rotation, rejected);
@@ -415,7 +496,8 @@ public final class WorkshopControls implements UIComponent {
     private void cancelGhost() {
         ghost = null;
         moving = -1;
-        if (renderables.renderer() != null) renderables.renderer().clearPreview();
+        if (renderables.renderer() != null)
+            renderables.renderer().clearPreview();
     }
 
     private static int axis(KeyboardState keys, int index) { return (keys.isDown(POSITIVE[index]) ? 1 : 0) - (keys.isDown(NEGATIVE[index]) ? 1 : 0); }
@@ -424,7 +506,8 @@ public final class WorkshopControls implements UIComponent {
 
     @Override
     public void drawScreen(Graphics2D graphics, int width, int height) {
-        if (session == null || width < 180 || height < 160) return;
+        if (session == null || width < 180 || height < 160)
+            return;
         if (!build) {
             panel(graphics, 12, height - 40, 150, 26, "F2  Construction");
             return;
@@ -447,7 +530,8 @@ public final class WorkshopControls implements UIComponent {
             g.drawString(String.format(Locale.ROOT, "%s   Frame %s   Snap %s [X, brackets]", preset.label(), mode, snapText), 22, text += 16);
             g.drawString(String.format(Locale.ROOT, "Local offset %.3f, %.3f, %.3f  |  Marked #%d", position.x, position.y, position.z, marked), 22, text += 16);
             var selected = presentation.find(inspection.getObservedId());
-            if (selected != null) drawSelection(g, selected, text += 16);
+            if (selected != null)
+                drawSelection(g, selected, text += 16);
             g.setColor(rejected ? new Color(255, 140, 120) : new Color(114, 227, 190));
             g.drawString(feedback, 22, y + 175);
         } finally {
@@ -457,9 +541,11 @@ public final class WorkshopControls implements UIComponent {
 
     private static void drawSelection(Graphics2D graphics, SceneObject selected, int y) {
         var component = selected.snapshot().component(ConstructionSnapshot.class).orElse(null);
-        if (component == null) return;
+        if (component == null)
+            return;
         var force = component.thruster();
-        if (force == null) graphics.drawString("Selected #" + selected.id() + "    " + component.links().size() + " attachment points", 22, y);
+        if (force == null)
+            graphics.drawString("Selected #" + selected.id() + "    " + component.links().size() + " attachment points", 22, y);
         else {
             var binding = force.binding();
             String input = binding == null ? "unbound" : binding.channel().name() + (binding.polarity() == 1 ? " +" : " −");

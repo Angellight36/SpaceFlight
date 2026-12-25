@@ -50,7 +50,8 @@ public final class SceneFrames {
                 }
             }
         }
-        if (changed) rebuild(snapshots);
+        if (changed)
+            rebuild(snapshots);
         for (EntitySnapshot entity : snapshots) {
             Entry entry = entries.get(entity.identity().id());
             FrameSnapshot frame = entity.component(FrameSnapshot.class).orElse(null);
@@ -89,13 +90,15 @@ public final class SceneFrames {
             Entry parent = pending.removeFirst();
             visited++;
             List<Entry> descendants = children.get(parent.id.getValue());
-            if (descendants == null) continue;
+            if (descendants == null)
+                continue;
             for (Entry entry : descendants) {
                 FrameHierarchy.attachNew(entry, parent.id, identities);
                 pending.addLast(entry);
             }
         }
-        if (visited != snapshots.size()) throw new IllegalArgumentException("Cyclic presentation frames");
+        if (visited != snapshots.size())
+            throw new IllegalArgumentException("Cyclic presentation frames");
     }
 
     private static long parent(EntitySnapshot entity) {
@@ -109,9 +112,15 @@ public final class SceneFrames {
     public boolean resolve(long source, long target, SpatialTransform output) {
         Entry a = entry(source);
         Entry b = entry(target);
-        if (a == null || b == null) return false;
+        if (a == null || b == null)
+            return false;
         ReferenceFrameTransform.resolveSpatial(a, b, identities, output);
         return true;
+    }
+
+    public long parent(long id) {
+        Entry entry = entries.get(id);
+        return entry == null ? ROOT : entry.parent;
     }
 
     private Entry entry(long id) { return id == ROOT || id == universe ? root : entries.get(id); }

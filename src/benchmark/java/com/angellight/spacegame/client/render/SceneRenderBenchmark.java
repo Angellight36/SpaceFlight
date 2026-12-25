@@ -28,13 +28,16 @@ public final class SceneRenderBenchmark {
 
     public static void main(String[] arguments) {
         int frames = arguments.length == 0 ? 60 : Integer.parseInt(arguments[0]);
+        boolean preview = arguments.length > 1 && arguments[1].equals("preview");
+        int maximum = arguments.length > 2 ? Integer.parseInt(arguments[2]) : 100;
         System.out.println("objects width height median_ms_per_frame bytes_per_frame");
-        for (int count : new int[] {10, 100}) {
-            for (int width : new int[] {800, 1280}) measure(count, width, width * 9 / 16, frames);
+        for (int count : new int[] {10, 100, 500, 1000}) {
+            if (count > maximum) continue;
+            for (int width : new int[] {800, 1280}) measure(count, width, width * 9 / 16, frames, preview);
         }
     }
 
-    private static void measure(int count, int width, int height, int frames) {
+    private static void measure(int count, int width, int height, int frames, boolean preview) {
         RenderableRegistry registry = new RenderableRegistry();
         SnapshotPresentation presentation = new SnapshotPresentation(registry);
         List<EntitySnapshot> entities = new ArrayList<>();
@@ -48,6 +51,7 @@ public final class SceneRenderBenchmark {
         Camera camera = new Camera(registry, new WorldScale(10));
         SceneRenderer renderer = new SceneRenderer();
         renderer.setDebug(true);
+        if (preview) renderer.setPreview(new Box(0.5, 0.5, 0.5), SceneFrames.ROOT, new Vec3(1, 1, -3), new com.angellight.spacegame.math.Quaternion(), false);
         for (int i = 0; i < 20; i++) renderer.render(registry, camera, width, height);
         double[] times = new double[3];
         double[] allocations = new double[3];

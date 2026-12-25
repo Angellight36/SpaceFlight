@@ -50,7 +50,8 @@ final class ConstructionService {
 
     ConstructionSession join(long id, long firstUpdate) {
         if (claimRestored) {
-            for (Component component : state.construction.getComponents()) owners.put(component.getID(), id);
+            for (Component component : state.construction.getComponents())
+                owners.put(component.getID(), id);
             claimRestored = false;
         }
         CelestialBody planet = null;
@@ -75,10 +76,17 @@ final class ConstructionService {
 
     long ownerOf(ID component) { return owners.getOrDefault(component, -1L); }
 
+    void close() {
+        for (long id : List.copyOf(peers.keySet()))
+            disconnect(id);
+        owners.clear();
+    }
+
     void disconnect(long id) {
         peers.remove(id);
         for (var entry : owners.entrySet()) {
-            if (entry.getValue() == id && state.construction.getComponent(entry.getKey()) instanceof ForceComponent thruster) thruster.setThrottle(0);
+            if (entry.getValue() == id && state.construction.getComponent(entry.getKey()) instanceof ForceComponent thruster)
+                thruster.setThrottle(0);
         }
     }
 
@@ -90,13 +98,20 @@ final class ConstructionService {
         peer.sequence = request.sequence();
         try {
             ConstructionRequest.Edit edit = request.edit();
-            if (edit instanceof ConstructionRequest.Place place) return result(request, true, create(player, peer, place), "Component placed");
-            if (edit instanceof ConstructionRequest.Move move) relocate(player, move);
-            else if (edit instanceof ConstructionRequest.Remove remove) remove(player, remove.component());
-            else if (edit instanceof ConstructionRequest.Attach attach) attach(player, attach);
-            else if (edit instanceof ConstructionRequest.Detach detach) detach(player, detach);
-            else if (edit instanceof ConstructionRequest.Configure configure) configure(player, configure);
-            else if (edit instanceof ConstructionRequest.Throttle throttle) throttle(player, throttle);
+            if (edit instanceof ConstructionRequest.Place place)
+                return result(request, true, create(player, peer, place), "Component placed");
+            if (edit instanceof ConstructionRequest.Move move)
+                relocate(player, move);
+            else if (edit instanceof ConstructionRequest.Remove remove)
+                remove(player, remove.component());
+            else if (edit instanceof ConstructionRequest.Attach attach)
+                attach(player, attach);
+            else if (edit instanceof ConstructionRequest.Detach detach)
+                detach(player, detach);
+            else if (edit instanceof ConstructionRequest.Configure configure)
+                configure(player, configure);
+            else if (edit instanceof ConstructionRequest.Throttle throttle)
+                throttle(player, throttle);
             return result(request, true, -1, "Construction updated");
         } catch (IllegalArgumentException invalid) {
             return result(request, false, -1, invalid.getMessage());
@@ -108,13 +123,15 @@ final class ConstructionService {
     }
 
     private long create(long player, Peer peer, ConstructionRequest.Place request) {
-        if (request.preset() == null) throw new IllegalArgumentException("Choose a component definition");
+        if (request.preset() == null)
+            throw new IllegalArgumentException("Choose a component definition");
         ImmutableReferenceFrame parent = frame(player, request.frame());
         Vec3 position = coordinates(request.position());
         Quaternion rotation = orientation(request.rotation());
         Vec3 orbitalVelocity = null;
         if (request.orbit()) {
-            if (peer.session.orbitFrame() != request.frame() || !(parent instanceof CelestialBody planet)) throw new IllegalArgumentException("This frame has no assigned orbit site");
+            if (peer.session.orbitFrame() != request.frame() || !(parent instanceof CelestialBody planet))
+                throw new IllegalArgumentException("This frame has no assigned orbit site");
             Vec3 site = peer.session.orbitPosition().vector();
             VectorMath.add(position, site, position);
             orbitalVelocity = orbitalVelocity(planet, position);
@@ -123,7 +140,8 @@ final class ConstructionService {
         PhysicalComponent body = request.preset().create(state.construction, parent.getID());
         body.setPosition(position);
         body.setOrientation(rotation);
-        if (orbitalVelocity != null) body.setVelocity(orbitalVelocity);
+        if (orbitalVelocity != null)
+            body.setVelocity(orbitalVelocity);
         state.construction.registerForPhysics(body);
         state.construction.registerForCollision(body);
         owners.put(body.getID(), player);
@@ -133,9 +151,11 @@ final class ConstructionService {
     private Vec3 orbitalVelocity(CelestialBody planet, Vec3 position) {
         Vec3 radial = VectorMath.subtract(position, planet.getCenterOfMass());
         double radius = radial.length();
-        if (!(radius > planet.getRadius())) throw new IllegalArgumentException("Orbit site must remain above the surface");
+        if (!(radius > planet.getRadius()))
+            throw new IllegalArgumentException("Orbit site must remain above the surface");
         Vec3 tangent = VectorMath.cross(new Vec3(0, 0, 1), radial);
-        if (tangent.length() < radius * 1e-8) tangent = VectorMath.cross(new Vec3(0, 1, 0), radial);
+        if (tangent.length() < radius * 1e-8)
+            tangent = VectorMath.cross(new Vec3(0, 1, 0), radial);
         var spin = ReferenceFrameTransform.resolveKinematic(planet, state.universe, state.identities).getAngularVelocity();
         Quaternion axes = ReferenceFrameTransform.transformOrientation(planet, state.universe, new Quaternion(), state.identities);
         Vec3 surfaceVelocity = VectorMath.cross(axes.inverseRotate(spin), radial);
@@ -144,10 +164,13 @@ final class ConstructionService {
 
     private void relocate(long player, ConstructionRequest.Move request) {
         PhysicalComponent body = owned(player, request.component());
-        if (!attached(body.getID()).isEmpty()) throw new IllegalArgumentException("Disconnect the component before moving it");
-        if (!body.getChildIDs().isEmpty()) throw new IllegalArgumentException("Move requires a component without child reference frames");
+        if (!attached(body.getID()).isEmpty())
+            throw new IllegalArgumentException("Disconnect the component before moving it");
+        if (!body.getChildIDs().isEmpty())
+            throw new IllegalArgumentException("Move requires a component without child reference frames");
         var parent = frame(player, request.frame());
-        if (parent == body) throw new IllegalArgumentException("Choose a different reference frame");
+        if (parent == body)
+            throw new IllegalArgumentException("Choose a different reference frame");
         Vec3 position = coordinates(request.position());
         Quaternion rotation = orientation(request.rotation());
         JoltPlacement.requireClear(state, parent, position, rotation, body.getGeometry(), body);
@@ -172,8 +195,10 @@ final class ConstructionService {
     private void remove(long player, long id) {
         PhysicalComponent body = owned(player, id);
         List<Component> children = new ArrayList<>();
-        for (ID child : body.getChildIDs()) children.add(owned(player, child.getValue()));
-        for (Component child : children) child.changeParentID(body.getParentID(), state.identities);
+        for (ID child : body.getChildIDs())
+            children.add(owned(player, child.getValue()));
+        for (Component child : children)
+            child.changeParentID(body.getParentID(), state.identities);
         state.construction.removeComponent(body.getID());
         owners.remove(body.getID());
     }
@@ -181,12 +206,16 @@ final class ConstructionService {
     private void attach(long player, ConstructionRequest.Attach request) {
         PhysicalComponent first = owned(player, request.first());
         PhysicalComponent second = owned(player, request.second());
-        if (first == second) throw new IllegalArgumentException("Select two different components");
-        if (!state.physics.contains(first) || !state.physics.contains(second)) throw new IllegalArgumentException("Both components must participate in physics");
-        if (request.joint() == null) throw new IllegalArgumentException("Choose a connection type");
+        if (first == second)
+            throw new IllegalArgumentException("Select two different components");
+        if (!state.physics.contains(first) || !state.physics.contains(second))
+            throw new IllegalArgumentException("Both components must participate in physics");
+        if (request.joint() == null)
+            throw new IllegalArgumentException("Choose a connection type");
         Vec3 point = coordinates(request.point());
         Vec3 normal = VectorMath.normalize(coordinates(request.normal()));
-        if (normal.length() == 0) throw new IllegalArgumentException("Attachment plane needs a normal");
+        if (normal.length() == 0)
+            throw new IllegalArgumentException("Attachment plane needs a normal");
         Vec3 basis = Math.abs(normal.z) < 0.8 ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
         Vec3 u = VectorMath.normalize(VectorMath.cross(normal, basis));
         Vec3 v = VectorMath.cross(normal, u);
@@ -200,28 +229,35 @@ final class ConstructionService {
             points[index] = index == 0 ? point : VectorMath.add(point, VectorMath.scale(index == 1 ? u : v, spacing));
             matching[index] = new Vec3(0, 0, 0);
             toSecond.transformPosition(points[index], matching[index]);
-            if (!near(first.getGeometry(), points[index]) || !near(second.getGeometry(), matching[index])) throw new IllegalArgumentException("Pick a shared contact patch within both component shapes");
+            if (!near(first.getGeometry(), points[index]) || !near(second.getGeometry(), matching[index]))
+                throw new IllegalArgumentException("Pick a shared contact patch within both component shapes");
             for (Connection link : existing) {
                 Vec3 anchor = first.getID().equals(link.getFirstComponentID()) ? link.getFirstAttachmentPoint() : link.getSecondAttachmentPoint();
-                if (VectorMath.distance(anchor, points[index]) < DUPLICATE_DISTANCE) throw new IllegalArgumentException("An attachment already exists at that point");
+                if (VectorMath.distance(anchor, points[index]) < DUPLICATE_DISTANCE)
+                    throw new IllegalArgumentException("An attachment already exists at that point");
             }
             Vec3 roundTrip = ReferenceFrameTransform.transformPosition(second, first, matching[index], state.identities);
-            if (VectorMath.distance(roundTrip, points[index]) > Connection.ACTIVATION_TOLERANCE_METERS) throw new IllegalArgumentException("Attachment precision is insufficient in these frames");
+            if (VectorMath.distance(roundTrip, points[index]) > Connection.ACTIVATION_TOLERANCE_METERS)
+                throw new IllegalArgumentException("Attachment precision is insufficient in these frames");
         }
         // All validation precedes registration. Roll back the group if a registration still fails.
         List<ID> created = new ArrayList<>();
         try {
-            for (int i = 0; i < count; i++) created.add(state.construction.createConnection(first.getID(), second.getID(), points[i], matching[i], Double.MAX_VALUE).getID());
+            for (int i = 0; i < count; i++)
+                created.add(state.construction.createConnection(first.getID(), second.getID(), points[i], matching[i], Double.MAX_VALUE).getID());
         } catch (IllegalArgumentException invalid) {
-            for (ID id : created) state.construction.removeConnection(id);
+            for (ID id : created)
+                state.construction.removeConnection(id);
             throw invalid;
         }
     }
 
     private static boolean near(Geometry shape, Vec3 point) {
-        if (shape.contains(point)) return true;
+        if (shape.contains(point))
+            return true;
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
-            if (shape.contains(new Vec3(point.x + x * ANCHOR_MARGIN, point.y + y * ANCHOR_MARGIN, point.z + z * ANCHOR_MARGIN))) return true;
+            if (shape.contains(new Vec3(point.x + x * ANCHOR_MARGIN, point.y + y * ANCHOR_MARGIN, point.z + z * ANCHOR_MARGIN)))
+                return true;
         }
         return false;
     }
@@ -237,11 +273,13 @@ final class ConstructionService {
                 removed = true;
             }
         }
-        if (!removed) throw new IllegalArgumentException("No matching connection");
+        if (!removed)
+            throw new IllegalArgumentException("No matching connection");
     }
 
     private void configure(long player, ConstructionRequest.Configure request) {
-        if (!(owned(player, request.component()) instanceof ForceComponent force)) throw new IllegalArgumentException("Select a thruster");
+        if (!(owned(player, request.component()) instanceof ForceComponent force))
+            throw new IllegalArgumentException("Select a thruster");
         Vec3 direction = coordinates(request.direction());
         if (direction.length() == 0 || !Double.isFinite(request.maximumForce()) || request.maximumForce() < 0 || request.maximumForce() > MAX_THRUST) {
             throw new IllegalArgumentException("Enter a nonzero direction and thrust between 0 and 10,000,000 N");
@@ -253,23 +291,28 @@ final class ConstructionService {
 
     private void throttle(long player, ConstructionRequest.Throttle request) {
         double value = request.value();
-        if (!Double.isFinite(value) || Math.abs(value) > 1) throw new IllegalArgumentException("Throttle must be in [-1, 1]");
+        if (!Double.isFinite(value) || Math.abs(value) > 1)
+            throw new IllegalArgumentException("Throttle must be in [-1, 1]");
         if (request.channel() == null) {
-            if (!(owned(player, request.component()) instanceof ForceComponent force)) throw new IllegalArgumentException("Select a thruster");
+            if (!(owned(player, request.component()) instanceof ForceComponent force))
+                throw new IllegalArgumentException("Select a thruster");
             force.setThrottle(value);
             return;
         }
         for (var entry : owners.entrySet()) {
-            if (entry.getValue() != player || !(state.construction.getComponent(entry.getKey()) instanceof ForceComponent force)) continue;
+            if (entry.getValue() != player || !(state.construction.getComponent(entry.getKey()) instanceof ForceComponent force))
+                continue;
             var binding = force.getBinding();
-            if (binding != null && binding.channel() == request.channel()) force.setThrottle(value * binding.polarity());
+            if (binding != null && binding.channel() == request.channel())
+                force.setThrottle(value * binding.polarity());
         }
     }
 
     private List<Connection> attached(ID component) {
         List<Connection> links = new ArrayList<>();
         for (Connection link : state.construction.getConnections()) {
-            if (component.equals(link.getFirstComponentID()) || component.equals(link.getSecondComponentID())) links.add(link);
+            if (component.equals(link.getFirstComponentID()) || component.equals(link.getSecondComponentID()))
+                links.add(link);
         }
         return links;
     }
@@ -277,32 +320,39 @@ final class ConstructionService {
     private List<Connection> between(ID a, ID b) {
         List<Connection> matches = new ArrayList<>();
         for (Connection link : attached(a)) {
-            if (b.equals(link.getFirstComponentID()) || b.equals(link.getSecondComponentID())) matches.add(link);
+            if (b.equals(link.getFirstComponentID()) || b.equals(link.getSecondComponentID()))
+                matches.add(link);
         }
         return matches;
     }
 
     private PhysicalComponent owned(long player, long id) {
         ID identity = new ID(id);
-        if (!(state.construction.getComponent(identity) instanceof PhysicalComponent component)) throw new IllegalArgumentException("Unknown physical component #" + id);
-        if (ownerOf(identity) != player) throw new IllegalArgumentException("Component #" + id + " belongs to another session");
+        if (!(state.construction.getComponent(identity) instanceof PhysicalComponent component))
+            throw new IllegalArgumentException("Unknown physical component #" + id);
+        if (ownerOf(identity) != player)
+            throw new IllegalArgumentException("Component #" + id + " belongs to another session");
         return component;
     }
 
     private ImmutableReferenceFrame frame(long player, long id) {
         var frame = state.identities.get(new ID(id), ImmutableReferenceFrame.class);
-        if (frame == null) throw new IllegalArgumentException("Unknown placement reference frame #" + id);
-        if (frame instanceof Component && ownerOf(frame.getID()) != player) throw new IllegalArgumentException("Choose a public celestial frame or one of your components");
+        if (frame == null)
+            throw new IllegalArgumentException("Unknown placement reference frame #" + id);
+        if (frame instanceof Component && ownerOf(frame.getID()) != player)
+            throw new IllegalArgumentException("Choose a public celestial frame or one of your components");
         return frame;
     }
 
     private static Vec3 coordinates(SnapshotVector value) {
-        if (value == null || !value.isFinite()) throw new IllegalArgumentException("Coordinates must be finite");
+        if (value == null || !value.isFinite())
+            throw new IllegalArgumentException("Coordinates must be finite");
         return value.vector();
     }
 
     private static Quaternion orientation(com.angellight.spacegame.snapshot.SnapshotRotation value) {
-        if (value == null) throw new IllegalArgumentException("Orientation is required");
+        if (value == null)
+            throw new IllegalArgumentException("Orientation is required");
         return value.quaternion();
     }
 

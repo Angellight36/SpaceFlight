@@ -1,0 +1,5 @@
+objects width height median_ms_per_frame bytes_per_frame
+10 800 450 0.345 926.4
+10 1280 720 2.885 765.2
+100 800 450 0.399 125.2
+100 1280 720 2.090 125.2

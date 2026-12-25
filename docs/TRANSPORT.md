@@ -78,24 +78,25 @@ physics. The caller owns the transport and Engine lifetimes.
 GameState state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
 try (TcpTransport server = TcpTransport.listen(bind, TransportOptions.DEFAULT)) {
     Engine engine = new Engine();
-    ServerLoop loop = new ServerLoop(state, server, 100);
+    ServerLoop loop = new ServerLoop(state, server, ServerLoop.configuredPhysicsSubsteps());
     loop.configure(engine, 240);
     engine.run();
 }
 ```
 
 Each new connection receives a `HANDSHAKE_CHALLENGE` containing a random
-256-bit challenge and protocol version 5. The matching `HANDSHAKE_RESPONSE`
+256-bit challenge and protocol version 6. The matching `HANDSHAKE_RESPONSE`
 must arrive within 10 seconds by default. The timeout can be configured with
 `-Dspaceflight.handshakeTimeoutMillis=15000`. Protocol verification does not
 authenticate a user identity.
 
-For environments with a planet, the server creates three components in orbit
-for each verified connection. A `COMPONENT_ASSIGNMENT` packet supplies the beam
-and two thruster IDs. A `COMPONENT_CONTROL` request names one thruster and its
-throttle. The server checks the connection's assignment, component type and
-throttle range. Disconnecting clears the assigned throttles and revokes
-control. The components and connections remain in the simulation.
+An authenticated sandbox connection receives a construction session with the
+world generation, universe frame and optional planet-relative orbit site.
+Clients send sequenced construction requests for placement, relocation, removal,
+point links, thruster configuration and throttle. The server validates each
+request before editing the world and returns a construction result for edits.
+Direct and channel throttle are scoped to components assigned to the requesting
+session. Disconnecting clears its active throttle.
 
 Time acceleration is the lowest connected client's request. A request of 0
 pauses physics while message handling and publication continue. Complete
@@ -110,23 +111,21 @@ Launch the TCP client against an existing server:
 .\connect.ps1 -ServerHost localhost -Port 25565
 ```
 
-The client follows the assigned beam when its snapshot arrives. W activates
-both thrusters, A the right thruster, and D the left thruster. Shift+A/D cycles
-camera targets during flight. Changed throttle requests are retried if the
-outgoing queue cannot accept them.
-
-See [Windows deployment](MULTIPLAYER_DEPLOYMENT.md) for the dedicated server
-and remote endpoint workflow.
+Press F2 for construction mode. The CPU renderer picks published geometry, and
+the same edit requests are sent from the TCP and in-process clients. See the
+[construction controls](C:\Users\antho\.codex\worktrees\construction3d\SpaceFlight\docs\FLIGHT_CONTROLS.md) and
+[Windows deployment](C:\Users\antho\.codex\worktrees\construction3d\SpaceFlight\docs\MULTIPLAYER_DEPLOYMENT.md).
 
 ## In-process single-player
 
 The desktop launcher starts an independent server scheduler and a desktop
 client. Both endpoints exchange the same packets and snapshots as TCP.
 
-The Save games panel queues local operations at simulation boundaries.
-Construction persistence is deferred. Saving a world containing construction
-components or their reference frames is rejected. Celestial-only saves can be
-loaded, after which connected clients receive fresh component assignments.
+The Save games panel queues local operations at simulation boundaries. Saving
+includes physical constructions and persistent thruster bindings. Loading
+replaces the world, advances its generation and sends a fresh session to each
+connection. Saved construction parts are assigned to the first local session.
+The remote client does not expose local-host save operations.
 
 ## Integration verification
 

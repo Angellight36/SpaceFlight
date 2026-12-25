@@ -1,0 +1,3 @@
+schedule normal_seconds warp_seconds warp wall_ms max_normal_m max_warp_m pivot_at_peak_m penetration_at_peak_m peak_tick
+sustained 30 5 10 1191.983 0.0455384874 0.00672040030 0.0439407523 0.0125628859 3150
+reversing 30 5 10 543.792 3.72799781e-07 7.41521201e-06 7.17390959e-06 4.63341030e-06 7230

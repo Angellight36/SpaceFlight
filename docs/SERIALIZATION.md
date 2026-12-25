@@ -6,6 +6,20 @@ stored type; parsing stays independent of SpaceFlight classes. There is no refle
 serialized class name, type discovery, dynamic loading, executable metadata, external
 serialization library or native Java serialization.
 
+## Construction worlds
+
+The versioned `Construction` section holds component identities, shape and
+mass definitions, local poses and motion, enrollment flags, and explicit point
+connections. Thruster input bindings persist. Session permissions and live
+throttle are reconstructed by the server after load. Celestial-only 3D saves
+without that section remain readable.
+
+The load restores celestial identities first, then adds construction frames
+once each parent is available. It registers the saved point constraints after
+all endpoints and enrollment are present. Duplicate identities, unknown parents,
+cycles, inconsistent anchors and unsupported section versions reject the load.
+Native Jolt state is rebuilt from the domain state on the first physics step.
+
 ## Using the APIs
 
 ```java
@@ -21,7 +35,7 @@ GameState restored = codecs.bind(parsed).get("GameState").asObject(GameState.cla
 `GameSerialization.createRegistry()` explicitly registers all built-in codecs.
 Its registration list is ordinary source code and callers can explicitly register
 other types. A registry does not discover classes. `bind` creates a **new identity
-context per load**; nested `data.get("Position").asObject(Vec2.class)` calls use
+context per load**; nested `data.get("Position").asObject(Vec3.class)` calls use
 that same registry and context. Alternatively, `codecs.deserialize(GameState.class,
 parsed.get("GameState"))` starts a fresh load from an unbound node. Do not reuse a
 bound load context to load the same graph twice: duplicate IDs are rejected. Use

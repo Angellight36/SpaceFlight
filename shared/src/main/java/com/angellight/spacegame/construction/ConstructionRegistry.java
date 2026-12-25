@@ -133,6 +133,14 @@ public final class ConstructionRegistry {
         return connection;
     }
 
+    void restoreConnection(long id, ID first, ID second, Vec3 a, Vec3 b, double force) {
+        if (getComponent(first) == null || getComponent(second) == null) throw new IllegalArgumentException("Missing saved connection endpoint");
+        PointConnection link = new PointConnection(identification, first, second, a, b, force, id);
+        identities.requireAvailable(link);
+        identities.register(link);
+        link.spawn(connections);
+    }
+
     /** Returns the currently registered component for an ID, or {@code null}. */
     public Component getComponent(ID id) {
         if (id == null) {
@@ -214,7 +222,7 @@ public final class ConstructionRegistry {
         return connections.getRevision();
     }
 
-    private <T extends Component> T registerComponent(T component, ID parentID) {
+    <T extends Component> T registerComponent(T component, ID parentID) {
         identification.requireIssued(component.getID().getValue());
         components.requireCompatible(component);
         identities.requireAvailable(component);

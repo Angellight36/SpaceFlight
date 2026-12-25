@@ -15,7 +15,9 @@ import com.angellight.engine.render.Renderable;
 public final class RenderableRegistry implements Iterable<Renderable> {
     private final Registry<Renderable> renderables = new Registry<>();
     private final Map<Renderable, Boolean> followFlags = new IdentityHashMap<>();
+    private final SceneFrames frames = new SceneFrames();
     private SceneRenderer renderer;
+    public SceneFrames frames() { return frames; }
     void setRenderer(SceneRenderer value) { renderer = value; }
     public SceneRenderer renderer() { return renderer; }
     private boolean followTargetDirty = true;

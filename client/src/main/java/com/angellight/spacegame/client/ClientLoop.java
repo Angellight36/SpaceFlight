@@ -12,6 +12,9 @@ import com.angellight.engine.input.KeyboardState;
 import com.angellight.engine.input.MouseInput;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.client.camera.Camera;
+import com.angellight.spacegame.client.construction.WorkshopControls;
+import com.angellight.spacegame.network.ConstructionSession;
+import com.angellight.spacegame.network.ConstructionResult;
 import com.angellight.spacegame.client.camera.CameraControls;
 import com.angellight.spacegame.client.input.ThrustControls;
 import com.angellight.spacegame.client.inspection.EntityInspection;
@@ -48,6 +51,8 @@ public final class ClientLoop implements SimulationLoop {
     private final NetworkDiagnostics networkDiagnostics;
     private final ClientStatus status = new ClientStatus();
     private final CameraControls cameraControls;
+    private final WorkshopControls workshop;
+    private long firstConstructionUpdate;
     private final ThrustControls thrustControls = new ThrustControls();
     private ComponentAssignmentPacket assignment;
     private boolean followAssignment;
@@ -82,7 +87,10 @@ public final class ClientLoop implements SimulationLoop {
         uiElements.register(status);
         cameraControls = new CameraControls(camera);
         uiElements.register(cameraControls);
-        uiElements.register(new ScenePicker(renderables, inspection));
+        ScenePicker picker = new ScenePicker(renderables, inspection, presentation);
+        uiElements.register(picker);
+        workshop = new WorkshopControls(camera, renderables, presentation, inspection, picker, this::send);
+        uiElements.register(workshop);
     }
 
     /** Receives network events, applies the newest snapshot, and updates local camera and time controls. */
@@ -110,6 +118,7 @@ public final class ClientLoop implements SimulationLoop {
         double wheel = uiElements.routeMouse(mouse);
         uiElements.update();
         cameraControls.update(secondsPerStep, keyboard, wheel, assignment != null);
+        workshop.step(secondsPerStep, keyboard, latest != null && localLoad == null);
         collectTimeAcceleration(keyboard);
         if (connectionId != null && respondedToChallenge) {
             if (assignment != null && latest != null && localLoad == null) {
@@ -160,7 +169,7 @@ public final class ClientLoop implements SimulationLoop {
                 long updateHint = PacketSerializer.snapshotUpdateHint(message.payload());
                 if (updateHint >= 0) {
                     networkDiagnostics.snapshotArrived(message);
-                    if ((newest != null && updateHint <= newest.context().update()) || waiting.put(updateHint, message) != null) {
+                    if (updateHint < firstConstructionUpdate || (newest != null && updateHint <= newest.context().update()) || waiting.put(updateHint, message) != null) {
                         networkDiagnostics.skippedSnapshots(1);
                     }
                     continue;
@@ -170,6 +179,18 @@ public final class ClientLoop implements SimulationLoop {
                 if (packet instanceof HandshakeChallengePacket challenge) {
                     answerChallenge(message, challenge);
                 }
+                else if (packet instanceof ConstructionSession session && respondedToChallenge) {
+                    clearWorld();
+                    firstConstructionUpdate = session.firstUpdate();
+                    newest = null;
+                    newestMessage = null;
+                    waiting.headMap(firstConstructionUpdate).clear();
+                    renderables.frames().setUniverse(session.universe());
+                    workshop.begin(session);
+                }
+                else if (packet instanceof ConstructionResult result && respondedToChallenge) {
+                    workshop.accepted(result);
+                }
                 else if (packet instanceof ComponentAssignmentPacket assigned && respondedToChallenge) {
                     assignment = assigned.isAssigned() ? assigned : null;
                     followAssignment = assigned.isAssigned();
@@ -178,7 +199,7 @@ public final class ClientLoop implements SimulationLoop {
                 else if (packet instanceof WorldSnapshotPacket snapshot) {
                     networkDiagnostics.snapshotArrived(message);
                     networkDiagnostics.snapshotDecoded(message, decodeStart, System.nanoTime());
-                    if (respondedToChallenge && (newest == null || snapshot.context().update() > newest.context().update())) {
+                    if (respondedToChallenge && snapshot.context().update() >= firstConstructionUpdate && (newest == null || snapshot.context().update() > newest.context().update())) {
                         if (newestMessage != null) {
                             networkDiagnostics.skippedSnapshots(1);
                         }
@@ -225,6 +246,7 @@ public final class ClientLoop implements SimulationLoop {
                 inspection.resetSelection(new EntityIdentity(assignment.structure(), "Local spacecraft"));
             }
             inspection.refresh();
+            workshop.published();
             status.published();
             networkDiagnostics.appliedSnapshot(newest.producedNanos(), newestMessage.receivedNanos(), start, System.nanoTime());
         }
@@ -290,10 +312,10 @@ public final class ClientLoop implements SimulationLoop {
     private void collectTimeAcceleration(KeyboardState keyboard) {
         boolean increaseDown = keyboard.isDown(KeyboardKey.OPEN_BRACKET);
         boolean decreaseDown = keyboard.isDown(KeyboardKey.CLOSE_BRACKET);
-        if (increaseDown && !increaseTimeWasDown) {
+        if (!workshop.isBuilding() && increaseDown && !increaseTimeWasDown) {
             requestedAcceleration++;
         }
-        if (decreaseDown && !decreaseTimeWasDown) {
+        if (!workshop.isBuilding() && decreaseDown && !decreaseTimeWasDown) {
             requestedAcceleration--;
         }
         increaseTimeWasDown = increaseDown;
@@ -318,6 +340,8 @@ public final class ClientLoop implements SimulationLoop {
     }
 
     private void clearWorld() {
+        workshop.clear();
+        firstConstructionUpdate = 0;
         assignment = null;
         followAssignment = false;
         java.util.Arrays.fill(queued, 0);

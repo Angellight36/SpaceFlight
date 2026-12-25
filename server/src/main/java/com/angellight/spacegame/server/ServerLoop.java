@@ -16,6 +16,7 @@ import com.angellight.spacegame.ID;
 import com.angellight.spacegame.construction.ForceComponent;
 import com.angellight.spacegame.network.ComponentAssignmentPacket;
 import com.angellight.spacegame.network.ComponentControlPacket;
+import com.angellight.spacegame.network.ConstructionRequest;
 import com.angellight.spacegame.network.PacketSerializer;
 import com.angellight.spacegame.network.PingPacket;
 import com.angellight.spacegame.network.PongPacket;
@@ -47,6 +48,8 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     private final ServerTelemetryMeter telemetry = new ServerTelemetryMeter();
     private final Map<Long, Float> timeAccelerationRequests = new HashMap<>();
     private final Map<Long, Long> probeTimes = new HashMap<>();
+    private final ConstructionService construction;
+    private final boolean training;
     private final Map<Long, ControlAssignment> assignments = new HashMap<>();
     private final ArrayDeque<LocalCommand> localCommands = new ArrayDeque<>();
     private GameSimulation simulation;
@@ -69,8 +72,19 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
 
     /** Creates the authoritative loop around an existing world and transport. */
     public ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz, long handshakeTimeoutMillis) {
+        this(state, transport, substeps, snapshotHz, handshakeTimeoutMillis, false);
+    }
+
+    /** Creates a training session with the preassembled demonstration craft. */
+    public static ServerLoop training(GameState state, Transport transport, int substeps, int snapshotHz) {
+        return new ServerLoop(state, transport, substeps, snapshotHz, ConnectionManager.configuredHandshakeTimeoutMillis(), true);
+    }
+
+    private ServerLoop(GameState state, Transport transport, int substeps, int snapshotHz, long handshakeTimeoutMillis, boolean training) {
         verifyArgumentSanity(substeps, snapshotHz, handshakeTimeoutMillis);
         simulation = new GameSimulation(Objects.requireNonNull(state, "state"));
+        construction = new ConstructionService(state);
+        this.training = training;
         this.transport = Objects.requireNonNull(transport, "transport");
         this.substeps = substeps;
         this.snapshotHz = snapshotHz;
@@ -126,7 +140,7 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
         List<TransportEvent.Message> messages = new ArrayList<>();
         drainEvents(messages);
         if (runLocalCommands()) {
-            telemetry.finishTick(System.nanoTime(), 0, 0, 0, 0, false);
+            publishSnapshot(secondsPerUpdate, effectiveTimeAcceleration(), 0);
             return;
         }
         for (TransportEvent.Message message : messages) {
@@ -258,15 +272,13 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
         simulation = replacement;
         previous.close();
         assignments.clear();
+        construction.install(state);
         for (long connectionId : connections.authenticatedConnectionIds()) {
-            if (!assignStarter(connectionId)) {
-                transport.send(connectionId, PacketSerializer.serialize(ComponentAssignmentPacket.cleared()));
-            }
+            transport.send(connectionId, PacketSerializer.serialize(construction.join(connectionId, snapshotUpdate + 1)));
         }
         snapshots = new SnapshotGenerator();
         publicationPhase = 0;
         publishForNewPeer = true;
-        drainEvents(null);
     }
 
     /** Captures the final prepared forces before the physics registry consumes them. */
@@ -358,12 +370,13 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     private WorldSnapshotPacket createPublication(long update, float acceleration) {
         GameState state = simulation.getState();
         SnapshotContext context = new SnapshotContext(update, state.getSimulationSeconds(), acceleration, state.getEnvironment().getArgument());
-        snapshots.publish(state, context);
+        snapshots.publish(state, context, construction::ownerOf);
         return new WorldSnapshotPacket(context, snapshots.snapshots(), System.nanoTime());
     }
 
     /** Removes connection-owned time and probe state while retaining the world. */
     private void forgetConnection(long connectionId, String reason) {
+        construction.disconnect(connectionId);
         ControlAssignment assignment = assignments.remove(connectionId);
         if (assignment != null) {
             for (long id : assignment.components()) deactivate(id);
@@ -403,9 +416,18 @@ public final class ServerLoop implements Engine.SimulationUpdate, AutoCloseable 
     private final class ObserverHandler implements MessageHandler.GameplayHandlers {
         @Override
         public void authenticated(long connectionId) {
-            assignStarter(connectionId);
+            transport.send(connectionId, PacketSerializer.serialize(construction.join(connectionId, snapshotUpdate + 1)));
+            if (training) assignStarter(connectionId);
             timeAccelerationRequests.put(connectionId, DEFAULT_ACCELERATION);
             publishForNewPeer = true;
+        }
+
+        @Override
+        public void construction(long connectionId, ConstructionRequest request) {
+            var result = construction.apply(connectionId, request);
+            if (!(request.edit() instanceof ConstructionRequest.Throttle) || !result.accepted()) {
+                transport.send(connectionId, PacketSerializer.serialize(result));
+            }
         }
 
         @Override

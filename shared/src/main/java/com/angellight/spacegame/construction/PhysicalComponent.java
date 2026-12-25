@@ -15,11 +15,17 @@ public class PhysicalComponent extends AbstractPhysicalBody implements Component
     private final Geometry geometry;
 
     PhysicalComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia) {
-        super(identification, mass);
+        this(identification, geometry, mass, centerOfMass, momentOfInertia, identification.nextID());
+    }
+
+    PhysicalComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia, long restoredID) {
+        super(identification, mass, restoredID);
         this.geometry = Objects.requireNonNull(geometry, "geometry");
         setCenterOfMass(centerOfMass);
         setInertiaTensor(momentOfInertia);
     }
+
+    void setCenterOfMassForLoad(Vec3 center) { setCenterOfMass(center); }
 
     @Override
     public Geometry getGeometry() {

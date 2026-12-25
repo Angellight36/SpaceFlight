@@ -46,8 +46,8 @@ class ClientLoopTest {
             server.update(0.01);
             loop.step(0.01, new KeyboardState(), IDLE);
             assertTrue(loop.isReady());
-            assertEquals(celestialBodyCount + 10, loop.getLatestSnapshot().orElseThrow().entities().size());
-            assertEquals(celestialBodyCount + 10, state.physics.size());
+            assertEquals(celestialBodyCount, loop.getLatestSnapshot().orElseThrow().entities().size());
+            assertEquals(celestialBodyCount, state.physics.size());
             for (var entity : loop.getEntitySnapshots()) {
                 assertTrue(entity.component(CelestialSnapshot.class).isPresent() || entity.component(VisualSnapshot.class).isPresent());
             }
@@ -58,8 +58,8 @@ class ClientLoopTest {
                 assertTrue(next instanceof SceneObject);
                 visualCount++;
             }
-            assertEquals(celestialBodyCount + 10, visualCount);
-            assertTrue(camera.getFollowTarget() instanceof SceneObject);
+            assertEquals(celestialBodyCount, visualCount);
+            assertFalse(camera.isFollowing());
 
             double initialX = camera.getX();
             double initialY = camera.getY();

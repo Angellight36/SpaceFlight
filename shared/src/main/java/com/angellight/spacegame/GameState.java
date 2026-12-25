@@ -3,6 +3,7 @@ package com.angellight.spacegame;
 import java.util.Objects;
 
 import com.angellight.spacegame.construction.ConstructionRegistry;
+import com.angellight.spacegame.construction.ConstructionSave;
 import com.angellight.spacegame.collision.Collidable;
 import com.angellight.spacegame.physics.PhysicalBody;
 import com.angellight.spacegame.serialization.DataNode;
@@ -23,7 +24,7 @@ public final class GameState implements Identification, Storable<GameState> {
     public final Registry<PhysicalBody> physics;
     /** Explicit collision participants, independent of physics integration and construction membership. */
     public final Registry<Collidable> collidables;
-    /** In-memory construction metadata; persistence and network replication remain outside this stage. */
+    /** Authoritative component and connection membership. */
     public final ConstructionRegistry construction;
     private final SimulationEnvironment environment;
     private double simulationSeconds;
@@ -88,15 +89,13 @@ public final class GameState implements Identification, Storable<GameState> {
     public static final class Codec implements SerializationCodec<GameState> {
         @Override
         public SerializationBuffer serialize(GameState state) {
-            if (state.construction.componentCount() != 0 || state.construction.connectionCount() != 0) {
-                throw new IllegalStateException("Saving worlds containing constructions is not supported");
-            }
             SerializationBuffer data = new SerializationBuffer();
             data.put("ID", state.id.getValue());
             data.put("Identification", state.identification);
             data.put("Universe", state.universe);
             data.put("Environment", state.environment);
             data.put("SimulationSeconds", state.simulationSeconds);
+            data.put("Construction", ConstructionSave.write(state));
             return data;
         }
 
@@ -110,6 +109,8 @@ public final class GameState implements Identification, Storable<GameState> {
             SimulationEnvironment environment = data.get("Environment").asEnum(SimulationEnvironment.class);
             GameState state = new GameState(identification, identities, universe, environment, data.get("SimulationSeconds").asDouble(), data.get("ID").asLong());
             data.context().define(state.getID().getValue(), state);
+            DataNode construction = data.children().get("Construction");
+            if (construction != null) ConstructionSave.restore(state, construction);
             return state;
         }
     }

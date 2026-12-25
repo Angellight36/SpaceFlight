@@ -173,7 +173,7 @@ class SpaceFlightDesktopInteractionTest {
         private void open() {
             listener = InProcessTransport.listen(TransportOptions.DEFAULT);
             connection = listener.connect();
-            server = new ServerLoop(GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET), listener, 1);
+            server = ServerLoop.training(GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET), listener, 1, 30);
             server.configure(serverEngine, 240);
             client = new ClientLoop(connection, objects, camera, ui);
             Frame frame = new Frame(objects, ui, camera);

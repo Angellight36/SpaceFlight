@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.snapshot.EntitySnapshot;
 import com.angellight.spacegame.snapshot.VisualSnapshot;
 
@@ -17,6 +16,7 @@ public final class SnapshotPresentation {
     public SnapshotPresentation(RenderableRegistry registry) { this.registry = registry; }
 
     public void apply(List<EntitySnapshot> snapshots) {
+        registry.frames().apply(snapshots);
         HashSet<Long> present = new HashSet<>();
         for (EntitySnapshot entity : snapshots) {
             if (entity.component(VisualSnapshot.class).isEmpty()) continue;
@@ -38,9 +38,10 @@ public final class SnapshotPresentation {
             }
         }
     }
-    public Renderable find(long id) { return objects.get(id); }
+    public SceneObject find(long id) { return objects.get(id); }
     public void clear() {
         for (SceneObject object : objects.values()) registry.remove(object);
         objects.clear();
+        registry.frames().clear();
     }
 }

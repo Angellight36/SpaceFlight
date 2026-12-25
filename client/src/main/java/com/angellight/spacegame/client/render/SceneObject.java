@@ -13,6 +13,9 @@ import com.angellight.spacegame.snapshot.VisualSnapshot;
 public final class SceneObject implements Renderable, PositionView {
     private EntitySnapshot snapshot;
     private final Vec3 position = new Vec3(0, 0, 0);
+    private final Vec3 rasterCenter = new Vec3(0, 0, 0);
+    private final Quaternion rasterRotation = new Quaternion();
+    private boolean rasterSurface;
     private final Quaternion rotation = new Quaternion();
     private final Bounds bounds = new RenderBounds(this, 0, 0, 0, 0);
     private TriangleMesh mesh;
@@ -34,8 +37,26 @@ public final class SceneObject implements Renderable, PositionView {
     }
     public long id() { return snapshot.identity().id(); }
     public EntitySnapshot snapshot() { return snapshot; }
+    public void center(Vec3 output) {
+        if (visual == null) output.set(0, 0, 0);
+        else output.set(visual.centerOfMass().x(), visual.centerOfMass().y(), visual.centerOfMass().z());
+    }
     public void position(Vec3 output) { output.set(position); }
     void rotation(Quaternion output) { output.set(rotation); }
+    void setRasterPose(double x, double y, double z, Quaternion orientation, boolean surface) {
+        rasterCenter.set(x, y, z);
+        rasterRotation.set(orientation);
+        rasterSurface = surface;
+    }
+
+    Vec3 rasterPoint(double x, double y, double z) {
+        if (!rasterSurface) return null;
+        Vec3 point = rasterRotation.inverseRotate(new Vec3(x - rasterCenter.x, y - rasterCenter.y, z - rasterCenter.z));
+        var center = visual.centerOfMass();
+        point.set(point.x + center.x(), point.y + center.y(), point.z + center.z());
+        return point;
+    }
+
     TriangleMesh mesh() { return mesh; }
     VisualSnapshot visual() { return visual; }
     @Override public Bounds getRenderBounds() { return bounds; }

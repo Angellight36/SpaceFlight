@@ -18,7 +18,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 
 class HandshakeIntegrationTest {
     @Test
-    void authenticatedPlayerReceivesComponentAssignmentAndWorldSnapshot() throws Exception {
+    void authenticatedPlayerReceivesConstructionSessionAndWorldSnapshot() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
         int celestialBodies = state.physics.size();
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport client = listener.connect()) {
@@ -33,18 +33,15 @@ class HandshakeIntegrationTest {
 
             TransportEvent event = client.pollEvent();
             assertInstanceOf(TransportEvent.Message.class, event);
-            ComponentAssignmentPacket assignment = assertInstanceOf(ComponentAssignmentPacket.class, PacketSerializer.deserialize(((TransportEvent.Message) event).payload()));
+            ConstructionSession session = assertInstanceOf(ConstructionSession.class, PacketSerializer.deserialize(((TransportEvent.Message) event).payload()));
             event = client.pollEvent();
             assertInstanceOf(TransportEvent.Message.class, event);
             Packet<?> packet = PacketSerializer.deserialize(((TransportEvent.Message) event).payload());
             WorldSnapshotPacket snapshot = assertInstanceOf(WorldSnapshotPacket.class, packet);
-            assertEquals(celestialBodies + 10, snapshot.entities().size());
-            assertEquals(celestialBodies + 10, state.physics.size());
-            boolean found = false;
-            for (var entity : snapshot.entities()) {
-                if (entity.identity().id() == assignment.structure()) found = true;
-            }
-            assertTrue(found);
+            assertEquals(celestialBodies, snapshot.entities().size());
+            assertEquals(celestialBodies, state.physics.size());
+            assertEquals(state.universe.getID().getValue(), session.universe());
+            assertTrue(session.orbitFrame() >= 0);
         }
     }
 

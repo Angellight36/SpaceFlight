@@ -33,7 +33,7 @@ class MultiplayerIntegrationTest {
     void twoAuthenticatedPlayersShareWorldPublicationsAndControlIndependentCameras() throws Exception {
         var state = GameInitializer.createWorld(SimulationEnvironment.SOLAR_SYSTEM);
         try (InProcessTransport listener = InProcessTransport.listen(TransportOptions.DEFAULT); Transport firstSocket = listener.connect(); Transport secondSocket = listener.connect();
-                ServerLoop server = new ServerLoop(state, listener, 2, 30)) {
+                ServerLoop server = ServerLoop.training(state, listener, 2, 30)) {
             int worldBodyCount = state.physics.size();
             ClientScene first = new ClientScene(firstSocket);
             ClientScene second = new ClientScene(secondSocket);

@@ -29,7 +29,7 @@ import com.angellight.spacegame.world.SimulationEnvironment;
 
 class LocalSavesTest {
     @Test
-    void rejectsConstructionSavesAndLoadsCelestialWorldAtTickBoundary(@TempDir Path directory) throws IOException {
+    void savesConstructionAndLoadsCelestialWorldAtTickBoundary(@TempDir Path directory) throws IOException {
         SaveStorage storage = new SaveStorage(directory);
         var original = GameInitializer.createWorld(SimulationEnvironment.SINGLE_PLANET);
         storage.saveNew("world.save", original);
@@ -44,10 +44,15 @@ class LocalSavesTest {
             assertEquals(original.physics.size(), client.getEntitySnapshots().size());
             LocalSaves saves = new LocalSaves(server, client, storage);
 
+            var block = com.angellight.spacegame.construction.ComponentPreset.BLOCK.create(original.construction, original.universe.getID());
+            block.setPosition(new com.angellight.spacegame.math.Vec3(1e6, 100, 0));
+            original.construction.registerForPhysics(block);
+            original.construction.registerForCollision(block);
             var saved = saves.save("construction.save", false);
             assertFalse(saved.isDone());
             server.update(0.125);
-            assertTrue(saved.isCompletedExceptionally());
+            saved.join();
+            assertEquals(1, storage.load("construction.save").construction.componentCount());
             assertEquals(savedAt, storage.load("world.save").getSimulationSeconds());
 
             server.update(0.125);

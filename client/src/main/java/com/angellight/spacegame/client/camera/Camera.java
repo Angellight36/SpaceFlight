@@ -7,6 +7,8 @@ import com.angellight.engine.render.Renderable;
 import com.angellight.engine.render.transform.WorldScale;
 import com.angellight.spacegame.client.render.RenderableRegistry;
 import com.angellight.spacegame.client.render.SceneObject;
+import com.angellight.spacegame.client.render.SceneFrames;
+import com.angellight.spacegame.physics.SpatialTransform;
 import com.angellight.spacegame.math.Quaternion;
 import com.angellight.spacegame.math.Vec3;
 
@@ -16,6 +18,9 @@ public final class Camera implements PositionView {
     private final RenderableRegistry renderables;
     private final Bounds bounds = new RenderBounds(this, 0, 0, 0, 0);
     private final Vec3 focus = new Vec3(0, 0, 0);
+    private final SpatialTransform pose = new SpatialTransform();
+    private final Quaternion anchorRotation = new Quaternion();
+    private long anchor = SceneFrames.ROOT;
     private final Quaternion orientation = new Quaternion();
     private WorldScale scale;
     private SceneObject target;
@@ -34,14 +39,40 @@ public final class Camera implements PositionView {
     }
     public double distance() { return FOCAL_PIXELS / scale.getPixelsPerWorldUnit(); }
     public Bounds getFollowBounds() { return bounds; }
+    /** Copies the world-coordinate focus for the existing Engine overlay adapter. */
     public void getFocus(Vec3 output) {
-        if (following && target != null && renderables.contains(target)) target.position(output);
+        copyLocalFocus(output);
+        if (renderables.frames().resolve(anchor(), SceneFrames.ROOT, pose)) pose.transformPosition(output, output);
+    }
+
+    /** Returns the frame in which the camera focus is stored. */
+    public long anchor() {
+        if (following && target != null && renderables.contains(target)) return target.id();
+        if (!renderables.frames().contains(anchor)) return SceneFrames.ROOT;
+        return anchor;
+    }
+
+    public void copyLocalFocus(Vec3 output) {
+        if (following && target != null && renderables.contains(target)) target.center(output);
         else {
-            if (following) target = null;
             following = false;
+            if (!renderables.frames().contains(anchor)) {
+                target = null;
+                anchor = SceneFrames.ROOT;
+                focus.set(0, 0, 0);
+            }
             output.set(focus);
         }
     }
+
+    /** Places the camera focus in a published reference frame without changing view orientation. */
+    public void focusAt(long frame, Vec3 point) {
+        if (!renderables.frames().contains(frame)) throw new IllegalArgumentException("Unknown camera anchor");
+        anchor = frame;
+        focus.set(point);
+        following = false;
+    }
+
     public void getOrientation(Quaternion output) { output.set(orientation); }
     public void setOrientation(Quaternion value) { orientation.set(value); }
     public Renderable getFollowTarget() { return following && renderables.contains(target) ? target : null; }
@@ -50,11 +81,12 @@ public final class Camera implements PositionView {
         if (!(value instanceof SceneObject object) || !renderables.contains(object)) throw new IllegalArgumentException("Unknown camera target");
         target = object;
         following = true;
-        object.position(focus);
+        anchor = object.id();
+        object.center(focus);
     }
     public void toggleFollow() {
         if (following) {
-            getFocus(focus);
+            copyLocalFocus(focus);
             following = false;
         } else if (target != null && renderables.contains(target)) follow(target);
         else for (Renderable object : renderables) { follow(object); break; }
@@ -74,9 +106,14 @@ public final class Camera implements PositionView {
     }
     /** Moves the focus in camera axes and releases positional tracking. */
     public void move(Vec3 local) {
-        getFocus(focus);
+        anchor = anchor();
+        copyLocalFocus(focus);
         following = false;
         Vec3 offset = orientation.rotate(local);
+        if (renderables.frames().resolve(anchor, SceneFrames.ROOT, pose)) {
+            pose.getRotation(anchorRotation);
+            anchorRotation.inverseRotate(offset, offset);
+        }
         focus.set(focus.x + offset.x, focus.y + offset.y, focus.z + offset.z);
     }
     public void zoom(double wheel) {

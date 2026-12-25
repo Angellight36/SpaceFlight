@@ -68,6 +68,13 @@ public final class SnapshotGenerator {
      * @param context shared simulation time, environment and update metadata
      */
     public void publish(GameState state, SnapshotContext context) {
+        publish(state, context, SnapshotGenerator::unowned);
+    }
+
+    private static long unowned(com.angellight.spacegame.ID id) { return -1; }
+
+    /** Publishes the same world to all peers with ownership information for construction UI. */
+    public void publish(GameState state, SnapshotContext context, java.util.function.ToLongFunction<com.angellight.spacegame.ID> ownerOf) {
         IdentityHashMap<PhysicalBody, CelestialBody> celestial = celestialBodies(state);
         IdentityHashMap<PhysicalBody, PhysicsSnapshot> physics = new IdentityHashMap<>();
         for (PhysicalBody body : state.physics) {
@@ -94,7 +101,11 @@ public final class SnapshotGenerator {
         }
 
         Map<Long, List<Point>> connections = new HashMap<>();
+        Map<Long, List<ConstructionSnapshot.Link>> links = new HashMap<>();
         for (var connection : state.construction.getConnections()) {
+            long first = connection.getFirstComponentID().getValue(), second = connection.getSecondComponentID().getValue();
+            addLink(links, first, new ConstructionSnapshot.Link(connection.getID().getValue(), second));
+            addLink(links, second, new ConstructionSnapshot.Link(connection.getID().getValue(), first));
             addConnection(connections, state, connection.getFirstComponentID(), connection.getFirstAttachmentPoint());
             addConnection(connections, state, connection.getSecondComponentID(), connection.getSecondAttachmentPoint());
         }
@@ -104,17 +115,21 @@ public final class SnapshotGenerator {
             EntityIdentity identity = identities.get(body);
             Map<Class<? extends SnapshotComponent>, SnapshotComponent> components = new HashMap<>();
             components.put(PhysicsSnapshot.class, physical);
+            components.put(FrameSnapshot.class, captureFrame(state, body));
             Component component = state.construction.getComponent(body.getID());
             if (component != null) {
                 Vec3 center = component.getCenterOfMass();
                 List<VisualSnapshot.Emitter> emitters = List.of();
+                ConstructionSnapshot.Thruster propulsion = null;
                 if (component instanceof ForceComponent force) {
                     Vec3 point = force.getApplicationPoint();
                     Vec3 direction = force.getDirection();
                     double throttle = force.getThrottle();
+                    propulsion = new ConstructionSnapshot.Thruster(SnapshotVector.copyOf(direction), SnapshotVector.copyOf(point), force.getMaximumForce(), throttle, force.getBinding());
                     double sign = throttle < 0 ? -1 : 1;
                     emitters = List.of(new VisualSnapshot.Emitter(new Point(point.x - center.x, point.y - center.y, point.z - center.z), new Point(sign * direction.x, sign * direction.y, sign * direction.z), Math.abs(throttle)));
                 }
+                components.put(ConstructionSnapshot.class, new ConstructionSnapshot(ownerOf.applyAsLong(body.getID()), links.getOrDefault(body.getID().getValue(), List.of()), propulsion));
                 components.put(VisualSnapshot.class, new VisualSnapshot(component.getGeometry(), new Point(center.x, center.y, center.z), component instanceof ForceComponent ? 0xffe9a34a : 0xffaab9c6, 0, true, emitters, connections.getOrDefault(body.getID().getValue(), List.of())));
             }
             ForceSampleSnapshot forceSample = prepared.get(body);
@@ -140,6 +155,30 @@ public final class SnapshotGenerator {
             entities.add(byBody.get(body));
         }
         latest = new Publication(Collections.unmodifiableMap(byBody), List.copyOf(entities));
+    }
+
+    private static void addLink(Map<Long, List<ConstructionSnapshot.Link>> all, long body, ConstructionSnapshot.Link link) {
+        List<ConstructionSnapshot.Link> links = all.get(body);
+        if (links == null) {
+            links = new ArrayList<>();
+            all.put(body, links);
+        }
+        links.add(link);
+    }
+
+    private static FrameSnapshot captureFrame(GameState state, PhysicalBody body) {
+        var parent = state.identities.require(body.getParentID(), com.angellight.spacegame.physics.ImmutableReferenceFrame.class);
+        boolean immediate = parent == state.universe || parent instanceof PhysicalBody physical && state.physics.contains(physical);
+        if (immediate) return new FrameSnapshot(parent.getID().getValue(), SnapshotVector.copyOf(body.getPosition()), SnapshotRotation.copyOf(body.getOrientation()));
+        while (parent != state.universe && !(parent instanceof PhysicalBody physical && state.physics.contains(physical))) {
+            parent = state.identities.require(parent.getParentID(), com.angellight.spacegame.physics.ImmutableReferenceFrame.class);
+        }
+        var pose = ReferenceFrameTransform.resolveSpatial(body, parent, state.identities);
+        Vec3 position = new Vec3(0, 0, 0);
+        Quaternion rotation = new Quaternion();
+        pose.getTranslation(position);
+        pose.getRotation(rotation);
+        return new FrameSnapshot(parent.getID().getValue(), SnapshotVector.copyOf(position), SnapshotRotation.copyOf(rotation));
     }
 
     /** Finds celestial owners without introducing a second entity registry. */

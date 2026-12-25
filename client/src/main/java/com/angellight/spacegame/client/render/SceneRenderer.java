@@ -8,6 +8,9 @@ import java.util.Arrays;
 import com.angellight.engine.render.Renderable;
 import com.angellight.spacegame.client.camera.Camera;
 import com.angellight.spacegame.math.Quaternion;
+import com.angellight.spacegame.geometry.Geometry;
+import com.angellight.spacegame.geometry.Point;
+import com.angellight.spacegame.physics.SpatialTransform;
 import com.angellight.spacegame.math.Vec3;
 
 /** A small perspective rasterizer for published component meshes. All buffers belong to the client. */
@@ -22,6 +25,13 @@ public final class SceneRenderer {
     private final double[] sx = new double[4], sy = new double[4], izer = new double[4];
     private final Vec3 focus = new Vec3(0, 0, 0), position = new Vec3(0, 0, 0), temp = new Vec3(0, 0, 0);
     private final Quaternion cameraRotation = new Quaternion(), inverse = new Quaternion(), objectRotation = new Quaternion(), viewRotation = new Quaternion();
+    private final SpatialTransform relative = new SpatialTransform();
+    private final Quaternion anchorToView = new Quaternion(), previewOrientation = new Quaternion();
+    private final Vec3 centerOffset = new Vec3(0, 0, 0), previewPosition = new Vec3(0, 0, 0);
+    private Geometry previewGeometry;
+    private TriangleMesh previewMesh;
+    private long previewFrame;
+    private int previewColor;
     private int width, height;
     private double near;
     private boolean debug;
@@ -30,62 +40,99 @@ public final class SceneRenderer {
     public void setDebug(boolean enabled) { debug = enabled; }
     public void setSelected(long id) { selected = id; }
 
+    /** Updates a view-only placement ghost. Its triangles never write IDs or physics state. */
+    public void setPreview(Geometry geometry, long frame, Vec3 position, Quaternion orientation, boolean rejected) {
+        if (geometry != null && !geometry.equals(previewGeometry)) previewMesh = TriangleMesh.build(geometry);
+        previewGeometry = geometry;
+        previewFrame = frame;
+        previewPosition.set(position);
+        previewOrientation.set(orientation);
+        previewColor = rejected ? 0xffee6558 : 0xff65e6bb;
+    }
+
+    public void clearPreview() { previewGeometry = null; }
+
     public void render(RenderableRegistry objects, Camera camera, int width, int height) {
         if (width <= 0 || height <= 0) return;
         resize(width, height);
         Arrays.fill(pixels, 0xff090e19);
         Arrays.fill(depth, 0);
         Arrays.fill(ids, -1);
-        camera.getFocus(focus);
+        camera.copyLocalFocus(focus);
         camera.getOrientation(cameraRotation);
         cameraRotation.inverse(inverse);
+        SceneFrames frames = objects.frames();
+        long anchor = camera.anchor();
+        if (frames.resolve(anchor, SceneFrames.ROOT, relative)) {
+            relative.getRotation(objectRotation);
+            Quaternion.multiply(inverse, objectRotation, anchorToView);
+        } else anchorToView.set(inverse);
         double distance = camera.distance();
         near = Math.max(1e-9, distance * 1e-5);
         for (Renderable value : objects) {
             SceneObject object = (SceneObject) value;
             var visual = object.visual();
-            if (visual == null || object.mesh() == null) continue;
-            object.position(position);
-            temp.set(position.x - focus.x, position.y - focus.y, position.z - focus.z);
-            inverse.rotate(temp, temp);
-            double ox = temp.x, oy = temp.y, oz = temp.z + distance;
-            object.rotation(objectRotation);
-            Quaternion.multiply(inverse, objectRotation, viewRotation);
-            var center = visual.centerOfMass();
-            double radius = visual.geometry().boundingRadius();
-            if (oz > near && radius * Camera.FOCAL_PIXELS / oz < 2 && visual.foreground()) {
-                marker(ox, oy, oz, object.id(), visual.argb());
-                continue;
-            }
-            if (oz + radius < near) continue;
-            TriangleMesh mesh = object.mesh();
-            if (transformed.length < mesh.vertices.length) transformed = new double[mesh.vertices.length];
-            for (int i = 0; i < mesh.vertices.length; i += 3) {
-                temp.set(mesh.vertices[i] - center.x(), mesh.vertices[i + 1] - center.y(), mesh.vertices[i + 2] - center.z());
-                viewRotation.rotate(temp, temp);
-                transformed[i] = ox + temp.x; transformed[i + 1] = oy + temp.y; transformed[i + 2] = oz + temp.z;
-            }
-            for (int i = 0; i < mesh.faces.length; i += 3) {
-                for (int j = 0; j < 3; j++) {
-                    int index = mesh.faces[i + j] * 3;
-                    ix[j] = transformed[index]; iy[j] = transformed[index + 1]; iz[j] = transformed[index + 2];
-                }
-                triangle(visual.argb(), object.id());
-            }
+            if (visual == null || object.mesh() == null || !objectPose(frames, object, anchor, distance)) continue;
+            double ox = position.x, oy = position.y, oz = position.z;
+            double radius = visual.geometry().boundingRadius() + centerOffset.length();
+            boolean tiny = oz > near && radius * Camera.FOCAL_PIXELS / oz < 2 && visual.foreground();
+            object.setRasterPose(ox, oy, oz, viewRotation, !tiny);
+            if (tiny) marker(ox, oy, oz, object.id(), visual.argb());
+            else if (oz + radius >= near) drawMesh(object.mesh(), visual.centerOfMass(), ox, oy, oz, visual.argb(), object.id());
         }
         if (debug || selected >= 0) {
             for (Renderable value : objects) {
                 SceneObject object = (SceneObject) value;
-                var visual = object.visual();
-                if (visual == null || (!debug && object.id() != selected)) continue;
-                object.position(position);
-                temp.set(position.x - focus.x, position.y - focus.y, position.z - focus.z);
-                inverse.rotate(temp, temp);
-                double ox = temp.x, oy = temp.y, oz = temp.z + distance;
-                object.rotation(objectRotation);
-                Quaternion.multiply(inverse, objectRotation, viewRotation);
-                debugObject(object, ox, oy, oz);
+                if (object.visual() == null || (!debug && object.id() != selected)) continue;
+                if (objectPose(frames, object, anchor, distance)) debugObject(object, position.x, position.y, position.z);
             }
+        }
+        if (previewGeometry != null && frames.resolve(previewFrame, anchor, relative)) {
+            relative.transformPosition(previewPosition, position);
+            relative.transformOrientation(previewOrientation, objectRotation);
+            toView(distance);
+            drawMesh(previewMesh, Point.ORIGIN, position.x, position.y, position.z, previewColor, -1);
+        }
+    }
+
+    private boolean objectPose(SceneFrames frames, SceneObject object, long anchor, double distance) {
+        if (!frames.resolve(object.id(), anchor, relative)) return false;
+        object.center(centerOffset);
+        relative.transformPosition(centerOffset, position);
+        relative.getRotation(objectRotation);
+        toView(distance);
+        return true;
+    }
+
+    private void toView(double distance) {
+        position.set(position.x - focus.x, position.y - focus.y, position.z - focus.z);
+        anchorToView.rotate(position, position);
+        position.z += distance;
+        Quaternion.multiply(anchorToView, objectRotation, viewRotation);
+    }
+
+    private void drawMesh(TriangleMesh mesh, Point center, double ox, double oy, double oz, int color, long id) {
+        if (transformed.length < mesh.vertices.length) transformed = new double[mesh.vertices.length];
+        for (int i = 0; i < mesh.vertices.length; i += 3) {
+            temp.set(mesh.vertices[i] - center.x(), mesh.vertices[i + 1] - center.y(), mesh.vertices[i + 2] - center.z());
+            viewRotation.rotate(temp, temp);
+            transformed[i] = ox + temp.x;
+            transformed[i + 1] = oy + temp.y;
+            transformed[i + 2] = oz + temp.z;
+        }
+        for (int i = 0; i < mesh.faces.length; i += 3) {
+            for (int j = 0; j < 3; j++) {
+                int index = mesh.faces[i + j] * 3;
+                ix[j] = transformed[index];
+                iy[j] = transformed[index + 1];
+                iz[j] = transformed[index + 2];
+            }
+            if (id < 0) {
+                for (int j = 0; j < 3; j++) {
+                    int k = (j + 1) % 3;
+                    line(ix[j], iy[j], iz[j], ix[k], iy[k], iz[k], color);
+                }
+            } else triangle(color, id);
         }
     }
 
@@ -133,6 +180,13 @@ public final class SceneRenderer {
 
     public void draw(Graphics2D graphics) { if (image != null) graphics.drawImage(image, 0, 0, null); }
     public long pick(int x, int y) { return x < 0 || y < 0 || x >= width || y >= height ? -1 : ids[y * width + x]; }
+
+    /** Reconstructs the last rendered surface hit in component-local coordinates. */
+    public Vec3 pickSurface(SceneObject object, int x, int y) {
+        if (object == null || pick(x, y) != object.id()) return null;
+        double z = 1 / depth[y * width + x];
+        return object.rasterPoint((x + 0.5 - width * 0.5) * z / Camera.FOCAL_PIXELS, (height * 0.5 - y - 0.5) * z / Camera.FOCAL_PIXELS, z);
+    }
 
     private void triangle(int color, long id) {
         double ax = ix[1] - ix[0], ay = iy[1] - iy[0], az = iz[1] - iz[0];

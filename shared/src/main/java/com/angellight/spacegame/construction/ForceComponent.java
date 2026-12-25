@@ -12,9 +12,14 @@ public final class ForceComponent extends PhysicalComponent {
     private final Vec3 force = new Vec3(0, 0, 0);
     private double maximumForce;
     private double throttle;
+    private ThrottleBinding binding;
 
     ForceComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia, Vec3 applicationPoint, Vec3 direction, double maximumForce) {
-        super(identification, geometry, mass, centerOfMass, momentOfInertia);
+        this(identification, geometry, mass, centerOfMass, momentOfInertia, applicationPoint, direction, maximumForce, identification.nextID());
+    }
+
+    ForceComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 centerOfMass, InertiaTensor momentOfInertia, Vec3 applicationPoint, Vec3 direction, double maximumForce, long restoredID) {
+        super(identification, geometry, mass, centerOfMass, momentOfInertia, restoredID);
         setApplicationPoint(applicationPoint);
         setDirection(direction);
         setMaximumForce(maximumForce);
@@ -47,6 +52,11 @@ public final class ForceComponent extends PhysicalComponent {
         if (!Double.isFinite(force) || force < 0) throw new IllegalArgumentException("Maximum force must be finite and nonnegative");
         maximumForce = force;
     }
+
+    public ThrottleBinding getBinding() { return binding; }
+
+    /** Changes persistent input assignment and releases the old input. */
+    public void setBinding(ThrottleBinding value) { binding = value; throttle = 0; }
 
     public double getThrottle() { return throttle; }
 

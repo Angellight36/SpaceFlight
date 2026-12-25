@@ -24,7 +24,11 @@ public final class BasicComponent implements Component {
     private final Quaternion orientation = new Quaternion();
 
     BasicComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 center, InertiaTensor inertia) {
-        id = new ID(identification.nextID());
+        this(identification, geometry, mass, center, inertia, identification.nextID());
+    }
+
+    BasicComponent(IDGenerator identification, Geometry geometry, double mass, Vec3 center, InertiaTensor inertia, long restoredID) {
+        id = new ID(identification.requireIssued(restoredID));
         this.geometry = java.util.Objects.requireNonNull(geometry);
         this.mass = mass;
         this.center = new Vec3(center);

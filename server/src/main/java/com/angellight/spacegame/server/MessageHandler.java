@@ -3,6 +3,7 @@ package com.angellight.spacegame.server;
 import java.util.Objects;
 
 import com.angellight.spacegame.network.GameplayPacket;
+import com.angellight.spacegame.network.ConstructionRequest;
 import com.angellight.spacegame.network.ComponentControlPacket;
 import com.angellight.spacegame.network.PacketSerializer;
 import com.angellight.spacegame.network.PacketType;
@@ -54,6 +55,9 @@ final class MessageHandler {
             else if (packet instanceof ComponentControlPacket control) {
                 gameplay.controlComponent(message.connectionId(), control);
             }
+            else if (packet instanceof ConstructionRequest edit) {
+                gameplay.construction(message.connectionId(), edit);
+            }
             else if (packet.getType() == PacketType.PING) {
                 gameplay.replyToProbe(message, (PingPacket) packet);
             }
@@ -72,6 +76,8 @@ final class MessageHandler {
 
         /** Applies an authorized component operating request. */
         void controlComponent(long connectionId, ComponentControlPacket packet);
+
+        void construction(long connectionId, ConstructionRequest request);
 
         /** Applies one validated time multiplier request from an observer. */
         void applyTimeAcceleration(long connectionId, TimeAccelerationPacket packet, double secondsPerUpdate);

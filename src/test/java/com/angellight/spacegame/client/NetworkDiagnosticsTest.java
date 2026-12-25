@@ -37,6 +37,7 @@ class NetworkDiagnosticsTest {
             server.update(0.005);
             HandshakeTestSupport.respond(client, peer, HandshakeTestSupport.challenge(client));
             server.update(0.005);
+            assertInstanceOf(com.angellight.spacegame.network.ConstructionSession.class, readPacket(client));
             WorldSnapshotPacket initial = assertInstanceOf(WorldSnapshotPacket.class, readPacket(client));
             assertEquals(bodyCount, initial.entities().size());
             double beforePause = state.getSimulationSeconds();

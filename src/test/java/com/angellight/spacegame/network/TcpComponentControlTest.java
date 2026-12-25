@@ -35,7 +35,7 @@ class TcpComponentControlTest {
         try (TcpTransport listener = TcpTransport.listen(new InetSocketAddress("127.0.0.1", 0), TransportOptions.DEFAULT);
                 Transport first = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT);
                 Transport second = TcpTransport.connect(listener.localAddress(), TransportOptions.DEFAULT);
-                ServerLoop server = new ServerLoop(state, listener, 1, 100)) {
+                ServerLoop server = ServerLoop.training(state, listener, 1, 100)) {
             ClientLoop firstLoop = client(first);
             ClientLoop secondLoop = client(second);
             KeyboardState firstKeys = new KeyboardState();

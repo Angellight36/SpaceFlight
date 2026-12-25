@@ -47,6 +47,8 @@ public final class SnapshotCodecs {
      * @param registry serialization registry to populate with snapshot codecs
      */
     public static void register(SerializationRegistry registry) {
+        registry.register(FrameSnapshot.class, FrameSnapshot.CODEC);
+        registry.register(ConstructionSnapshot.class, ConstructionSnapshot.CODEC);
         registry.register(Geometry.class, GeometryCodec.INSTANCE);
         registry.register(SnapshotVector.class, VECTOR);
         registry.register(SnapshotContext.class, CONTEXT);
@@ -74,13 +76,15 @@ public final class SnapshotCodecs {
         data.put("Identity", IDENTITY.serialize(entity.identity()));
         SerializationBuffer components = new SerializationBuffer();
         components.put("Physics", PHYSICS.serialize(entity.physics()));
+        putComponent(components, "Frame", entity.component(FrameSnapshot.class), FrameSnapshot.CODEC);
+        putComponent(components, "Construction", entity.component(ConstructionSnapshot.class), ConstructionSnapshot.CODEC);
         putComponent(components, "Ship", entity.component(ShipSnapshot.class), SHIP);
         putComponent(components, "Celestial", entity.component(CelestialSnapshot.class), CELESTIAL);
         putComponent(components, "ForceSample", entity.component(ForceSampleSnapshot.class), FORCE);
         putComponent(components, "Visual", entity.component(VisualSnapshot.class), VISUAL);
         putComponent(components, "Inspection", entity.component(InspectionSnapshot.class), INSPECTION);
         for (Class<? extends SnapshotComponent> type : entity.components().keySet()) {
-            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != VisualSnapshot.class) {
+            if (type != PhysicsSnapshot.class && type != ShipSnapshot.class && type != CelestialSnapshot.class && type != ForceSampleSnapshot.class && type != InspectionSnapshot.class && type != VisualSnapshot.class && type != FrameSnapshot.class && type != ConstructionSnapshot.class) {
                 throw new IllegalArgumentException("Unsupported snapshot component: " + type.getName());
             }
         }
@@ -106,6 +110,8 @@ public final class SnapshotCodecs {
         for (var entry : data.get("Components").children().entrySet()) {
             Class<? extends SnapshotComponent> type = switch (entry.getKey()) {
                 case "Physics" -> PhysicsSnapshot.class;
+                case "Frame" -> FrameSnapshot.class;
+                case "Construction" -> ConstructionSnapshot.class;
                 case "Ship" -> ShipSnapshot.class;
                 case "Celestial" -> CelestialSnapshot.class;
                 case "ForceSample" -> ForceSampleSnapshot.class;

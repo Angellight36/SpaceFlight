@@ -16,6 +16,10 @@ public final class PointConnection implements Connection {
     private final double maximumForce;
 
     PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec3 firstAttachmentPoint, Vec3 secondAttachmentPoint, double maximumForce) {
+        this(identification, firstComponentID, secondComponentID, firstAttachmentPoint, secondAttachmentPoint, maximumForce, identification.nextID());
+    }
+
+    PointConnection(IDGenerator identification, ID firstComponentID, ID secondComponentID, Vec3 firstAttachmentPoint, Vec3 secondAttachmentPoint, double maximumForce, long restoredID) {
         Objects.requireNonNull(identification, "identification");
         requireEndpoints(firstComponentID, secondComponentID);
         this.firstAttachmentPoint = copyFinite(firstAttachmentPoint, "firstAttachmentPoint");
@@ -24,7 +28,7 @@ public final class PointConnection implements Connection {
         this.firstComponentID = firstComponentID;
         this.secondComponentID = secondComponentID;
         this.maximumForce = maximumForce;
-        id = new ID(identification.nextID());
+        id = new ID(identification.requireIssued(restoredID));
     }
 
     @Override

@@ -529,6 +529,10 @@ final class JoltLocalSpace implements AutoCloseable {
             if (group == null) { group = new ArrayList<>(); desired.put(pair, group); }
             group.add(pointConnection);
         }
+        for (var entry : desired.entrySet()) {
+            Pair pair = entry.getKey();
+            entry.setValue(constraintBasis(bindingFor(pair.first), bindingFor(pair.second), entry.getValue()));
+        }
         removedJoints.clear();
         for (Map.Entry<Pair, Joint> entry : joints.entrySet()) {
             List<PointConnection> group = desired.get(entry.getKey());
@@ -553,6 +557,31 @@ final class JoltLocalSpace implements AutoCloseable {
     private Binding bindingFor(long id) {
         Component component = state.construction.getComponent(new com.angellight.spacegame.ID(id));
         return component instanceof PhysicalBody body ? bindings.get(body) : null;
+    }
+
+    private static ArrayList<PointConnection> constraintBasis(Binding first, Binding second, List<PointConnection> connections) {
+        ArrayList<PointConnection> basis = new ArrayList<>(3);
+        PointConnection origin = connections.get(0);
+        basis.add(origin);
+        Vec3 a = attachment(origin, first.body);
+        Vec3 b = attachment(origin, second.body);
+        Vec3 axisA = null;
+        Vec3 axisB = null;
+        for (int index = 1; index < connections.size(); index++) {
+            PointConnection point = connections.get(index);
+            Vec3 da = VectorMath.subtract(attachment(point, first.body), a);
+            Vec3 db = VectorMath.subtract(attachment(point, second.body), b);
+            if (da.length() <= AXIS_EPSILON || db.length() <= AXIS_EPSILON) continue;
+            if (axisA == null) {
+                axisA = VectorMath.normalize(da);
+                axisB = VectorMath.normalize(db);
+                basis.add(point);
+            } else if (VectorMath.cross(axisA, da).length() > AXIS_EPSILON && VectorMath.cross(axisB, db).length() > AXIS_EPSILON) {
+                basis.add(point);
+                break;
+            }
+        }
+        return basis;
     }
 
     private TwoBodyConstraint createJoint(Binding first, Binding second, List<PointConnection> connections) {

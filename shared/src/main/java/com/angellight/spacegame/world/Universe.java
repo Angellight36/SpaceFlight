@@ -177,7 +177,7 @@ public final class Universe implements ImmutableReferenceFrame, Storable<Univers
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (CelestialBody body : registeredBodies) {
             Vec3 center = body.getUniversePosition();
-            double distance = Math.hypot(position.x - center.x, position.y - center.y) - body.getRadius();
+            double distance = com.angellight.spacegame.math.VectorMath.distance(position, center) - body.getRadius();
             if (nearest == null || distance < nearestDistance) {
                 nearest = body;
                 nearestDistance = distance;

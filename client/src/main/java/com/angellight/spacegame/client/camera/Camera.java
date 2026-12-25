@@ -37,8 +37,8 @@ public final class Camera implements PositionView {
     public void getFocus(Vec3 output) {
         if (following && target != null && renderables.contains(target)) target.position(output);
         else {
+            if (following) target = null;
             following = false;
-            target = null;
             output.set(focus);
         }
     }

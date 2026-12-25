@@ -20,7 +20,7 @@ import com.github.stephengold.joltjni.JobSystemThreadPool;
 import com.github.stephengold.joltjni.Jolt;
 import com.github.stephengold.joltjni.TempAllocatorMalloc;
 
-/** Owns nearby planar Jolt spaces and transfers authoritative SpaceFlight bodies between them. */
+/** Owns nearby spatial Jolt worlds and transfers authoritative SpaceFlight bodies between them. */
 public final class JoltPhysicsSpace implements AutoCloseable {
     static final boolean PROFILE = Boolean.getBoolean("spaceflight.jolt.profile");
     private static final double JOIN_DISTANCE = 2000;
